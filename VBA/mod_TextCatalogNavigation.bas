@@ -1,6 +1,16 @@
 Attribute VB_Name = "mod_TextCatalogNavigation"
 Option Explicit
 
+' Nom et mission : mod_TextCatalogNavigation définit les textes des commandes de cadrage et de recherche de tâche dans le Gantt.
+' Responsabilité : fournit libellés, aides et explications d'échec de navigation, y compris les limites du zoom Excel.
+' Entrées : aucune donnée métier ; les textes sont déclarés sous des clés NAV stables.
+' Sorties : définitions françaises et anglaises intégrées au catalogue commun.
+' Interactions : mod_TextCatalog charge ce fournisseur ; le ruban et le service de navigation consomment ses clés.
+' Limites : n'effectue aucun déplacement, changement de zoom ou recalcul ; les textes distinguent le cadrage de la modification d'échelle Jour, Semaine ou Mois.
+
+
+
+' Fournit les textes de cadrage complet et d'accès à la tâche sélectionnée, avec les refus liés au contexte, à l'état du planning, aux tâches masquées et aux limites de zoom.
 Public Function TextCatalogNavigation_Definitions() As Variant
     TextCatalogNavigation_Definitions = Array( _
         Array("NAV.GROUP.LABEL", "Navigation", "Navigation"), _

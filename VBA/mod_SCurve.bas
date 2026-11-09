@@ -1,9 +1,16 @@
 Attribute VB_Name = "mod_SCurve"
 Option Explicit
 
+' Nom et mission : mod_SCurve construit les courbes d'avancement pondéré du projet et leur graphique.
+' Responsabilité : sélectionne les tâches admissibles, normalise leurs poids et répartit référence, réalisé et reste à faire par date ouvrée.
+' Entrées : poids et avancement WBS, dates et calendriers CALC, réseau de dépendances et date du jour.
+' Sorties : tables CALC_SCURVE et SCURVE, diagnostics de pondération, graphique et projection de lecture destinée au Dashboard.
+' Interactions : utilise l'identité canonique, les calendriers et la projection temporelle de référence existants ; confie les messages à la console commune.
+' Limites : ne remplace pas le calcul nominal du planning ; exclut les récapitulatifs, jalons et tâches LOE de la pondération et possède sa langue d'affichage.
+
+
 
 '===============================================================================
-' MODULE : mod_SCurve
 ' DOMAINE / DOMAIN : S-Curve
 '
 ' FR
@@ -34,12 +41,7 @@ Private Const SCURVE_CHART_SIGNATURE_KEY_LENGTH As Long = 69
 
 Private gSCurveLanguage As String
 
-
-
-'------------------------------------------------------------------------------
-' FR: Lance le workflow SCurve Engine.
-' EN: Runs the SCurve Engine workflow.
-'------------------------------------------------------------------------------
+' Valide les tâches et leurs poids, calcule les contributions journalières de référence, réalisées et restantes, puis publie les tables et le graphique ; vide la projection si les données ne permettent pas une courbe valable.
 Public Sub Run_SCurve_Engine(Optional ByVal propagateErrors As Boolean = False)
 
     Dim perfScope As clsPerfScope
@@ -512,6 +514,8 @@ End Sub
 
 '------------------------------------------------------------------------------
 ' Reuse the Core baseline projection and its summary-edge semantics, without writes.
+
+' Reconstruit en mémoire les dates de référence manquantes avec le réseau compilé et le calcul temporel existant, sans écriture Excel, en réévaluant les relations sémantiques sur une première projection.
 Private Sub SCurve_BuildBaselineProjection( _
     ByVal tblCalc As ListObject, ByRef dataCalc As Variant, ByVal mapCalc As Object, _
     ByRef starts As Object, ByRef finishes As Object, ByRef durations As Object)
@@ -539,10 +543,7 @@ Private Sub SCurve_BuildBaselineProjection( _
         views("PredLagBySuccPred"), views("PredTypeBySuccPred"), starts, finishes, durations, diagnostics)
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Valide SCurve Source Columns et signale les incoherences detectees.
-' EN: Validates SCurve Source Columns and reports detected inconsistencies.
-'------------------------------------------------------------------------------
+' Vérifie que WBS et CALC exposent les poids, avancements, dates et calendriers nécessaires avant de construire les courbes.
 Private Sub ValidateSCurveSourceColumns(ByVal mapWBS As Object, ByVal mapCalc As Object)
 
     Dim requiredWbsCols As Variant
@@ -585,10 +586,7 @@ Private Sub ValidateSCurveSourceColumns(ByVal mapWBS As Object, ByVal mapCalc As
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Valide SCurve Output Columns et signale les incoherences detectees.
-' EN: Validates SCurve Output Columns and reports detected inconsistencies.
-'------------------------------------------------------------------------------
+' Refuse une table SCURVE dépourvue d'une des colonnes journalières ou cumulées utilisées pour publier les courbes.
 Private Sub ValidateSCurveOutputColumns(ByVal mapSCurve As Object)
 
     Dim requiredCols As Variant
@@ -617,10 +615,7 @@ Private Sub ValidateSCurveOutputColumns(ByVal mapSCurve As Object)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Valide Calc SCurve Columns et signale les incoherences detectees.
-' EN: Validates Calc SCurve Columns and reports detected inconsistencies.
-'------------------------------------------------------------------------------
+' Contrôle les colonnes de détail par tâche nécessaires aux contributions, exclusions et diagnostics de la courbe en S.
 Private Sub ValidateCalcSCurveColumns(ByVal mapCalcSCurve As Object)
 
     Dim requiredCols As Variant
@@ -652,11 +647,8 @@ Private Sub ValidateCalcSCurveColumns(ByVal mapCalcSCurve As Object)
     Next c
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Construit la map WBS Parent Maps a partir des donnees fournies par l'appelant.
-' EN: Builds the WBS Parent Maps map from data supplied by the caller.
-'------------------------------------------------------------------------------
 
+' Indexe les codes WBS parents et les correspondances identifiant vers WBS pour distinguer les feuilles et présenter les diagnostics.
 Private Sub BuildWBSParentMaps( _
     ByRef dataWBS As Variant, _
     ByVal mapWBS As Object, _
@@ -693,14 +685,7 @@ Private Sub BuildWBSParentMaps( _
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Traite la reference Resize Table To Row Count sans modifier les donnees d'entree.
-' EN: Handles the Resize Table To Row Count reference without mutating input data.
-' FR - Effet de bord : efface uniquement les donnees ou objets cibles du contrat.
-' EN - Side effect: clears only data or objects targeted by the contract.
-'------------------------------------------------------------------------------
-
+' Ajuste le nombre de lignes physiques d'une table de courbes en ajoutant ou supprimant les lignes nécessaires, y compris le retour à zéro.
 Private Sub ResizeTableToRowCount(ByVal tbl As ListObject, ByVal targetRows As Long)
 
     Dim perfScope As clsPerfScope
@@ -735,11 +720,7 @@ Private Sub ResizeTableToRowCount(ByVal tbl As ListObject, ByVal targetRows As L
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Ajoute Value By Date a la structure cible.
-' EN: Adds Value By Date to the target structure.
-'------------------------------------------------------------------------------
+' Cumule en mémoire une contribution pondérée sur la date concernée pour agréger plusieurs tâches.
 Private Sub AddValueByDate(ByVal dict As Object, ByVal dayKey As Long, ByVal valueToAdd As Double)
 
     Dim perfScope As clsPerfScope
@@ -754,11 +735,7 @@ Private Sub AddValueByDate(ByVal dict As Object, ByVal dayKey As Long, ByVal val
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Ecrit SCurve Daily Table vers le stockage cible.
-' EN: Writes SCurve Daily Table to the target storage.
-'------------------------------------------------------------------------------
+' Trie les dates, calcule les cumuls et écrit la table journalière en une fois, en séparant le tracé calculé passé du tracé prévisionnel à partir d'aujourd'hui.
 Private Sub WriteSCurveDailyTable( _
     ByVal tblSCurve As ListObject, _
     ByVal mapSCurve As Object, _
@@ -888,11 +865,7 @@ Private Sub WriteSCurveDailyTable( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Traite la reference Safe Empty State sans modifier les donnees d'entree.
-' EN: Handles the Safe Empty State reference without mutating input data.
-'------------------------------------------------------------------------------
-
+' Vide les deux tables de projection et retire le graphique, son repère du jour et sa signature afin de ne pas conserver une ancienne courbe.
 Public Sub SCurve_SafeEmptyState()
 
     Dim wsSCurve As Worksheet
@@ -915,11 +888,8 @@ Public Sub SCurve_SafeEmptyState()
     SCurve_ClearChartSignature
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Trie la valeur Sort Long Array en place selon l'ordre deterministic attendu par le consommateur.
-' EN: Sorts the Sort Long Array value in place using the deterministic order expected by the consumer.
-'------------------------------------------------------------------------------
 
+' Ordonne les numéros de dates avant le calcul des cumuls de la courbe.
 Private Sub SortLongArray(ByRef arr() As Long)
 
     Dim perfScope As clsPerfScope
@@ -943,10 +913,7 @@ Private Sub SortLongArray(ByRef arr() As Long)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Formate Calc SCurve Columns pour l'affichage ou l'ecriture.
-' EN: Formats Calc SCurve Columns for display or writing.
-'------------------------------------------------------------------------------
+' Applique les formats de dates et pourcentages au détail des contributions de chaque tâche.
 Private Sub FormatCalcSCurveColumns(ByVal tblCalcSCurve As ListObject, ByVal mapCalcSCurve As Object)
 
     If tblCalcSCurve.DataBodyRange Is Nothing Then Exit Sub
@@ -965,21 +932,14 @@ Private Sub FormatCalcSCurveColumns(ByVal tblCalcSCurve As ListObject, ByVal map
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Normalise WBSLocal dans un format exploitable.
-' EN: Normalizes WBSLocal into a usable format.
-'------------------------------------------------------------------------------
+' Uniformise les codes WBS lus pour rapprocher correctement les tâches et leurs parents.
 Private Function NormalizeWBSLocal(ByVal wbs As String) As String
 
     NormalizeWBSLocal = Replace(Trim$(wbs), ",", ".")
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Progress To Double Local sans modifier les donnees d'entree.
-' EN: Returns the Progress To Double Local value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Interprète l'avancement numérique comme une fraction bornée entre zéro et un ; utilise zéro pour une valeur non numérique.
 Private Function ProgressToDoubleLocal(ByVal v As Variant) As Double
 
     If IsNumeric(v) Then
@@ -993,14 +953,7 @@ Private Function ProgressToDoubleLocal(ByVal v As Variant) As Double
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Affiche SCurve Grouped Message pour l'utilisateur ou le diagnostic.
-' EN: Shows SCurve Grouped Message for the user or diagnostics.
-'------------------------------------------------------------------------------
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree SCurve Chart si necessaire.
-' EN: Ensures or creates SCurve Chart when needed.
-'------------------------------------------------------------------------------
+' Crée le graphique s'il manque ou réutilise le graphique existant lorsque sa structure le permet.
 Private Sub Ensure_SCurve_Chart()
 
     Dim perfScope As clsPerfScope
@@ -1025,11 +978,7 @@ Private Sub Ensure_SCurve_Chart()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Apply Language sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Apply Language without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Actualise les titres de séries et les formats visibles du graphique dans la langue de SCurve, sans recalculer les contributions des tâches.
 Public Sub SCurve_ApplyLanguage(Optional ByVal languageCode As String = "")
 
     Dim ws As Worksheet
@@ -1078,11 +1027,7 @@ ErrHandler:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Active ou initialise Set Language dans l'etat runtime du composant.
-' EN: Activates or initializes Set Language in the component runtime state.
-'------------------------------------------------------------------------------
-
+' Mémorise le français ou l'anglais pour les courbes, avec retour à l'anglais pour une langue non reconnue.
 Public Sub SCurve_SetLanguage(ByVal languageCode As String)
 
     Select Case UCase$(Trim$(languageCode))
@@ -1096,11 +1041,7 @@ Public Sub SCurve_SetLanguage(ByVal languageCode As String)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Language sans exposer de mutateur sur l'etat source.
-' EN: Returns the Language value without exposing a mutator for source state.
-'------------------------------------------------------------------------------
-
+' Fournit la langue courante des courbes après initialisation de sa valeur par défaut.
 Public Function SCurve_CurrentLanguage() As String
 
     EnsureSCurveLanguageInitialized
@@ -1108,10 +1049,7 @@ Public Function SCurve_CurrentLanguage() As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree SCurve Language Initialized si necessaire.
-' EN: Ensures or creates SCurve Language Initialized when needed.
-'------------------------------------------------------------------------------
+' Initialise l'anglais si aucune langue FR ou EN valide n'est encore mémorisée pour SCurve.
 Private Sub EnsureSCurveLanguageInitialized()
 
     If UCase$(Trim$(gSCurveLanguage)) <> "FR" And UCase$(Trim$(gSCurveLanguage)) <> "EN" Then
@@ -1120,22 +1058,14 @@ Private Sub EnsureSCurveLanguageInitialized()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Date Axis Number Format sans modifier les donnees d'entree.
-' EN: Returns the Date Axis Number Format value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Reprend le format de date défini dans les paramètres pour les graduations du graphique.
 Private Function SCurve_DateAxisNumberFormat() As String
 
     SCurve_DateAxisNumberFormat = Settings_GetDateNumberFormat()
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Cree SCurve Chart pour le domaine S-Curve.
-' EN: Creates SCurve Chart for the S-Curve domain.
-'------------------------------------------------------------------------------
+' Construit le graphique à six séries combinant contributions journalières et courbes cumulées, puis enregistre ses plages sources et positionne le repère du jour.
 Private Sub Create_SCurve_Chart()
 
     Dim perfScope As clsPerfScope
@@ -1249,14 +1179,7 @@ Private Sub Create_SCurve_Chart()
     DrawTodayVerticalLine ch
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Actualise Update S Curve Chart sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Update S Curve Chart without changing the business rules that produce the data.
-' FR - Effet de bord : efface uniquement les donnees ou objets cibles du contrat.
-' EN - Side effect: clears only data or objects targeted by the contract.
-'------------------------------------------------------------------------------
-
+' Réutilise un graphique à six séries compatible et ne réaffecte ses plages que si leur signature change ; recrée le graphique si sa structure ne correspond plus.
 Private Sub Update_SCurve_Chart(ByVal ch As chart)
 
     Dim perfScope As clsPerfScope
@@ -1310,12 +1233,7 @@ Private Sub Update_SCurve_Chart(ByVal ch As chart)
     DrawTodayVerticalLine ch
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Traite la reference S Curve Assign Chart Series Ranges sans modifier les donnees d'entree.
-' EN: Handles the S Curve Assign Chart Series Ranges reference without mutating input data.
-'------------------------------------------------------------------------------
-
+' Relie les six séries du graphique aux colonnes canoniques de la table SCURVE après une modification de leurs plages.
 Private Sub SCurveAssignChartSeriesRanges(ByVal ch As chart, ByVal tbl As ListObject)
 
     Dim perfScope As clsPerfScope
@@ -1343,13 +1261,7 @@ Private Sub SCurveAssignChartSeriesRanges(ByVal ch As chart, ByVal tbl As ListOb
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Reinitialise Delete Chart If Exists dans le perimetre possede par le composant.
-' EN: Resets Delete Chart If Exists within the state owned by the component.
-' FR - Effet de bord : efface uniquement les donnees ou objets cibles du contrat.
-' EN - Side effect: clears only data or objects targeted by the contract.
-'------------------------------------------------------------------------------
-
+' Retire le graphique nommé lorsqu'il existe, notamment pour nettoyer une projection devenue inutilisable.
 Private Sub SCurve_DeleteChartIfExists(ByVal ws As Worksheet, ByVal chartName As String)
 
     Dim chartObj As ChartObject
@@ -1364,13 +1276,7 @@ Private Sub SCurve_DeleteChartIfExists(ByVal ws As Worksheet, ByVal chartName As
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Reinitialise Delete Shape If Exists dans le perimetre possede par le composant.
-' EN: Resets Delete Shape If Exists within the state owned by the component.
-' FR - Effet de bord : efface uniquement les donnees ou objets cibles du contrat.
-' EN - Side effect: clears only data or objects targeted by the contract.
-'------------------------------------------------------------------------------
-
+' Supprime une forme de présentation nommée sans erreur si elle est déjà absente.
 Private Sub SCurve_DeleteShapeIfExists(ByVal ws As Worksheet, ByVal shapeName As String)
 
     If ws Is Nothing Then Exit Sub
@@ -1382,13 +1288,7 @@ Private Sub SCurve_DeleteShapeIfExists(ByVal ws As Worksheet, ByVal shapeName As
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Reinitialise Clear Chart Signature dans le perimetre possede par le composant.
-' EN: Resets Clear Chart Signature within the state owned by the component.
-' FR - Effet de bord : efface uniquement les donnees ou objets cibles du contrat.
-' EN - Side effect: clears only data or objects targeted by the contract.
-'------------------------------------------------------------------------------
-
+' Oublie la signature persistée des plages sources pour empêcher leur réutilisation après nettoyage.
 Private Sub SCurve_ClearChartSignature()
 
     On Error Resume Next
@@ -1396,11 +1296,8 @@ Private Sub SCurve_ClearChartSignature()
     On Error GoTo 0
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Retourne la reference S Curve Chart Source Signature sans modifier les donnees d'entree.
-' EN: Returns the S Curve Chart Source Signature reference without mutating input data.
-'------------------------------------------------------------------------------
 
+' Décrit les adresses et dimensions des sept plages alimentant le graphique ; ne signe pas les valeurs de leurs cellules.
 Private Function SCurveChartSourceSignature(ByVal tbl As ListObject) As String
 
     SCurveChartSourceSignature = _
@@ -1414,11 +1311,7 @@ Private Function SCurveChartSourceSignature(ByVal tbl As ListObject) As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la reference S Curve Range Signature sans modifier les donnees d'entree.
-' EN: Returns the S Curve Range Signature reference without mutating input data.
-'------------------------------------------------------------------------------
-
+' Identifie une plage de série par sa clé de colonne, son nombre de lignes et son adresse complète.
 Private Function SCurveRangeSignature(ByVal tbl As ListObject, ByVal columnKey As String) As String
 
     Dim rng As Range
@@ -1430,10 +1323,7 @@ Private Function SCurveRangeSignature(ByVal tbl As ListObject, ByVal columnKey A
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit la cle fixe versionnee representant la signature source brute.
-' EN: Builds the fixed versioned key representing the raw source signature.
-'------------------------------------------------------------------------------
+' Condense la description des plages en une empreinte SHA-256 versionnée, destinée à éviter les réaffectations de séries inutiles.
 Private Function SCurveChartSourceKey(ByVal tbl As ListObject) As String
 
     SCurveChartSourceKey = SCURVE_CHART_SIGNATURE_VERSION & _
@@ -1441,11 +1331,7 @@ Private Function SCurveChartSourceKey(ByVal tbl As ListObject) As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur S Curve Stored Chart Signature sans modifier les donnees d'entree.
-' EN: Returns the S Curve Stored Chart Signature value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Relit l'empreinte des plages mémorisée dans un nom défini du classeur.
 Private Function SCurveStoredChartSignature() As String
 
     Dim nm As name
@@ -1469,11 +1355,7 @@ Private Function SCurveStoredChartSignature() As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Persiste la signature de source du graphique S-Curve utilisee pour eviter les reconstructions inutiles.
-' EN: Persists the S-Curve chart source signature used to avoid unnecessary rebuilds.
-'------------------------------------------------------------------------------
-
+' Enregistre l'empreinte des plages dans un nom masqué après vérification de sa version et de sa longueur.
 Private Sub SCurveStoreChartSignature(ByVal signatureKey As String)
 
     Dim nm As name
@@ -1504,10 +1386,7 @@ Private Sub SCurveStoreChartSignature(ByVal signatureKey As String)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Formate SCurve Chart pour l'affichage ou l'ecriture.
-' EN: Formats SCurve Chart for display or writing.
-'------------------------------------------------------------------------------
+' Fixe la présentation du graphique combiné : échelles journalière et cumulée, dates, légende et espacement des colonnes.
 Private Sub Format_SCurve_Chart(ByVal ch As chart)
 
 
@@ -1542,12 +1421,7 @@ Private Sub Format_SCurve_Chart(ByVal ch As chart)
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Actualise Draw Today Vertical Line sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Draw Today Vertical Line without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Demande le repère du jour pour le graphique principal à partir de la table SCURVE.
 Private Sub DrawTodayVerticalLine(ByVal ch As chart)
 
     Dim perfScope As clsPerfScope
@@ -1564,14 +1438,7 @@ Private Sub DrawTodayVerticalLine(ByVal ch As chart)
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Actualise Draw S Curve Today Vertical Line sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Draw S Curve Today Vertical Line without changing the business rules that produce the data.
-' FR - Effet de bord : cree ou met a jour des shapes Excel.
-' EN - Side effect: creates or updates Excel shapes.
-'------------------------------------------------------------------------------
-
+' Fournit au traceur commun la colonne de dates canonique d'une table de courbes en S.
 Public Sub DrawSCurveTodayVerticalLine( _
     ByVal ch As chart, _
     ByVal ws As Worksheet, _
@@ -1584,6 +1451,8 @@ Public Sub DrawSCurveTodayVerticalLine( _
 End Sub
 
 ' Shared physical renderer. A period end maps monthly starts to category-band boundaries.
+
+' Positionne ou masque le repère vertical d'une date sur un graphique, en interpolant entre catégories et en tenant compte des périodes agrégées lorsque leur borne finale est fournie.
 Public Sub DrawChartTodayVerticalLine( _
     ByVal ch As chart, ByVal ws As Worksheet, ByVal dateRange As Range, ByVal todayShapeName As String, _
     Optional ByVal periodEndExclusive As Double = 0, Optional ByVal referenceDate As Double = 0)
@@ -1699,11 +1568,8 @@ HideLine:
 Done:
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Traite la reference S Curve Format Today Line sans modifier les donnees d'entree.
-' EN: Handles the S Curve Format Today Line reference without mutating input data.
-'------------------------------------------------------------------------------
 
+' Donne au repère du jour son tracé vert pointillé commun aux graphiques concernés.
 Private Sub SCurveFormatTodayLine(ByVal shp As shape)
 
     With shp.Line
@@ -1713,10 +1579,8 @@ Private Sub SCurveFormatTodayLine(ByVal shp As shape)
     End With
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Indique si SCurve Excluded Task Type Local est vrai pour le contexte courant.
-' EN: Returns whether SCurve Excluded Task Type Local is true for the current context.
-'------------------------------------------------------------------------------
+
+' Reconnaît les variantes de libellés des jalons et tâches LOE qui doivent rester hors de la pondération des courbes.
 Private Function IsSCurveExcludedTaskTypeLocal(ByVal taskTypeValue As Variant) As Boolean
 
     Dim s As String
@@ -1738,10 +1602,7 @@ Private Function IsSCurveExcludedTaskTypeLocal(ByVal taskTypeValue As Variant) A
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit la projection S-Curve consommee par Dashboard sans exposer les tables proprietaires.
-' EN: Builds the S-Curve projection consumed by Dashboard without exposing owner tables.
-'------------------------------------------------------------------------------
+' Expose les plages et avancements déjà calculés pour le Dashboard, avec un indicateur de complétude vérifiant notamment les tâches incluses et la somme des poids normalisés.
 Public Function SCurve_BuildDashboardProjection() As Object
 
     Dim projection As Object
@@ -1834,10 +1695,7 @@ Public Function SCurve_BuildDashboardProjection() As Object
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Dessine la ligne Today du Dashboard en resolvant la table S-Curve dans son domaine proprietaire.
-' EN: Draws the Dashboard Today line while resolving the S-Curve table inside its owner domain.
-'------------------------------------------------------------------------------
+' Positionne le repère du jour sur le graphique Dashboard en utilisant les dates de la table SCURVE existante.
 Public Sub SCurve_DrawDashboardTodayLine(ByVal ch As chart, ByVal ws As Worksheet, ByVal shapeName As String)
 
     Dim tblSCurve As ListObject
@@ -1846,6 +1704,8 @@ Public Sub SCurve_DrawDashboardTodayLine(ByVal ch As chart, ByVal ws As Workshee
 
 End Sub
 
+
+' Retourne au tutoriel la zone du graphique principal seulement s'il existe et contient des séries.
 Public Function SCurve_TutorialChartTarget() As Range
     Dim ws As Worksheet
     Dim chart As ChartObject

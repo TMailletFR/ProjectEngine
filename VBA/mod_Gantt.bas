@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_Gantt"
 Option Explicit
 
+' Nom et mission : mod_Gantt conserve les points d'entrée historiques du Gantt et suit sa préparation après ouverture ou rendu différé.
+' Responsabilité : porter les états de préparation, tracer les étapes d'ouverture et vérifier les éléments physiques nécessaires avant de déclarer le Gantt prêt.
+' Entrées : mode de préparation demandé, source active du Gantt, projection physique, étendue rendue et diagnostics des dépendances SVG.
+' Sorties : demandes transmises au commit Gantt commun, état READY ou PENDING et traces exportables du déroulement d'ouverture.
+' Interactions : CommitGanttUpdate possède le travail de rendu ; les services de chronologie, projection, vue synthèse et dépendances fournissent leurs contrôles de cohérence.
+' Limites : les anciens points d'entrée ne dessinent pas eux-mêmes. Le mode d'activation peut renvoyer True sans garantir READY ; la validité doit être lue par le contrôle dédié.
+
+
 '===============================================================================
-' MODULE : mod_Gantt
 ' DOMAINE / DOMAIN : Gantt
 '
 ' FR
@@ -123,12 +130,14 @@ Public Const GANTT_ENSURE_ON_ACTIVATION As String = "ENSURE_ON_ACTIVATION"
 Public Const GANTT_ENSURE_LOCAL_UPDATE As String = "LOCAL_UPDATE"
 
 Private gGanttColdState As String
-Private gExplicitDeferredGanttRenderPending As Boolean
+Private Const GANTT_DEFERRED_STATE_V1 As String = "_PE_GANTT_DEFERRED_V1"
 Private gExplicitDeferredGanttRenderReason As String
 Private gOpenLifecycleTrace As Collection
 Private gOpenLifecycleStart As Double
 Private gOpenLifecycleSeq As Long
 
+
+' Démarre une nouvelle trace d'ouverture en réinitialisant la séquence et l'horloge, puis enregistre le scénario observé.
 Public Sub GanttOpenLifecycle_BeginTrace(ByVal scenarioName As String)
 
     Set gOpenLifecycleTrace = New Collection
@@ -138,6 +147,8 @@ Public Sub GanttOpenLifecycle_BeginTrace(ByVal scenarioName As String)
 
 End Sub
 
+
+' Ajoute une étape numérotée avec son motif, les feuilles avant et après et les durées, pour reconstituer le déroulement d'ouverture.
 Public Sub GanttOpenLifecycle_Record( _
     ByVal functionName As String, _
     Optional ByVal reason As String = "", _
@@ -160,6 +171,8 @@ Public Sub GanttOpenLifecycle_Record( _
 
 End Sub
 
+
+' Écrit les étapes d'ouverture mémorisées dans un fichier tabulé et indique si l'export a abouti.
 Public Function GanttOpenLifecycle_ExportTrace(ByVal outputPath As String) As Boolean
 
     Dim fso As Object
@@ -189,6 +202,8 @@ Failed:
 
 End Function
 
+
+' Marque le Gantt comme restant à préparer et conserve le motif dans la trace d'ouverture.
 Public Sub GanttColdState_MarkPending(Optional ByVal reason As String = "")
 
     gGanttColdState = GANTT_COLD_STATE_PENDING
@@ -197,9 +212,17 @@ Public Sub GanttColdState_MarkPending(Optional ByVal reason As String = "")
 
 End Sub
 
+
+' Mémorise une demande explicite de rendu différé et son motif, puis place l'état de préparation en attente.
 Public Sub GanttDeferredRender_MarkPending(Optional ByVal reason As String = "")
 
-    gExplicitDeferredGanttRenderPending = True
+    Dim pendingState As Name
+
+    Set pendingState = GanttDeferredRender_StateName()
+    If pendingState Is Nothing Then
+        Set pendingState = ThisWorkbook.names.Add( _
+            Name:=GANTT_DEFERRED_STATE_V1, RefersTo:="=TRUE", Visible:=False)
+    End If
     gExplicitDeferredGanttRenderReason = reason
     GanttColdState_MarkPending "ExplicitDeferredRender|" & reason
     GanttOpenLifecycle_Record "GanttDeferredRender_MarkPending", reason, _
@@ -207,27 +230,58 @@ Public Sub GanttDeferredRender_MarkPending(Optional ByVal reason As String = "")
 
 End Sub
 
+
+' Efface uniquement la demande de rendu différé et son motif après prise en charge, en enregistrant cette transition.
 Public Sub GanttDeferredRender_Clear(Optional ByVal reason As String = "")
 
-    gExplicitDeferredGanttRenderPending = False
+    Dim pendingState As Name
+
+    Set pendingState = GanttDeferredRender_StateName()
+    If Not pendingState Is Nothing Then pendingState.Delete
     gExplicitDeferredGanttRenderReason = vbNullString
     GanttOpenLifecycle_Record "GanttDeferredRender_Clear", reason, _
         GanttOpenLifecycle_ActiveSheetName(), GanttOpenLifecycle_ActiveSheetName(), 0#
 
 End Sub
 
+
+' Indique si une demande explicite de rendu différé reste à traiter.
 Public Function GanttDeferredRender_IsPending() As Boolean
 
-    GanttDeferredRender_IsPending = gExplicitDeferredGanttRenderPending
+    Dim pendingState As Name
+
+    Set pendingState = GanttDeferredRender_StateName()
+    GanttDeferredRender_IsPending = Not pendingState Is Nothing
 
 End Function
 
+
+' V1 : le nom masqué est l'unique autorité de la demande différée. Son absence
+' conserve le comportement des fichiers antérieurs ; MarkPending crée ce contrat
+' de façon atomique et idempotente. Aucun calcul ni rendu à la lecture.
+Private Function GanttDeferredRender_StateName() As Name
+    Dim errorNumber As Long, errorSource As String, errorDescription As String
+
+    On Error Resume Next
+    Err.Clear
+    Set GanttDeferredRender_StateName = ThisWorkbook.names(GANTT_DEFERRED_STATE_V1)
+    errorNumber = Err.Number
+    errorSource = Err.Source
+    errorDescription = Err.Description
+    Err.Clear
+    On Error GoTo 0
+    If errorNumber <> 0 And errorNumber <> 1004 Then
+        Err.Raise errorNumber, errorSource, errorDescription
+    End If
+End Function
+
+' Tente le commit commun hors écran ; seul le commit réussi consomme la demande.
 Public Function GanttDeferredRender_FinishIfPending(Optional ByVal reason As String = "") As Boolean
 
     Dim pendingReason As String
     Dim startedAt As Double
 
-    If Not gExplicitDeferredGanttRenderPending Then Exit Function
+    If Not GanttDeferredRender_IsPending() Then Exit Function
 
     pendingReason = gExplicitDeferredGanttRenderReason
     startedAt = Timer
@@ -238,7 +292,6 @@ Public Function GanttDeferredRender_FinishIfPending(Optional ByVal reason As Str
     If EnsureGanttForCurrentPlanning( _
         GANTT_ENSURE_RENDER_OFFSCREEN, _
         "ExplicitDeferredActivation|" & reason & "|" & pendingReason) Then
-        GanttDeferredRender_Clear "Completed|" & reason & "|" & pendingReason
         GanttDeferredRender_FinishIfPending = True
     End If
 
@@ -249,6 +302,8 @@ Public Function GanttDeferredRender_FinishIfPending(Optional ByVal reason As Str
 
 End Function
 
+
+' Retourne l'état de préparation mémorisé, ou UNKNOWN lorsqu'aucun état n'a encore été établi.
 Public Function GanttColdState_Get() As String
 
     If Len(gGanttColdState) = 0 Then
@@ -259,6 +314,8 @@ Public Function GanttColdState_Get() As String
 
 End Function
 
+
+' Ne traite la préparation à l'activation que si le Gantt est la feuille active ; trace le report lorsque l'utilisateur se trouve ailleurs.
 Public Sub GanttColdState_EnsureReadyIfGanttActive(Optional ByVal reason As String = "")
 
     Dim beforeSheet As String
@@ -282,6 +339,8 @@ Public Sub GanttColdState_EnsureReadyIfGanttActive(Optional ByVal reason As Stri
 
 End Sub
 
+
+' Traduit le mode demandé en appel au commit commun ou en réhydratation à l'activation. Dans ce dernier cas, le retour True indique la prise en charge de l'activation, pas nécessairement un état prêt.
 Public Function EnsureGanttForCurrentPlanning( _
     ByVal mode As String, _
     Optional ByVal reason As String = "") As Boolean
@@ -353,6 +412,8 @@ Failed:
 
 End Function
 
+
+' Attribue READY seulement après contrôle de l'en-tête temporel, de l'étendue, de la projection des tâches et des diagnostics de dépendances. Conserve PENDING si un contrôle échoue.
 Public Function Gantt_FinalizeReadyState(Optional ByVal reason As String = "") As Boolean
 
     Dim ws As Worksheet
@@ -393,6 +454,8 @@ Failed:
 
 End Function
 
+
+' Vérifie les éléments physiques et les diagnostics nécessaires à un Gantt cohérent, sans se contenter de l'état READY mémorisé.
 Public Function Gantt_IsReadyStateValid() As Boolean
 
     Dim ws As Worksheet
@@ -400,6 +463,8 @@ Public Function Gantt_IsReadyStateValid() As Boolean
     Dim slotCount As Long, rowCount As Long
 
     On Error GoTo Failed
+
+    If GanttDeferredRender_IsPending() Then Exit Function
 
     Set ws = ThisWorkbook.Worksheets(GANTT_SHEET)
     If Not GanttTimeline_HasPhysicalHeader(ws) Then Exit Function
@@ -415,6 +480,8 @@ Failed:
 
 End Function
 
+
+' Interprète les diagnostics SVG selon la vue, l'échelle et le mode de dépendances, en traitant explicitement le cas cohérent d'un réseau sans route.
 Private Function Gantt_DependencyDiagnosticsAreReady(ByVal diag As Variant) As Boolean
 
     If CBool(diag(1, 7)) Then Exit Function
@@ -453,6 +520,8 @@ Private Function Gantt_DependencyDiagnosticsAreReady(ByVal diag As Variant) As B
 
 End Function
 
+
+' Relève le nom de la feuille active uniquement si elle appartient à ce classeur pour ne pas attribuer un contexte étranger à la trace.
 Private Function GanttOpenLifecycle_ActiveSheetName() As String
 
     On Error Resume Next
@@ -465,10 +534,14 @@ Private Function GanttOpenLifecycle_ActiveSheetName() As String
 
 End Function
 
+
+' Donne le temps écoulé depuis le début de la trace d'ouverture.
 Private Function GanttOpenLifecycle_ElapsedMs() As Double
     GanttOpenLifecycle_ElapsedMs = GanttOpenLifecycle_MsSince(gOpenLifecycleStart)
 End Function
 
+
+' Calcule une durée en millisecondes depuis une lecture de Timer, en corrigeant le passage de minuit.
 Private Function GanttOpenLifecycle_MsSince(ByVal startedAt As Double) As Double
 
     Dim nowValue As Double
@@ -478,28 +551,8 @@ Private Function GanttOpenLifecycle_MsSince(ByVal startedAt As Double) As Double
     GanttOpenLifecycle_MsSince = (nowValue - startedAt) * 1000#
 
 End Function
-'------------------------------------------------------------------------------
-' FR:
-' Point d'entree public du redraw GANTT complet: lance le workflow de rendu
-' depuis l'etat courant WBS/CALC/GanttLive.
-'
-' EN:
-' Public entry point for a full GANTT redraw: starts the rendering workflow
-' from the current WBS/CALC/GanttLive state.
-'
-' Entrees / Inputs:
-' - isNewSheet indique si le layout vient d'etre cree.
-' - activateGantt controle la restauration du contexte visuel appelant.
-'
-' Sorties / Outputs:
-' - Feuille GANTT reconstruite, timeline/shapes/liens/markers/UI mis a jour.
-'
-' Appele par / Called by:
-' - Outils/harness historiques; le runtime produit doit appeler CommitGanttUpdate.
-'
-' Notes:
-' - Wrapper de compatibilite strict: ne rend pas directement et passe par CommitGanttUpdate.
-'------------------------------------------------------------------------------
+
+' Conserve l'entrée historique en déléguant un rendu complet affiché à CommitGanttUpdate ; ses paramètres de compatibilité ne modifient plus la demande transmise.
 Public Sub Refresh_Gantt(Optional ByVal isNewSheet As Boolean = False, Optional ByVal activateGantt As Boolean = True)
 
     Dim perfScope As clsPerfScope
@@ -514,10 +567,7 @@ Public Sub Refresh_Gantt(Optional ByVal isNewSheet As Boolean = False, Optional 
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met en forme ou met a jour un element UI/shape du GANTT.
-' EN: Formats or updates a GANTT UI/shape element.
-'------------------------------------------------------------------------------
+' Transmet au commit commun une actualisation partielle hors écran, sans posséder de parcours de rendu distinct.
 Public Sub Refresh_Gantt_DisplayOnly()
 
     CommitGanttUpdate _
@@ -528,10 +578,7 @@ Public Sub Refresh_Gantt_DisplayOnly()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Reprojette la timeline et la geometrie sans reconstruire le moteur.
-' EN: Reprojects timeline and geometry without rebuilding the engine.
-'------------------------------------------------------------------------------
+' Délègue au commit commun un rendu complet affiché ; malgré le nom historique, ne limite pas la demande à l'échelle temporelle.
 Public Sub Refresh_Gantt_TimelineOnly()
 
     CommitGanttUpdate _
@@ -542,10 +589,7 @@ Public Sub Refresh_Gantt_TimelineOnly()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Repare une couche SVG persistante dont les routes memoire ne sont pas prouvees.
-' EN: Repairs a persisted SVG layer whose in-memory routes are not proven.
-'------------------------------------------------------------------------------
+' Tente de recharger les routes SVG depuis leur cache persistant après ouverture, sans reconstruire directement le rendu. Marque l'attente si une couche présente reste sans routes récupérables.
 Public Sub Gantt_RepairColdStartSvgIfNeeded()
 
     Dim ws As Worksheet
@@ -569,32 +613,8 @@ SafeExit:
     On Error GoTo 0
 
 End Sub
-'=====================================================
-' Predictive TEST Day registry - phase 1
-' Scope: TODAY_LINE, TASK_*, TASK_*_P, MS_* only.
-' Delegates to the common engine whenever another visual family could become stale.
-'=====================================================
-'------------------------------------------------------------------------------
-' FR:
-' Tente un refresh TEST rapide en mode Day/Detail en calculant le registre attendu
-' et en appliquant uniquement les differences de shapes.
-'
-' EN:
-' Attempts a fast TEST refresh in Day/Detail mode by computing the expected
-' registry and applying only shape differences.
-'
-' Entrees / Inputs:
-' - GANTT existant, tbl_WBS, maps base/test, demande de rendu TEST one-shot.
-'
-' Sorties / Outputs:
-' - Shapes TASK/MS/TODAY mises a jour sans redraw complet, ou False pour fallback.
-'
-' Appele par / Called by:
-' - GanttLive_ApplyTestRender.
-'
-' Notes:
-' - Fallback obligatoire si timeline, summaries, liens, contraintes ou scale rendent le diff dangereux.
-'------------------------------------------------------------------------------
+
+' Délègue désormais au commit commun une actualisation partielle affichée et renvoie son succès. Ne construit plus ici de registre prédictif réservé au mode jour.
 Public Function Gantt_TryApplyTestDayPredictiveRegistry() As Boolean
 
     Dim perfScope As clsPerfScope

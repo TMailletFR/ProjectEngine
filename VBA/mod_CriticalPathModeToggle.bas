@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_CriticalPathModeToggle"
 Option Explicit
 
+' Nom et mission : mod_CriticalPathModeToggle commande le choix entre chemin critique global et chemins critiques par réseau indépendant.
+' Responsabilité : conserver ce choix dans WBS, maintenir son interrupteur et déclencher le recalcul nécessaire lorsqu'il change.
+' Entrées : état de la cellule WBS AE1 et activation de la commande depuis WBS ou Gantt.
+' Sorties : état canonique GLOBAL ou MULTI NETWORK, contrôles visuels actualisés, référence CALC_STATE invalidée et calcul relancé.
+' Interactions : CalcState marque la référence périmée ; Run_Calc_Engine recalcule les analyses ; les contrôles Gantt reflètent le choix et CommitGanttUpdate actualise la vue si demandé.
+' Limites : ne choisit pas entre chemin critique et chemin le plus long, et ne calcule pas lui-même ces chemins. Une valeur illisible revient au mode global.
+
+
 '===============================================================================
-' MODULE : mod_CriticalPathModeToggle
 ' DOMAINE / DOMAIN : Shared Infrastructure
 '
 ' FR
@@ -36,10 +43,7 @@ Private Const CP_GANTT_LABEL_SHAPE As String = "lbl_GANTT_CPMode_Toggle"
 Private Const CP_GANTT_BG_SHAPE As String = "shp_GANTT_CPMode_BG"
 Private Const CP_GANTT_KNOB_SHAPE As String = "shp_GANTT_CPMode_Knob"
 
-'------------------------------------------------------------------------------
-' FR: Indique si Critical Path Multi Network Enabled est vrai pour le contexte courant.
-' EN: Returns whether Critical Path Multi Network Enabled is true for the current context.
-'------------------------------------------------------------------------------
+' Interprète la valeur de WBS AE1 et ses variantes affirmatives pour savoir si les réseaux indépendants doivent avoir chacun leur chemin critique ; revient au mode global en cas d'erreur.
 Public Function IsCriticalPathMultiNetworkEnabled() As Boolean
 
     Dim ws As Worksheet
@@ -79,30 +83,21 @@ SafeExit:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Bascule l'etat Critical Path Mode et met a jour les sorties associees.
-' EN: Toggles Critical Path Mode state and updates related outputs.
-'------------------------------------------------------------------------------
+' Inverse le choix global ou multiréseau par le traitement commun sans demander ensuite de mise à jour du Gantt.
 Public Sub Toggle_CriticalPathMode()
 
     Toggle_CriticalPathMode_Core False
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Bascule l'etat Critical Path Mode From Gantt et met a jour les sorties associees.
-' EN: Toggles Critical Path Mode From Gantt state and updates related outputs.
-'------------------------------------------------------------------------------
+' Inverse le même choix et demande au traitement commun d'actualiser le Gantt après le recalcul.
 Public Sub Toggle_CriticalPathMode_FromGantt()
 
     Toggle_CriticalPathMode_Core True
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree Critical Path Mode Toggle si necessaire.
-' EN: Ensures or creates Critical Path Mode Toggle when needed.
-'------------------------------------------------------------------------------
+' Normalise l'état enregistré, crée les formes de l'interrupteur WBS et les synchronise avec le choix courant.
 Public Sub Ensure_CriticalPathMode_Toggle()
 
     Dim ws As Worksheet
@@ -126,10 +121,7 @@ Public Sub Ensure_CriticalPathMode_Toggle()
 SafeExit:
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Critical Path Mode Visual State dans le contexte critical path mode.
-' EN: Updates Critical Path Mode Visual State in the critical path mode context.
-'------------------------------------------------------------------------------
+' Écrit le choix canonique et son libellé dans les cellules WBS réservées, en masquant leur texte derrière les contrôles graphiques.
 Public Sub SetCriticalPathModeVisualState(ByVal multiNetworkEnabled As Boolean)
 
     Dim ws As Worksheet
@@ -170,10 +162,7 @@ Public Sub SetCriticalPathModeVisualState(ByVal multiNetworkEnabled As Boolean)
 SafeExit:
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Rafraichit Critical Path Mode Toggle Visual a partir de l'etat courant.
-' EN: Refreshes Critical Path Mode Toggle Visual from the current state.
-'------------------------------------------------------------------------------
+' Met à jour le libellé, la couleur et la position du curseur WBS, puis rattache l'interrupteur à la commande de bascule.
 Public Sub Refresh_CriticalPathMode_Toggle_Visual()
 
     Dim ws As Worksheet
@@ -229,11 +218,7 @@ Public Sub Refresh_CriticalPathMode_Toggle_Visual()
 SafeExit:
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree Critical Path Mode Shapes si necessaire.
-' EN: Ensures or creates Critical Path Mode Shapes when needed.
-'------------------------------------------------------------------------------
+' Supprime les anciennes formes de l'interrupteur WBS et recrée son libellé, sa piste et son curseur à partir des cellules réservées.
 Private Sub Ensure_CriticalPathMode_Shapes()
 
     Dim ws As Worksheet
@@ -359,11 +344,7 @@ Private Sub Ensure_CriticalPathMode_Shapes()
 SafeExit:
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Invalide l'etat incremental apres un changement Critical/Longest Path afin d'imposer un recalcul complet coherent.
-' EN: Invalidates incremental state after a Critical/Longest Path change so the next calculation is coherently full.
-'------------------------------------------------------------------------------
-
+' Invalide la référence incrémentale afin que le prochain calcul reprenne le périmètre complet ; ne lance pas elle-même ce calcul.
 Private Sub ForceFullRecalcAfterCriticalPathModeChange()
 
     'On invalide le snapshot incrémental.
@@ -373,20 +354,14 @@ Private Sub ForceFullRecalcAfterCriticalPathModeChange()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Calc State Run Status Dirty dans le contexte critical path mode.
-' EN: Updates Calc State Run Status Dirty in the critical path mode context.
-'------------------------------------------------------------------------------
+' Confie à CalcState le marquage DIRTY de la référence de calcul existante.
 Private Sub SetCalcStateRunStatusDirty()
 
     CalcState_MarkDirty
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Formate Critical Path Mode Toggle Track pour l'affichage ou l'ecriture.
-' EN: Formats Critical Path Mode Toggle Track for display or writing.
-'------------------------------------------------------------------------------
+' Positionne une piste d'interrupteur et lui donne la couleur correspondant à l'état actif ou inactif, avec la commande fournie.
 Private Sub FormatCriticalPathModeToggleTrack( _
     ByVal shp As Shape, _
     ByVal leftPos As Double, _
@@ -416,10 +391,7 @@ Private Sub FormatCriticalPathModeToggleTrack( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Formate Critical Path Mode Toggle Knob pour l'affichage ou l'ecriture.
-' EN: Formats Critical Path Mode Toggle Knob for display or writing.
-'------------------------------------------------------------------------------
+' Dimensionne et positionne le curseur blanc d'un interrupteur puis lui associe la commande reçue.
 Private Sub FormatCriticalPathModeToggleKnob( _
     ByVal shp As Shape, _
     ByVal leftPos As Double, _
@@ -441,10 +413,7 @@ Private Sub FormatCriticalPathModeToggleKnob( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Formate Critical Path Mode Toggle Label pour l'affichage ou l'ecriture.
-' EN: Formats Critical Path Mode Toggle Label for display or writing.
-'------------------------------------------------------------------------------
+' Présente un libellé d'interrupteur dans la zone demandée et y associe la commande, sans utiliser ici le paramètre d'état.
 Private Sub FormatCriticalPathModeToggleLabel( _
     ByVal shp As Shape, _
     ByVal leftPos As Double, _
@@ -483,10 +452,7 @@ Private Sub FormatCriticalPathModeToggleLabel( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Supprime Shape If Exists Critical Path Mode du contexte critical path mode.
-' EN: Removes Shape If Exists Critical Path Mode from the critical path mode context.
-'------------------------------------------------------------------------------
+' Supprime uniquement la forme nommée si elle est présente, pour permettre la reconstruction ou le nettoyage du contrôle.
 Private Sub DeleteShapeIfExists_CriticalPathMode( _
     ByVal ws As Worksheet, _
     ByVal shapeName As String)
@@ -501,10 +467,7 @@ Private Sub DeleteShapeIfExists_CriticalPathMode( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Bascule l'etat Critical Path Mode Core et met a jour les sorties associees.
-' EN: Toggles Critical Path Mode Core state and updates related outputs.
-'------------------------------------------------------------------------------
+' Change l'état, actualise les contrôles WBS et Gantt, invalide la référence puis lance le moteur de calcul. Si l'appel vient du Gantt, demande ensuite son commit incrémental et signale un échec de préparation.
 Private Sub Toggle_CriticalPathMode_Core(ByVal refreshGanttAfterCalc As Boolean)
 
     Dim enabledNext As Boolean
@@ -552,11 +515,7 @@ ErrHandler:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Traite la reference Cleanup Critical Path Mode Gantt Legacy Shapes sans modifier les donnees d'entree.
-' EN: Handles the Cleanup Critical Path Mode Gantt Legacy Shapes reference without mutating input data.
-'------------------------------------------------------------------------------
-
+' Retire les deux anciennes formes gauche et droite du Gantt sans supprimer les trois formes du contrôle actuel.
 Public Sub Cleanup_CriticalPathMode_Gantt_Legacy_Shapes()
 
     Dim ws As Worksheet

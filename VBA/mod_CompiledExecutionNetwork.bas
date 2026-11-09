@@ -1,31 +1,15 @@
 Attribute VB_Name = "mod_CompiledExecutionNetwork"
 Option Explicit
 
-'===============================================================================
-' MODULE : mod_CompiledExecutionNetwork
-' DOMAINE / DOMAIN : Core Calculation / Analytics
-'
-' FR
-' Compile une representation transactionnelle unique du reseau d'execution.
-' Centralise les index, parentés, adjacences et ordres partages par les moteurs.
-' Ne lit ni n'ecrit Excel et ne conserve aucun cache global.
-'
-' EN
-' Compiles one transaction-owned execution-network representation.
-' Centralizes indexes, parentage, adjacency and orders shared by the engines.
-' Neither reads nor writes Excel and keeps no global cache.
-'
-' CONTRATS / CONTRACTS : CompileExecutionNetwork, CompiledNetwork_BuildCurrentFinishById, CompiledNetwork_BuildFinishByIdFromValues, CompiledExecutionNetworkHarness_*
-' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : Aucun / None
-'===============================================================================
+' Nom et mission : mod_CompiledExecutionNetwork prépare le réseau partagé par les calculs de planning et d'analyse.
+' Responsabilité : il assemble les index de tâches, parentés, prédécesseurs, ordre de calcul et groupes connectés, avec des tableaux indexés adaptés aux boucles de calcul.
+' Entrées : tableau de données et colonnes de calcul, liens déjà analysés et développés, dates utilisées pour sélectionner les liens analytiques pertinents.
+' Sorties : objet clsCompiledExecutionNetwork, vues analytiques et dates de fin par groupe connecté.
+' Interactions : Core fournit les règles structurelles, TaskTypeRules reconnaît les LOE et les moteurs consomment le réseau pour une exécution ; des points d'entrée de test explicites lisent aussi le classeur.
+' Limites : la compilation principale travaille en mémoire sans cache global ni écriture Excel ; les fonctions de banc d'essai du module ne sont pas le parcours normal et ne prouvent pas tout le résultat produit.
 
-' FR:
-' Compile le dataset et ses liens deja parses/expanses en vues indexees partagees.
-' Les diagnostics et politiques de lien restent ceux des proprietaires existants.
-'
-' EN:
-' Compiles the dataset and its already parsed/expanded links into shared indexed
-' views. Existing owners retain link diagnostics and policy.
+
+' Compile les tâches et liens développés en index partagés, ordre de calcul et groupes connectés. Conserve tous les liens et leur parent source pour Core, mais exclut parents et LOE du réseau analytique de feuilles.
 Public Function CompileExecutionNetwork( _
     ByRef dataArr As Variant, _
     ByVal mapCol As Object, _
@@ -292,11 +276,7 @@ Public Function CompileExecutionNetwork( _
 
 End Function
 
-' FR: Construit en O(n) la date de fin Current de chaque composante compilee.
-' EN: Builds each compiled component's Current finish in O(n).
-' FR: Projette les aretes de summary vers les feuilles qui portent réellement
-' la borne agrégée: Start minimum pour SS, Finish maximum pour FF. FS conserve
-' son expansion historique complète.
+' Extrait les dates des feuilles dans les colonnes demandées puis construit les vues de dépendances analytiques correspondant à ces dates.
 Public Function CompiledNetwork_BuildSemanticAnalyticsViews( _
     ByVal network As clsCompiledExecutionNetwork, _
     ByRef dataArr As Variant, _
@@ -325,6 +305,8 @@ Public Function CompiledNetwork_BuildSemanticAnalyticsViews( _
 
 End Function
 
+
+' Sélectionne, parmi les liens SS ou FF issus d'un parent, les feuilles qui portent son début le plus précoce ou sa fin la plus tardive, en conservant les ex æquo. Garde les autres liens et tous les membres si aucune date ne permet de trancher.
 Public Function CompiledNetwork_BuildSemanticAnalyticsViewsFromValues( _
     ByVal network As clsCompiledExecutionNetwork, _
     ByVal startById As Object, _
@@ -465,6 +447,8 @@ Public Function CompiledNetwork_BuildSemanticAnalyticsViewsFromValues( _
 
 End Function
 
+
+' Ajoute un lien analytique sans dupliquer un même couple, type et décalage ; conserve plusieurs relations différentes entre deux tâches dans des listes parallèles.
 Public Sub CompiledNetwork_AddAnalyticsEdge( _
     ByVal predsById As Object, _
     ByVal childrenById As Object, _
@@ -503,24 +487,32 @@ Public Sub CompiledNetwork_AddAnalyticsEdge( _
 
 End Sub
 
+
+' Compte les relations distinctes conservées pour un couple prédécesseur et successeur.
 Public Function CompiledNetwork_EdgeCount(ByVal typesByPair As Object, ByVal pairKey As String) As Long
     Dim values As Variant
     values = typesByPair(pairKey)
     CompiledNetwork_EdgeCount = UBound(values) - LBound(values) + 1
 End Function
 
+
+' Fournit le type de l'une des relations d'un couple de tâches, sans écraser les autres relations du même couple.
 Public Function CompiledNetwork_EdgeType(ByVal typesByPair As Object, ByVal pairKey As String, ByVal index As Long) As String
     Dim values As Variant
     values = typesByPair(pairKey)
     CompiledNetwork_EdgeType = CStr(values(index))
 End Function
 
+
+' Fournit le décalage associé à une relation précise du couple de tâches.
 Public Function CompiledNetwork_EdgeLag(ByVal lagsByPair As Object, ByVal pairKey As String, ByVal index As Long) As Double
     Dim values As Variant
     values = lagsByPair(pairKey)
     CompiledNetwork_EdgeLag = CDbl(values(index))
 End Function
 
+
+' Détermine la plus tardive des fins calculées de chaque groupe connecté et l'associe à chacune des tâches de ce groupe.
 Public Function CompiledNetwork_BuildCurrentFinishById( _
     ByVal executionNetwork As clsCompiledExecutionNetwork, _
     ByRef dataArr As Variant, _
@@ -577,13 +569,7 @@ Public Function CompiledNetwork_BuildCurrentFinishById( _
 
 End Function
 
-' FR:
-' Projette en O(n) les fins fournies sur les composantes du reseau compile.
-' Le dictionnaire source conserve la politique temporelle de son moteur.
-'
-' EN:
-' Projects supplied finish values over compiled components in O(n).
-' The source dictionary retains ownership of its engine's time policy.
+' Associe à chaque tâche la fin maximale de son groupe connecté à partir d'un dictionnaire de dates fourni, sans relire le tableau de calcul.
 Public Function CompiledNetwork_BuildFinishByIdFromValues( _
     ByVal executionNetwork As clsCompiledExecutionNetwork, _
     ByVal finishById As Object) As Object
@@ -645,8 +631,7 @@ Public Function CompiledNetwork_BuildFinishByIdFromValues( _
 
 End Function
 
-' FR: Cree une collection vide par ID pour les adjacences compilees.
-' EN: Creates one empty collection per ID for compiled adjacency.
+' Prépare une collection vide par identifiant pour construire les listes de prédécesseurs ou de successeurs.
 Private Function CompiledNetwork_CreateEmptyCollections(ByVal ids As Object) As Object
 
     Dim result As Object
@@ -661,8 +646,7 @@ Private Function CompiledNetwork_CreateEmptyCollections(ByVal ids As Object) As 
 
 End Function
 
-' FR: Retourne la racine union-find d'un noeud et compresse son chemin.
-' EN: Returns a node's union-find root and compresses its path.
+' Retrouve le représentant d'un groupe connecté et raccourcit les chemins internes pour accélérer les recherches suivantes.
 Private Function CompiledNetwork_FindRoot( _
     ByRef parents() As Long, _
     ByVal nodeIndex As Long) As Long
@@ -685,8 +669,7 @@ Private Function CompiledNetwork_FindRoot( _
 
 End Function
 
-' FR: Fusionne deux composantes du reseau compile.
-' EN: Merges two compiled-network components.
+' Réunit deux groupes connectés lorsqu'un lien analytique relie leurs tâches.
 Private Sub CompiledNetwork_Union( _
     ByRef parents() As Long, _
     ByVal leftNode As Long, _
@@ -701,13 +684,7 @@ Private Sub CompiledNetwork_Union( _
 
 End Sub
 
-' FR:
-' Compile le reseau CALC courant et verifie ses index, compteurs et topologie.
-' Retourne PASS ou un diagnostic FAIL sans ecrire dans le classeur.
-'
-' EN:
-' Compiles the current CALC network and verifies indexes, counts and topology.
-' Returns PASS or a FAIL diagnostic without writing to the workbook.
+' Contrôle explicitement sur CALC la cohérence des nombres de nœuds, des index et de l'ordre des feuilles après compilation ; ce contrôle structurel ne vérifie pas les dates calculées.
 Public Function CompiledExecutionNetworkHarness_Smoke() As String
 
     Dim wsCalc As Worksheet
@@ -769,51 +746,29 @@ Fail:
 
 End Function
 
-' FR:
-' Retourne le predicat TEST rapide sans initialiser le workflow.
-' Cette fonction est strictement en lecture seule.
-'
-' EN:
-' Returns the fast TEST predicate without initializing the workflow.
-' This function is strictly read-only.
+' Expose au banc d'essai la détection rapide d'au moins une saisie de simulation sur le Gantt.
 Public Function CompiledExecutionNetworkHarness_HasTestInputFast() As Boolean
 
     CompiledExecutionNetworkHarness_HasTestInputFast = _
         GanttLive_HasAnyGanttTestInputFast(ThisWorkbook.Worksheets("GANTT"))
 
 End Function
-' FR:
-' Execute le contrat TEST silencieux sans journaliser le message de preflight.
-' Le harnais doit vider les trois colonnes jaunes sur sa copie avant l'appel.
-'
-' EN:
-' Runs the silent TEST contract without logging the preflight message.
-' The harness must clear all three yellow columns on its copy before calling it.
+
+' Appelle explicitement le service Test en mode silencieux sans enregistrer ses messages silencieux ; ne crée ni n'efface lui-même les saisies, dont l'absence relève de la préparation du test.
 Public Sub CompiledExecutionNetworkHarness_RunTestNoInputSilent()
 
     GanttTestService_RunTestEngine True, , , , False
 
 End Sub
 
-' FR:
-' Execute le contrat SCENARIO silencieux sans journaliser le message de preflight.
-' Le harnais doit vider les trois colonnes jaunes sur sa copie avant l'appel.
-'
-' EN:
-' Runs the silent SCENARIO contract without logging the preflight message.
-' The harness must clear all three yellow columns on its copy before calling it.
+' Appelle explicitement le service Scénario en mode silencieux sans enregistrer ses messages silencieux ; la préparation du test doit établir elle-même l'absence de saisies attendue.
 Public Sub CompiledExecutionNetworkHarness_RunScenarioNoInputSilent()
 
     GanttScenarioService_RunScenarioEngine True, , , , False
 
 End Sub
-' FR:
-' Retourne le nombre de taches detectees par le preflight incremental canonique.
-' Emet une erreur si le contrat demande un recalcul complet.
-'
-' EN:
-' Returns the task count detected by the canonical incremental preflight.
-' Raises an error when the contract requires a full recalculation.
+
+' Compte les tâches signalées par la préparation incrémentale et échoue explicitement si cette préparation réclame un recalcul complet.
 Public Function CompiledExecutionNetworkHarness_GetChangedTaskCount() As Long
 
     Dim changedIds As Object

@@ -1,13 +1,25 @@
 Attribute VB_Name = "mod_FinanceStore"
 Option Explicit
 
+' Nom et mission : mod_FinanceStore assure la conservation technique du domaine financier dans une feuille masquée.
+' Responsabilité : il définit les cinq tables de stockage et leurs champs, lit et écrit leurs lignes, clone un domaine et compare son contenu.
+' Entrées : classeur cible, collections de projets, rattachements, comptes financiers, dépenses et métadonnées ; état précédent facultatif pour éviter les écritures inchangées.
+' Sorties : domaine en mémoire ou tables enregistrées, feuille rendue très masquée et représentation déterministe de leur contenu.
+' Interactions : mod_Finance possède les règles, la validation et les transactions ; PEFinanceRow fournit les lignes structurées du stockage.
+' Limites : ce module ne décide ni du partage entre projets ni de la validité métier et ne garantit pas seul la restauration transactionnelle ; ces décisions appartiennent à Finance.
+
+
 ' Technical storage adapter only. Finance owns validation, policies and transactions.
 Public Const FIN_STORE_SHEET As String = "FINANCE_DATA"
 
+
+' Définit les cinq ensembles conservés dans le domaine financier et leur ordre de traitement.
 Public Function FinanceStore_Kinds() As Variant
     FinanceStore_Kinds = Array("PROJECTS", "LINKS", "RECORDS", "JOURNAL", "META")
 End Function
 
+
+' Fournit le schéma technique de chaque ensemble financier et refuse une catégorie de stockage inconnue.
 Public Function FinanceStore_Keys(ByVal kind As String) As Variant
     Select Case kind
         Case "PROJECTS": FinanceStore_Keys = Array("PROJECT_ID", "NAME", "DISPLAY_ORDER")
@@ -19,12 +31,16 @@ Public Function FinanceStore_Keys(ByVal kind As String) As Variant
     End Select
 End Function
 
+
+' Crée une ligne structurée initialisée avec les champs de la catégorie de stockage demandée.
 Public Function FinanceStore_Row(ByVal kind As String) As Object
     Dim row As New PEFinanceRow
     row.Initialize FinanceStore_Keys(kind)
     Set FinanceStore_Row = row
 End Function
 
+
+' Vérifie la présence de la feuille technique ; ne masque pas une erreur autre que l'absence de cette feuille et ne vérifie pas encore ses tables.
 Public Function FinanceStore_Exists(ByVal wb As Workbook) As Boolean
     Dim ws As Worksheet, n As Long, description As String
     On Error GoTo missing
@@ -36,6 +52,8 @@ missing:
     If n <> 9 Then Err.Raise n, "FinanceStore", description
 End Function
 
+
+' Prépare les cinq collections vides nécessaires à un domaine financier en mémoire, sans créer de projet ni de métadonnées métier.
 Public Function FinanceStore_Empty() As Object
     Dim graph As Object, kind As Variant, rows As Collection
     Set graph = CreateObject("Scripting.Dictionary")
@@ -46,6 +64,8 @@ Public Function FinanceStore_Empty() As Object
     Set FinanceStore_Empty = graph
 End Function
 
+
+' Lit les tables financières en bloc après contrôle de leurs colonnes et reconstitue des lignes structurées, sans appliquer la validation métier du domaine.
 Public Function FinanceStore_Read(ByVal wb As Workbook) As Object
     Dim graph As Object, ws As Worksheet, tbl As ListObject, kind As Variant
     Dim keys As Variant, cols As Object, data As Variant, headers As Variant
@@ -75,6 +95,8 @@ Public Function FinanceStore_Read(ByVal wb As Workbook) As Object
     Set FinanceStore_Read = graph
 End Function
 
+
+' Enregistre tout le domaine ou les ensembles demandés, saute les contenus inchangés si un état précédent est fourni et vérifie les nombres de lignes réellement matérialisées.
 Public Sub FinanceStore_Write(ByVal wb As Workbook, ByVal graph As Object, Optional ByVal onlyKind As String = "", Optional ByVal before As Object)
     Dim ws As Worksheet, tbl As ListObject, kind As Variant, keys As Variant
     Dim anchors As Variant, headers() As Variant, data() As Variant, previous As Range
@@ -141,6 +163,8 @@ NextKind:
     If ws.visible <> xlSheetVeryHidden Then ws.visible = xlSheetVeryHidden
 End Sub
 
+
+' Recopie les champs persistants dans de nouvelles lignes et collections pour disposer d'un domaine modifiable sans partager les lignes de l'original.
 Public Function FinanceStore_Clone(ByVal graph As Object) As Object
     Dim result As Object, kind As Variant, keys As Variant, rows As Collection, row As PEFinanceRow, copy As PEFinanceRow, key As Variant
     Set result = FinanceStore_Empty()
@@ -155,6 +179,8 @@ Public Function FinanceStore_Clone(ByVal graph As Object) As Object
     Set FinanceStore_Clone = result
 End Function
 
+
+' Construit une représentation ordonnée du contenu financier, avec longueurs de textes, pour détecter un changement ou vérifier une restauration ; il ne s'agit pas d'une empreinte cryptographique.
 Public Function FinanceStore_Token(ByVal graph As Object, Optional ByVal onlyKind As String = "") As String
     Dim kind As Variant, row As PEFinanceRow, key As Variant, text As String, keys As Variant
     Dim kinds(0 To 4) As String, values() As String, r As Long, i As Long

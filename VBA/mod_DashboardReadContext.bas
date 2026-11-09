@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_DashboardReadContext"
 Option Explicit
 
+' Nom et mission : mod_DashboardReadContext réunit les sources de lecture utilisées par les vues Dashboard.
+' Responsabilité : charge les références WBS et CALC, leurs correspondances de colonnes et la projection S-Curve dans un contexte commun.
+' Entrées : tables WBS et CALC du classeur et données de S-Curve fournies par son service.
+' Sorties : instance clsDashboardReadContext initialisée avec ces références et projections.
+' Interactions : CanonicalIdentity fournit les correspondances de colonnes ; SCurve_BuildDashboardProjection prépare la contribution S-Curve ; mod_Dashboard consomme le contexte.
+' Limites : ne recalcule pas le planning et ne rend pas le Dashboard ; les tables sont transmises par référence, sans constituer une copie figée de toutes leurs données.
+
+
 '===============================================================================
-' MODULE : mod_DashboardReadContext
 ' DOMAINE / DOMAIN : Dashboard
 '
 ' FR
@@ -23,10 +30,7 @@ Private Const DASHBOARD_WBS_TABLE As String = "tbl_WBS"
 Private Const DASHBOARD_CALC_SHEET As String = "CALC"
 Private Const DASHBOARD_CALC_TABLE As String = "tbl_CALC"
 
-'------------------------------------------------------------------------------
-' FR: Construit le contexte de lecture commun aux trois workflows Dashboard.
-' EN: Builds the read context shared by the three Dashboard workflows.
-'------------------------------------------------------------------------------
+' Résout les tables WBS et CALC, demande leurs index de colonnes et la projection S-Curve, puis les réunit dans un nouveau contexte de lecture Dashboard.
 Public Function DashboardReadContext_Load() As clsDashboardReadContext
 
     Dim context As clsDashboardReadContext

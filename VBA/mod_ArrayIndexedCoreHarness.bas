@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_ArrayIndexedCoreHarness"
 Option Explicit
 
+' Nom et mission : mod_ArrayIndexedCoreHarness est un banc d'essai explicite comparant le calcul historique et le calcul à tableaux indexés.
+' Responsabilité : il construit des jeux synthétiques déterministes et compare dates, durées, erreurs, logique de pilotage et attributs des liens sur les cas retenus.
+' Entrées : chemin de rapport demandé, types et décalages de liens, cas de priorité des dates, jalons, activités LOE et erreurs de réseau.
+' Sorties : rapport tabulé par cas et résultat PASS ou FAIL ; les tableaux de test restent en mémoire.
+' Interactions : il appelle Run_Calc_Core avec ou sans réseau compilé et réutilise les fonctions de calendrier du produit pour les attendus temporels.
+' Limites : il ne fait pas partie du calcul utilisateur et ne modifie aucun classeur métier ; la parité sur ces cas n'est ni une campagne exhaustive ni une validation graphique.
+
+
 '===============================================================================
-' MODULE : mod_ArrayIndexedCoreHarness
 ' DOMAINE / DOMAIN : Core Calculation / Permanent Harness
 '
 ' FR
@@ -18,6 +25,8 @@ Option Explicit
 
 Private Const HARNESS_CAL As String = "7j/7"
 
+
+' Exécute explicitement les cas synthétiques du banc d'essai, écrit leurs observations dans un rapport tabulé et renvoie un bilan des échecs.
 Public Function ArrayIndexedCoreSemanticHarness_Run(ByVal outputPath As String) As String
 
     Dim fileNo As Integer
@@ -75,6 +84,8 @@ Fail:
 
 End Function
 
+
+' Compare les deux chemins Core pour un lien FS, SS ou FF avec décalage, et vérifie aussi les dates attendues et les attributs compilés.
 Private Function ArrayIndexedCoreHarness_RunAtomicLinkCase( _
     ByVal fileNo As Integer, _
     ByVal caseName As String, _
@@ -152,6 +163,8 @@ Fail:
 
 End Function
 
+
+' Vérifie sur une tâche la priorité des dates réelles sur les prévisions, puis des prévisions sur la référence, dans les deux chemins de calcul.
 Private Function ArrayIndexedCoreHarness_RunSourcePolicyCase( _
     ByVal fileNo As Integer, _
     ByVal caseName As String, _
@@ -215,6 +228,8 @@ Fail:
 
 End Function
 
+
+' Vérifie qu'un jalon sans durée conserve une date unique et reçoit la durée interne d'un jour dans les deux représentations du calcul.
 Private Function ArrayIndexedCoreHarness_RunMilestoneCase(ByVal fileNo As Integer) As Boolean
 
     Dim mapCol As Object
@@ -258,6 +273,8 @@ Fail:
 
 End Function
 
+
+' Compare les résultats des deux chemins sur un successeur soumis simultanément à des liens FS, SS et FF ; l'attendu de ce cas reste le résultat du chemin historique.
 Private Function ArrayIndexedCoreHarness_RunMultiplePredecessorCase( _
     ByVal fileNo As Integer, _
     ByVal caseName As String) As Boolean
@@ -305,6 +322,8 @@ Fail:
 
 End Function
 
+
+' Compare le calcul lorsqu'un prédécesseur ou un successeur est un jalon et contrôle que le type et le décalage du lien ont été conservés.
 Private Function ArrayIndexedCoreHarness_RunMilestoneLinkCase( _
     ByVal fileNo As Integer, _
     ByVal caseName As String, _
@@ -355,6 +374,8 @@ Fail:
 
 End Function
 
+
+' Compare les sorties des deux chemins pour une activité LOE correctement encadrée ou privée de son lien SS ou FF requis.
 Private Function ArrayIndexedCoreHarness_RunLOECase( _
     ByVal fileNo As Integer, _
     ByVal caseName As String, _
@@ -400,6 +421,8 @@ Fail:
 
 End Function
 
+
+' Compare les diagnostics et sorties face à un prédécesseur absent, un cycle entre tâches ou une dépendance sur soi-même.
 Private Function ArrayIndexedCoreHarness_RunDiagnosticCase( _
     ByVal fileNo As Integer, _
     ByVal caseName As String, _
@@ -450,6 +473,8 @@ Fail:
 
 End Function
 
+
+' Vérifie la parité du calcul après développement d'un parent en feuilles et la conservation de l'identifiant du parent source dans les liens compilés.
 Private Function ArrayIndexedCoreHarness_RunParentExpansionMetadataCase(ByVal fileNo As Integer) As Boolean
 
     Dim mapCol As Object
@@ -494,6 +519,8 @@ Fail:
 
 End Function
 
+
+' Prépare les colonnes du tableau synthétique dont le banc d'essai a besoin, sans dépendre des tables physiques d'un classeur.
 Private Function ArrayIndexedCoreHarness_BuildColumnMap() As Object
 
     Dim result As Object
@@ -517,6 +544,8 @@ Private Function ArrayIndexedCoreHarness_BuildColumnMap() As Object
 
 End Function
 
+
+' Alloue le tableau de test au nombre de tâches et de colonnes demandé.
 Private Function ArrayIndexedCoreHarness_BuildBaseData( _
     ByVal mapCol As Object, _
     ByVal rowCount As Long) As Variant
@@ -527,6 +556,8 @@ Private Function ArrayIndexedCoreHarness_BuildBaseData( _
 
 End Function
 
+
+' Remplit une tâche synthétique avec identité, référence, type et calendrier sept jours sur sept, sans contrainte active.
 Private Sub ArrayIndexedCoreHarness_SetTask( _
     ByRef dataArr As Variant, _
     ByVal mapCol As Object, _
@@ -550,6 +581,8 @@ Private Sub ArrayIndexedCoreHarness_SetTask( _
 
 End Sub
 
+
+' Compare les sorties significatives des lignes testées : dates, durée, erreur, message et logique de pilotage.
 Private Function ArrayIndexedCoreHarness_OutputRowsEqual( _
     ByRef leftData As Variant, _
     ByRef rightData As Variant, _
@@ -576,6 +609,8 @@ Private Function ArrayIndexedCoreHarness_OutputRowsEqual( _
 
 End Function
 
+
+' Recherche un lien dans les tableaux de prédécesseurs compilés et compare son type et son décalage aux valeurs attendues.
 Private Function ArrayIndexedCoreHarness_CompiledEdgeMatches( _
     ByVal network As clsCompiledExecutionNetwork, _
     ByVal successorId As String, _
@@ -613,6 +648,8 @@ Private Function ArrayIndexedCoreHarness_CompiledEdgeMatches( _
 
 End Function
 
+
+' Compare les valeurs observées avec une tolérance numérique fine, tout en traitant séparément les valeurs vides et textuelles.
 Private Function ArrayIndexedCoreHarness_ValueEqual(ByVal leftValue As Variant, ByVal rightValue As Variant) As Boolean
 
     If IsEmpty(leftValue) And IsEmpty(rightValue) Then
@@ -625,6 +662,8 @@ Private Function ArrayIndexedCoreHarness_ValueEqual(ByVal leftValue As Variant, 
 
 End Function
 
+
+' Prépare une représentation compacte des dates, de la durée et du message d'erreur d'une tâche pour le rapport de test.
 Private Function ArrayIndexedCoreHarness_RowResult( _
     ByRef dataArr As Variant, _
     ByVal mapCol As Object, _
@@ -638,6 +677,8 @@ Private Function ArrayIndexedCoreHarness_RowResult( _
 
 End Function
 
+
+' Réunit les deux bornes temporelles attendues ou observées dans une cellule du rapport.
 Private Function ArrayIndexedCoreHarness_FormatPair( _
     ByVal startValue As Variant, _
     ByVal finishValue As Variant) As String
@@ -648,6 +689,8 @@ Private Function ArrayIndexedCoreHarness_FormatPair( _
 
 End Function
 
+
+' Présente une valeur de test en distinguant explicitement vide, nombre et texte pour rendre les écarts lisibles.
 Private Function ArrayIndexedCoreHarness_FormatValue(ByVal value As Variant) As String
     If IsEmpty(value) Then
         ArrayIndexedCoreHarness_FormatValue = "<EMPTY>"
@@ -658,6 +701,8 @@ Private Function ArrayIndexedCoreHarness_FormatValue(ByVal value As Variant) As 
     End If
 End Function
 
+
+' Écrit une observation tabulée avec résultats historique et indexé, attendu, attributs de lien, statut du cas et détails.
 Private Sub ArrayIndexedCoreHarness_WriteResult( _
     ByVal fileNo As Integer, _
     ByVal caseName As String, _

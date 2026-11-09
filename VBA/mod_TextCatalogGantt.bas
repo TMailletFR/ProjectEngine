@@ -1,13 +1,23 @@
 Attribute VB_Name = "mod_TextCatalogGantt"
 Option Explicit
 
+' Nom et mission : mod_TextCatalogGantt rassemble les traductions des commandes, états et diagnostics propres au Gantt.
+' Responsabilité : définit les clés et modèles bilingues nécessaires à la vue, aux simulations et aux opérations de scénario.
+' Entrées : textes et paramètres nommés intégrés aux définitions du module.
+' Sorties : tableau de triplets clé, texte anglais et texte français pour le catalogue commun.
+' Interactions : mod_TextCatalog importe ces définitions ; mod_GanttLanguage et les consommateurs du Gantt déterminent la langue utilisée.
+' Limites : ne choisit pas la langue, n'exécute aucune commande et ne garantit pas lui-même les états READY décrits par ses messages.
+
+
 ' Gantt text definitions. Language selection remains owned by mod_GanttLanguage.
 
 Public Const TXT_GANTT_SCENARIO_CREATE_ERROR As String = "GANTT.SCENARIO.CREATE.ERROR"
 Public Const TXT_GANTT_SCENARIO_CREATE_TITLE As String = "GANTT.SCENARIO.CREATE.TITLE"
 
+
+' Fournit les libellés et messages bilingues du Gantt, notamment ses contrôles, simulations, scénarios et échecs de mise à jour, avec leurs paramètres à compléter.
 Public Function TextCatalogGantt_Definitions() As Variant
-    Dim definitions(0 To 97) As Variant
+    Dim definitions(0 To 99) As Variant
     definitions(0) = Array(TXT_GANTT_SCENARIO_CREATE_ERROR, _
         "Error while creating the scenario planning:" & vbCrLf & "{Error}", _
         "Erreur pendant la création du planning scénario :" & vbCrLf & "{Error}")
@@ -189,5 +199,11 @@ Public Function TextCatalogGantt_Definitions() As Variant
     definitions(97) = Array("GANTT.TEST.ROW.ACTUAL_WARNING", _
         "TEST INPUT ON ACTUAL TASK - SIMULATION MAY SHOW NO EFFECT AND LOCK MAY NOT MATCH PROD", _
         "SAISIE TEST SUR UNE TÂCHE AVEC DES DATES RÉELLES - LA SIMULATION PEUT NE PRODUIRE AUCUN EFFET ET LE VERROUILLAGE PEUT DIFFÉRER DU PLANNING NORMAL")
+    definitions(98) = Array("GANTT.SCENARIO.CREATE.CLEANUP_FAILED", _
+        "The incomplete scenario copy could not be removed: {Path}" & vbCrLf & "{Error}", _
+        "La copie de scénario incomplète n'a pas pu être supprimée : {Path}" & vbCrLf & "{Error}")
+    definitions(99) = Array("GANTT.SCENARIO.CREATE.SAVE_FAILED", _
+        "The scenario initialization could not be saved.", _
+        "L'initialisation du scénario n'a pas pu être enregistrée.")
     TextCatalogGantt_Definitions = definitions
 End Function

@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_GanttViewState"
 Option Explicit
 
+' Nom et mission : mod_GanttViewState conserve les choix d'affichage du Gantt et traite leurs commandes de bascule.
+' Responsabilité : il possède l'état de vue détaillée ou synthétique, d'échelle, de contraintes et de chemin analytique, ainsi que la visibilité des lignes et formes associées.
+' Entrées : positions des contrôles existants, indicateurs S de la WBS, état physique du Gantt et commandes utilisateur.
+' Sorties : état d'affichage en mémoire, lignes masquées ou visibles, contrôles synchronisés et demandes de mise à jour transmises au moteur commun.
+' Interactions : GanttUiControls affiche les commandes, le moteur de commit applique les changements de géométrie et le service de déplacement suspend ou reprend sa surveillance.
+' Limites : il ne recalcule pas le planning et ne possède pas de moteur de dessin distinct ; changer l'échelle demande actuellement un rendu complet par le commit commun.
+
+
 '===============================================================================
-' MODULE : mod_GanttViewState
 ' DOMAINE / DOMAIN : Gantt
 '
 ' FR
@@ -58,42 +65,27 @@ Private gShowConstraintsInitialized As Boolean
 Private gTimelineScaleMode As String
 Private gGanttUiStateBootstrapped As Boolean
 
-'------------------------------------------------------------------------------
-' FR: Met a jour un flag d'etat interne utilise par le workflow de rendu GANTT.
-' EN: Updates an internal state flag used by the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Indique aux événements qu'une écriture Gantt provient de l'application plutôt que d'une saisie utilisateur.
 Public Sub SetGanttInternalWrite(ByVal internalWrite As Boolean)
     gGanttInternalWrite = internalWrite
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne une valeur d'etat ou une reference utilisee par le rendu GANTT.
-' EN: Returns a state value or reference used by GANTT rendering.
-'------------------------------------------------------------------------------
+' Expose l'indicateur d'écriture interne pour que les gestionnaires d'événements adaptent leur traitement.
 Public Function GetGanttInternalWrite() As Boolean
     GetGanttInternalWrite = gGanttInternalWrite
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Met a jour un flag d'etat interne utilise par le workflow de rendu GANTT.
-' EN: Updates an internal state flag used by the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Fixe si les prochaines opérations de rendu doivent conserver les valeurs de simulation présentes dans le Gantt.
 Public Sub SetGanttPreserveTestInputs(ByVal preserveValue As Boolean)
     gPreserveTestInputs = preserveValue
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne une valeur d'etat ou une reference utilisee par le rendu GANTT.
-' EN: Returns a state value or reference used by GANTT rendering.
-'------------------------------------------------------------------------------
+' Indique si la conservation des saisies de simulation est demandée pour le rendu en cours.
 Public Function GetGanttPreserveTestInputs() As Boolean
     GetGanttPreserveTestInputs = gPreserveTestInputs
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie et prepare une ressource GANTT requise avant le rendu ou l'interaction.
-' EN: Ensures and prepares a GANTT resource required before rendering or interaction.
-'------------------------------------------------------------------------------
+' Récupère une première fois l'état des contrôles de feuille puis complète les choix encore absents avec les valeurs d'affichage initiales.
 Public Sub EnsureGanttViewInitialized()
 
     Dim perfScope As clsPerfScope
@@ -121,10 +113,7 @@ Public Sub EnsureGanttViewInitialized()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Bootstrap Gantt Ui State From Sheet dans le workflow de rendu GANTT.
-' EN: Runs the Bootstrap Gantt Ui State From Sheet helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Déduit les choix d'affichage enregistrés visuellement par la position des curseurs, avec prise en charge des anciens contrôles à deux positions.
 Private Sub BootstrapGanttUiStateFromSheet()
 
     Dim ws As Worksheet
@@ -168,10 +157,7 @@ Private Sub BootstrapGanttUiStateFromSheet()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Relit l'etat d'un toggle existant sur la feuille GANTT pour rehydrater l'etat UI.
-' EN: Reads an existing GANTT toggle to rehydrate UI state.
-'------------------------------------------------------------------------------
+' Interprète la position du curseur par rapport au milieu de sa piste et indique si les deux formes nécessaires ont été trouvées.
 Private Function TryReadGanttTwoStateToggle( _
     ByVal ws As Worksheet, _
     ByVal bgName As String, _
@@ -194,10 +180,7 @@ Private Function TryReadGanttTwoStateToggle( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Relit l'etat d'un toggle existant sur la feuille GANTT pour rehydrater l'etat UI.
-' EN: Reads an existing GANTT toggle to rehydrate UI state.
-'------------------------------------------------------------------------------
+' Reconnaît les positions aucun chemin, chemin critique ou chemin le plus long, en acceptant aussi l'ancien interrupteur binaire.
 Private Function TryReadGanttAnalyticsPathToggle( _
     ByVal ws As Worksheet, _
     ByRef pathMode As String) As Boolean
@@ -237,10 +220,7 @@ Private Function TryReadGanttAnalyticsPathToggle( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Relit l'etat d'un toggle existant sur la feuille GANTT pour rehydrater l'etat UI.
-' EN: Reads an existing GANTT toggle to rehydrate UI state.
-'------------------------------------------------------------------------------
+' Lit l'échelle jour, semaine ou mois depuis le curseur et reconnaît l'ancien contrôle limité à jour ou semaine.
 Private Function TryReadGanttScaleToggle( _
     ByVal ws As Worksheet, _
     ByRef scaleMode As String) As Boolean
@@ -279,10 +259,8 @@ Private Function TryReadGanttScaleToggle( _
     TryReadGanttScaleToggle = True
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Retourne une valeur d'etat ou une reference utilisee par le rendu GANTT.
-' EN: Returns a state value or reference used by GANTT rendering.
-'------------------------------------------------------------------------------
+
+' Fournit le choix détaillé ou synthétique après initialisation éventuelle depuis la feuille.
 Public Function GetGanttViewMode() As String
 
     If Not gGanttUiStateBootstrapped Or Len(gGanttViewMode) = 0 Then EnsureGanttViewInitialized
@@ -290,19 +268,13 @@ Public Function GetGanttViewMode() As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne une valeur d'etat ou une reference utilisee par le rendu GANTT.
-' EN: Returns a state value or reference used by GANTT rendering.
-'------------------------------------------------------------------------------
+' Indique si le mode analytique demandé est précisément le chemin critique, et non le chemin le plus long.
 Public Function GetGanttShowCriticalPath() As Boolean
     If Not gGanttUiStateBootstrapped Or Len(gAnalyticsPathMode) = 0 Then EnsureGanttViewInitialized
     GetGanttShowCriticalPath = (gAnalyticsPathMode = GANTT_ANALYTICS_PATH_CP)
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Met a jour un flag d'etat interne utilise par le workflow de rendu GANTT.
-' EN: Updates an internal state flag used by the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Choisit le chemin critique ou l'absence de chemin analytique à partir d'une demande booléenne.
 Private Sub SetGanttShowCriticalPath(ByVal showValue As Boolean)
     If showValue Then
         gAnalyticsPathMode = GANTT_ANALYTICS_PATH_CP
@@ -310,10 +282,8 @@ Private Sub SetGanttShowCriticalPath(ByVal showValue As Boolean)
         gAnalyticsPathMode = GANTT_ANALYTICS_PATH_NONE
     End If
 End Sub
-'------------------------------------------------------------------------------
-' FR: Retourne une valeur d'etat ou une reference utilisee par le rendu GANTT.
-' EN: Returns a state value or reference used by GANTT rendering.
-'------------------------------------------------------------------------------
+
+' Fournit l'échelle temporelle courante, en initialisant son état si nécessaire.
 Public Function GetGanttTimelineScaleMode() As String
 
     If Not gGanttUiStateBootstrapped Or Len(gTimelineScaleMode) = 0 Then EnsureGanttViewInitialized
@@ -321,10 +291,7 @@ Public Function GetGanttTimelineScaleMode() As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Met a jour un flag d'etat interne utilise par le workflow de rendu GANTT.
-' EN: Updates an internal state flag used by the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Normalise le choix d'échelle et invalide l'index local des dépendances si cette échelle change.
 Public Sub SetGanttTimelineScaleMode(ByVal scaleMode As String)
 
     Dim oldScaleMode As String
@@ -349,31 +316,19 @@ Public Sub SetGanttTimelineScaleMode(ByVal scaleMode As String)
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Gantt Show Constraints sans exposer de mutateur sur l'etat source.
-' EN: Returns the Gantt Show Constraints value without exposing a mutator for source state.
-'------------------------------------------------------------------------------
-
+' Fournit le choix de visibilité des contraintes après récupération de l'état initial.
 Public Function GetGanttShowConstraints() As Boolean
     If Not gGanttUiStateBootstrapped Or Not gShowConstraintsInitialized Then EnsureGanttViewInitialized
     GetGanttShowConstraints = gShowConstraints
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Gantt Analytics Path Mode sans exposer de mutateur sur l'etat source.
-' EN: Returns the Gantt Analytics Path Mode value without exposing a mutator for source state.
-'------------------------------------------------------------------------------
-
+' Fournit le mode analytique actif parmi aucun, chemin critique et chemin le plus long.
 Public Function GetGanttAnalyticsPathMode() As String
     If Not gGanttUiStateBootstrapped Or Len(gAnalyticsPathMode) = 0 Then EnsureGanttViewInitialized
     GetGanttAnalyticsPathMode = gAnalyticsPathMode
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Bascule un mode UI GANTT puis relance le refresh adapte a ce changement.
-' EN: Toggles a GANTT UI mode then runs the refresh suited to that change.
-'------------------------------------------------------------------------------
+' Bascule détail et synthèse, applique le filtrage des lignes et formes puis réconcilie la surveillance des déplacements autour de l'opération.
 Public Sub Toggle_Gantt_View()
 
     Dim ws As Worksheet
@@ -404,10 +359,7 @@ SafeExit:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Bascule un mode UI GANTT puis relance le refresh adapte a ce changement.
-' EN: Toggles a GANTT UI mode then runs the refresh suited to that change.
-'------------------------------------------------------------------------------
+' Fait défiler les trois modes de chemin analytique et demande au flux commun une actualisation des styles seulement.
 Public Sub Toggle_Gantt_CriticalPath()
 
     EnsureGanttViewInitialized
@@ -426,10 +378,7 @@ Public Sub Toggle_Gantt_CriticalPath()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Bascule un mode UI GANTT puis relance le refresh adapte a ce changement.
-' EN: Toggles a GANTT UI mode then runs the refresh suited to that change.
-'------------------------------------------------------------------------------
+' Affiche ou efface les repères de contraintes ; si la géométrie des tâches a changé, passe d'abord par le commit incrémental commun.
 Public Sub Toggle_Gantt_Constraints()
 
     Dim ws As Worksheet
@@ -464,10 +413,7 @@ Public Sub Toggle_Gantt_Constraints()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Bascule un mode UI GANTT puis relance le refresh adapte a ce changement.
-' EN: Toggles a GANTT UI mode then runs the refresh suited to that change.
-'------------------------------------------------------------------------------
+' Fait défiler les échelles jour, semaine et mois puis relance le rendu commun en conservant les saisies de simulation.
 Public Sub Toggle_Gantt_Scale()
 
     Dim nextScaleMode As String
@@ -490,10 +436,7 @@ Public Sub Toggle_Gantt_Scale()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Construit une map, un index ou une structure intermediaire consommee par le rendu GANTT.
-' EN: Builds a map, index, or intermediate structure consumed by GANTT rendering.
-'------------------------------------------------------------------------------
+' Réunit les formes de la feuille par nom pour réutiliser leurs références pendant le filtrage de visibilité.
 Private Function BuildGanttShapeIndex(ByVal ws As Worksheet) As Object
 
     Dim perfScope As clsPerfScope
@@ -518,10 +461,7 @@ Private Function BuildGanttShapeIndex(ByVal ws As Worksheet) As Object
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Set Shape Visibility If Exists dans le workflow de rendu GANTT.
-' EN: Runs the Set Shape Visibility If Exists helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Change la visibilité d'une forme connue seulement si elle diffère déjà de la valeur demandée, et compte les écritures évitées.
 Private Sub SetShapeVisibilityIfExists( _
     ByVal shapeIndex As Object, _
     ByVal shapeName As String, _
@@ -545,10 +485,7 @@ Private Sub SetShapeVisibilityIfExists( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Set Row Rendered Shapes Visibility dans le workflow de rendu GANTT.
-' EN: Runs the Set Row Rendered Shapes Visibility helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Applique la visibilité d'une ligne à sa barre, son avancement, son jalon, ses éléments de synthèse et ses repères de contraintes existants.
 Private Sub SetRowRenderedShapesVisibility( _
     ByVal ws As Worksheet, _
     ByVal rowNum As Long, _
@@ -579,10 +516,7 @@ Private Sub SetRowRenderedShapesVisibility( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Gere l'affichage ou la lecture des contraintes visuelles GANTT sans modifier le moteur de calcul.
-' EN: Handles GANTT visual constraint display or lookup without changing the calculation engine.
-'------------------------------------------------------------------------------
+' Ajuste les éléments graphiques des quatre familles de contraintes d'une ligne sans exiger qu'ils soient tous présents.
 Private Sub SetConstraintMarkerVisibilityForRow( _
     ByVal ws As Worksheet, _
     ByVal suffix As String, _
@@ -607,11 +541,7 @@ Private Sub SetConstraintMarkerVisibilityForRow( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Apply Current Gantt View sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Apply Current Gantt View without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Applique la vue détaillée ou les indicateurs S de la WBS aux lignes et formes ; masque les dépendances dans les vues qui ne les affichent pas et rétablit la hauteur des lignes visibles.
 Private Sub ApplyCurrentGanttView( _
     ByVal ws As Worksheet, _
     Optional ByVal freshFullRender As Boolean = False)
@@ -703,10 +633,7 @@ SafeExit:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Last Rendered Gantt Row dans le workflow de rendu GANTT.
-' EN: Runs the Get Last Rendered Gantt Row helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Déduit la dernière ligne Gantt du nombre de lignes WBS, puis utilise la recherche sur feuille si cette source n'est pas exploitable.
 Public Function GetLastRenderedGanttRow(ByVal ws As Worksheet) As Long
 
     Dim perfScope As clsPerfScope
@@ -728,10 +655,7 @@ Fallback:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Reconcile Gantt View Grid After Filtering dans le workflow de rendu GANTT.
-' EN: Runs the Reconcile Gantt View Grid After Filtering helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Rétablit la hauteur standard des lignes visibles après filtrage pour conserver une géométrie cohérente.
 Private Sub ReconcileGanttViewRowsAfterFiltering(ByVal ws As Worksheet, ByVal lastRow As Long)
 
     Dim perfScope As clsPerfScope
@@ -746,21 +670,15 @@ Private Sub ReconcileGanttViewRowsAfterFiltering(ByVal ws As Worksheet, ByVal la
 
     For r = FIRST_TASK_ROW To lastRow
         If Not ws.rows(r).Hidden Then
-            ws.rows(r).rowHeight = GANTT_ROW_HEIGHT_TASK
+            If ws.rows(r).rowHeight <> GANTT_ROW_HEIGHT_TASK Then
+                ws.rows(r).rowHeight = GANTT_ROW_HEIGHT_TASK
+            End If
         End If
     Next r
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne une decision de rendu ou d'etat utilisee par le workflow GANTT.
-' EN: Returns a rendering or state decision used by the GANTT workflow.
-'------------------------------------------------------------------------------
-'------------------------------------------------------------------------------
-' FR: Actualise Apply Gantt Ui State sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Apply Gantt Ui State without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Synchronise les contrôles Gantt et applique la visibilité de la vue lorsque l'appelant demande cette remise en état.
 Public Sub ApplyGanttUiState( _
     ByVal ws As Worksheet, _
     Optional ByVal rebuildHeaderControls As Boolean = True, _
@@ -778,6 +696,8 @@ Public Sub ApplyGanttUiState( _
 
 End Sub
 
+
+' Compare les indicateurs S aux lignes masquées et aux formes de tâche existantes ; ce contrôle ne vérifie pas à lui seul tout le rendu des dépendances.
 Public Function GanttViewState_IsSummaryProjectionCurrent(ByVal ws As Worksheet) As Boolean
     Dim tblWBS As ListObject
     Dim summaryFlags As Variant
@@ -814,10 +734,8 @@ Public Function GanttViewState_IsSummaryProjectionCurrent(ByVal ws As Worksheet)
     GanttViewState_IsSummaryProjectionCurrent = True
 Failed:
 End Function
-'------------------------------------------------------------------------------
-' FR: Met en forme ou met a jour un element UI/shape du GANTT.
-' EN: Formats or updates a GANTT UI/shape element.
-'------------------------------------------------------------------------------
+
+' Demande un commit Gantt complet avec affichage après changement d'échelle et restaure ensuite l'option précédente de conservation des saisies de test.
 Private Sub Refresh_Gantt_AfterScaleChange()
 
     Dim oldPreserve As Boolean
@@ -833,10 +751,7 @@ SafeExit:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met en forme ou met a jour un element UI/shape du GANTT.
-' EN: Formats or updates a GANTT UI/shape element.
-'------------------------------------------------------------------------------
+' Demande au moteur commun un commit incrémental sans activation de feuille, en préservant temporairement les saisies de simulation.
 Private Sub Refresh_Gantt_UI_Only()
 
     Dim oldPreserve As Boolean

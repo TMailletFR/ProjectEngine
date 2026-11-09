@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_Dashboard"
 Option Explicit
 
+' Nom et mission : mod_Dashboard présente une synthèse du projet, ses alertes et l'évolution entre deux instantanés.
+' Responsabilité : possède la présentation de DASHBOARD, l'historique de ses indicateurs et les règles de comparaison affichées.
+' Entrées : données WBS et CALC, projection fournie par les courbes en S, langue du Dashboard et instantanés sélectionnés.
+' Sorties : indicateurs, courbe, aperçu du planning, points d'attention et lignes d'historique enregistrées.
+' Interactions : charge les données par DashboardReadContext, obtient l'avancement auprès de SCurve et délègue la mise à jour du projet à Run_Full_Update.
+' Limites : ne possède ni le moteur de dates ni les analytics de planning ; son aperçu graphique est une synthèse locale, pas le Gantt interactif.
+
+
 '===============================================================================
-' MODULE : mod_Dashboard
 ' DOMAINE / DOMAIN : Dashboard Rendering
 '
 ' FR
@@ -30,6 +37,8 @@ Private gDashboardLanguage As String
 Private gHotSpotHelper As String
 Private gHotSpotStep As String
 
+
+' Repère la zone de comparaison à montrer dans le tutoriel, uniquement lorsqu'un historique et un premier instantané sélectionné existent.
 Public Function Dashboard_TutorialSnapshotTarget() As Range
     Dim ws As Worksheet
     Dim snapshots As ListObject
@@ -42,6 +51,8 @@ Public Function Dashboard_TutorialSnapshotTarget() As Range
 missing:
 End Function
 
+
+' Fournit au tutoriel la zone occupée par le bouton de création d'un instantané ; ne renvoie rien si ce bouton manque.
 Public Function Dashboard_TutorialNewSnapshotTarget() As Range
     Dim ws As Worksheet
     Dim Button As shape
@@ -52,10 +63,7 @@ Public Function Dashboard_TutorialNewSnapshotTarget() As Range
 missing:
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Rafraichit Dashboard a partir de l'etat courant.
-' EN: Refreshes Dashboard from the current state.
-'------------------------------------------------------------------------------
+' Actualise le tableau de bord dans sa langue enregistrée, en conservant sa structure si les principaux éléments visuels existent déjà.
 Public Sub Refresh_Dashboard(Optional ByVal preserveSnapshotSelection As Boolean = False)
 
     Dashboard_SetLanguage Settings_GetOwnerLanguage("DASHBOARD")
@@ -66,10 +74,8 @@ Public Sub Refresh_Dashboard(Optional ByVal preserveSnapshotSelection As Boolean
     End If
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Rafraichit Dashboard Full Build a partir de l'etat courant.
-' EN: Refreshes Dashboard Full Build from the current state.
-'------------------------------------------------------------------------------
+
+' Reconstruit la feuille Dashboard puis y projette une lecture commune des données du projet. Peut conserver les instantanés sélectionnés et transmettre les erreurs à l'appelant.
 Public Sub Refresh_Dashboard_FullBuild(Optional ByVal preserveSnapshotSelection As Boolean = False, Optional ByVal propagateErrors As Boolean = False, Optional ByVal hydratePersistedLanguage As Boolean = True)
 
     Dim ws As Worksheet
@@ -113,10 +119,7 @@ ErrHandler:
     Resume SafeExit
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Rafraichit Dashboard Content Only a partir de l'etat courant.
-' EN: Refreshes Dashboard Content Only from the current state.
-'------------------------------------------------------------------------------
+' Actualise les indicateurs, courbes et points d'attention sans reconstruire toute la feuille ; reconstruit celle-ci si sa structure minimale manque.
 Public Sub Refresh_Dashboard_ContentOnly(Optional ByVal preserveSnapshotSelection As Boolean = False, Optional ByVal propagateErrors As Boolean = False, Optional ByVal hydratePersistedLanguage As Boolean = True)
 
     Dim ws As Worksheet
@@ -167,11 +170,8 @@ ErrHandler:
         TextCatalog_Arguments("Procedure", "Refresh_Dashboard_ContentOnly", "Details", failureDescription)
     Resume SafeExit
 End Sub
-'------------------------------------------------------------------------------
-' FR: Active ou initialise Set Language dans l'etat runtime du composant.
-' EN: Activates or initializes Set Language in the component runtime state.
-'------------------------------------------------------------------------------
 
+' Mémorise la langue de présentation du Dashboard, avec l'anglais pour toute valeur autre que FR ou EN.
 Public Sub Dashboard_SetLanguage(ByVal languageCode As String)
 
     Select Case UCase$(Trim$(languageCode))
@@ -185,11 +185,7 @@ Public Sub Dashboard_SetLanguage(ByVal languageCode As String)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Apply Language sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Apply Language without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Applique éventuellement une nouvelle langue puis actualise le contenu en conservant la comparaison sélectionnée, sans recalculer le projet.
 Public Sub Dashboard_ApplyLanguage(Optional ByVal languageCode As String = "")
 
     If Trim$(languageCode) <> "" Then Dashboard_SetLanguage languageCode
@@ -197,10 +193,7 @@ Public Sub Dashboard_ApplyLanguage(Optional ByVal languageCode As String = "")
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Reconnecte les selecteurs de snapshots a leur source possedee sans rendu.
-' EN: Rebinds snapshot selectors to their owned source without rendering.
-'------------------------------------------------------------------------------
+' Rétablit les listes de choix des instantanés dans la langue enregistrée en essayant de conserver les deux libellés actuellement sélectionnés.
 Public Sub Dashboard_RebindSnapshotSelectors()
 
     Dim ws As Worksheet
@@ -215,19 +208,12 @@ Public Sub Dashboard_RebindSnapshotSelectors()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Bascule l'etat Dashboard Language et met a jour les sorties associees.
-' EN: Toggles Dashboard Language state and updates related outputs.
-'------------------------------------------------------------------------------
+' Confie aux paramètres communs le changement de langue du Dashboard et les effets associés.
 Public Sub Toggle_Dashboard_Language()
     Settings_ToggleDashboardLanguage
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Reinitialise Reset Dashboard dans le perimetre possede par le composant.
-' EN: Resets Reset Dashboard within the state owned by the component.
-'------------------------------------------------------------------------------
-
+' Efface l'historique des instantanés et reconstruit un tableau de bord vide, après autorisation du schéma du classeur ; ne supprime pas les tâches du projet.
 Public Sub Reset_Dashboard()
     If Not WorkbookSchema_UserActionAllowed() Then Exit Sub
 
@@ -256,10 +242,8 @@ SafeExit:
     Application.ScreenUpdating = oldScreenUpdating
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Lance le workflow Dashboard Update.
-' EN: Runs the Dashboard Update workflow.
-'------------------------------------------------------------------------------
+
+' Met à jour le projet par le workflow complet, enregistre un instantané puis affiche le Dashboard. Supprime l'instantané ajouté et restaure les sélecteurs si la publication échoue.
 Public Sub Run_Dashboard_Update()
 
     Dim workflowStarted As Boolean
@@ -316,11 +300,7 @@ ErrHandler:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Cree ou remet en conformite la reference Sheet de maniere idempotente.
-' EN: Creates or restores the Sheet reference to a compliant state idempotently.
-'------------------------------------------------------------------------------
-
+' Retrouve la feuille Dashboard ou la crée à la fin du classeur lorsqu'elle est absente.
 Private Function Dashboard_EnsureSheet() As Worksheet
 
     Dim ws As Worksheet
@@ -338,11 +318,7 @@ Private Function Dashboard_EnsureSheet() As Worksheet
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si la reference Usable Layout satisfait la condition attendue, sans modifier les donnees source.
-' EN: Returns whether the Usable Layout reference satisfies the expected condition without mutating source data.
-'------------------------------------------------------------------------------
-
+' Vérifie la présence du graphique et des cinq formes du premier indicateur pour décider si une actualisation du contenu est possible ; ce contrôle n'est pas une validation visuelle complète.
 Private Function Dashboard_HasUsableLayout() As Boolean
 
     Dim ws As Worksheet
@@ -366,13 +342,7 @@ Private Function Dashboard_HasUsableLayout() As Boolean
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Reinitialise Clear dans le perimetre possede par le composant.
-' EN: Resets Clear within the state owned by the component.
-' FR - Effet de bord : efface uniquement les donnees ou objets cibles du contrat.
-' EN - Side effect: clears only data or objects targeted by the contract.
-'------------------------------------------------------------------------------
-
+' Vide les cellules et supprime tous les graphiques et formes de la feuille fournie avant sa reconstruction.
 Private Sub Dashboard_Clear(ByVal ws As Worksheet)
 
     Dim i As Long
@@ -389,11 +359,7 @@ Private Sub Dashboard_Clear(ByVal ws As Worksheet)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Active ou initialise Setup Canvas dans l'etat runtime du composant.
-' EN: Activates or initializes Setup Canvas in the component runtime state.
-'------------------------------------------------------------------------------
-
+' Prépare les dimensions, la police et le fond de la feuille qui accueillera la synthèse du projet, et retire le quadrillage de la fenêtre active.
 Private Sub Dashboard_SetupCanvas(ByVal ws As Worksheet)
 
     Dim i As Long
@@ -426,10 +392,7 @@ Private Sub Dashboard_SetupCanvas(ByVal ws As Worksheet)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Rafraichit Dashboard Comparison a partir de l'etat courant.
-' EN: Refreshes Dashboard Comparison from the current state.
-'------------------------------------------------------------------------------
+' Actualise la synthèse avec les instantanés choisis puis affiche la feuille, en signalant les erreurs de comparaison sans lancer de recalcul.
 Public Sub Refresh_Dashboard_Comparison()
 
     On Error GoTo ErrHandler
@@ -444,6 +407,8 @@ ErrHandler:
 
 End Sub
 
+
+' Refuse par annulation Excel un libellé d'instantané inexistant saisi dans les sélecteurs ; ne déclenche pas lui-même l'actualisation de la comparaison.
 Public Sub Dashboard_HandleSnapshotSelectionChange(ByVal ws As Worksheet, ByVal Target As Range)
     Dim selected As Range, cell As Range
     Dim snapshots As ListObject, label As String
@@ -474,21 +439,12 @@ Failed:
         TextCatalog_Arguments("Details", Err.description)
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Rafraichit Dashboard Texts And Comparison Only a partir de l'etat courant.
-' EN: Refreshes Dashboard Texts And Comparison Only from the current state.
-'------------------------------------------------------------------------------
+' Réutilise l'actualisation du contenu en conservant les instantanés sélectionnés et la langue déjà active, avec transmission des erreurs.
 Private Sub Refresh_Dashboard_TextsAndComparisonOnly()
     Refresh_Dashboard_ContentOnly True, True, False
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Reinitialise Clear Snapshots For Reset dans le perimetre possede par le composant.
-' EN: Resets Clear Snapshots For Reset within the state owned by the component.
-' FR - Effet de bord : efface uniquement les donnees ou objets cibles du contrat.
-' EN - Side effect: clears only data or objects targeted by the contract.
-'------------------------------------------------------------------------------
-
+' Supprime les lignes de l'historique Dashboard et le nom défini utilisé par les listes de sélection.
 Private Sub Dashboard_ClearSnapshotsForReset()
 
     Dim tbl As ListObject
@@ -507,11 +463,7 @@ Private Sub Dashboard_ClearSnapshotsForReset()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Reinitialise Reset Visual Caches dans le perimetre possede par le composant.
-' EN: Resets Reset Visual Caches within the state owned by the component.
-'------------------------------------------------------------------------------
-
+' Efface les repères de diagnostic de la dernière construction d'un point d'attention.
 Private Sub Dashboard_ResetVisualCaches()
 
     gHotSpotHelper = vbNullString
@@ -519,11 +471,7 @@ Private Sub Dashboard_ResetVisualCaches()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Render Empty Shell sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Render Empty Shell without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Compose les sections du Dashboard sans données projet après sa remise à zéro.
 Private Sub Dashboard_RenderEmptyShell(ByVal ws As Worksheet)
 
     Dashboard_RenderHeader ws
@@ -534,11 +482,7 @@ Private Sub Dashboard_RenderEmptyShell(ByVal ws As Worksheet)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Render Executive Summary Empty sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Render Executive Summary Empty without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Affiche les quatre indicateurs dans leur état sans projet, avec des valeurs absentes et une comparaison indisponible.
 Private Sub Dashboard_RenderExecutiveSummaryEmpty(ByVal ws As Worksheet)
 
     Dim leftPos As Double
@@ -586,11 +530,7 @@ Private Sub Dashboard_RenderExecutiveSummaryEmpty(ByVal ws As Worksheet)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Render S Curve Empty sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Render S Curve Empty without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Réserve la zone de la courbe en S et y indique qu'aucun projet n'est chargé.
 Private Sub Dashboard_RenderSCurveEmpty(ByVal ws As Worksheet)
 
     Dim leftPos As Double
@@ -609,11 +549,7 @@ Private Sub Dashboard_RenderSCurveEmpty(ByVal ws As Worksheet)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Render Planning Overview Empty sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Render Planning Overview Empty without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Affiche l'emplacement de l'aperçu du planning sans dessiner de tâches lorsque le Dashboard est vide.
 Private Sub Dashboard_RenderPlanningOverviewEmpty(ByVal ws As Worksheet)
 
     Dim leftPos As Double
@@ -632,11 +568,7 @@ Private Sub Dashboard_RenderPlanningOverviewEmpty(ByVal ws As Worksheet)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Render Hot Spots Empty sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Render Hot Spots Empty without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Prépare les quatre cartes de points d'attention avec un message d'absence de projet au lieu d'alertes calculées.
 Private Sub Dashboard_RenderHotSpotsEmpty(ByVal ws As Worksheet)
 
     Dim leftPos As Double
@@ -670,13 +602,8 @@ Private Sub Dashboard_RenderHotSpotsEmpty(ByVal ws As Worksheet)
     Dashboard_AddEmptyHotSpotCard ws, leftPos + 22 + (largeW * 2) + (gapVal * 2), cardTop + smallH + gapVal, rightW, smallH, TextCatalog_Get("DASHBOARD.CARD.NEXT_CRITICAL", Dashboard_CurrentLanguage())
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Actualise Update Header Texts sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Update Header Texts without changing the business rules that produce the data.
-' FR - Effet de bord : cree ou met a jour des shapes Excel.
-' EN - Side effect: creates or updates Excel shapes.
-'------------------------------------------------------------------------------
 
+' Traduit le titre, le sous-titre et les boutons déjà présents sans modifier leur disposition.
 Private Sub Dashboard_UpdateHeaderTexts(ByVal ws As Worksheet)
 
     With ws.Range("B1:P2")
@@ -695,11 +622,7 @@ Private Sub Dashboard_UpdateHeaderTexts(ByVal ws As Worksheet)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Update Header Timestamp sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Update Header Timestamp without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Remplace l'horodatage reconnu dans l'en-tête ou ajoute un badge si aucun horodatage n'a été retrouvé.
 Private Sub Dashboard_UpdateHeaderTimestamp(ByVal ws As Worksheet)
 
     Dim shp As shape
@@ -727,13 +650,8 @@ Private Sub Dashboard_UpdateHeaderTimestamp(ByVal ws As Worksheet)
     End If
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Reinitialise Remove Legacy Language Toggle dans le perimetre possede par le composant.
-' EN: Resets Remove Legacy Language Toggle within the state owned by the component.
-' FR - Effet de bord : efface uniquement les donnees ou objets cibles du contrat.
-' EN - Side effect: clears only data or objects targeted by the contract.
-'------------------------------------------------------------------------------
 
+' Retire les trois formes de l'ancien sélecteur de langue intégré à la feuille.
 Private Sub Dashboard_RemoveLegacyLanguageToggle(ByVal ws As Worksheet)
 
     If ws Is Nothing Then Exit Sub
@@ -746,13 +664,7 @@ Private Sub Dashboard_RemoveLegacyLanguageToggle(ByVal ws As Worksheet)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Update Language Toggle sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Update Language Toggle without changing the business rules that produce the data.
-' FR - Effet de bord : cree ou met a jour des shapes Excel.
-' EN - Side effect: creates or updates Excel shapes.
-'------------------------------------------------------------------------------
-
+' Recolore et déplace le curseur de l'ancien sélecteur s'il existe encore, selon la langue courante.
 Private Sub Dashboard_UpdateLanguageToggle(ByVal ws As Worksheet)
 
     Dim trackShape As shape
@@ -781,13 +693,7 @@ Private Sub Dashboard_UpdateLanguageToggle(ByVal ws As Worksheet)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Reinitialise Clear Kpi Shapes dans le perimetre possede par le composant.
-' EN: Resets Clear Kpi Shapes within the state owned by the component.
-' FR - Effet de bord : efface uniquement les donnees ou objets cibles du contrat.
-' EN - Side effect: clears only data or objects targeted by the contract.
-'------------------------------------------------------------------------------
-
+' Supprime les formes nommées comme indicateurs et celles dont l'origine se situe dans leur bande d'affichage.
 Private Sub Dashboard_ClearKpiShapes(ByVal ws As Worksheet)
 
     Dim i As Long
@@ -812,11 +718,7 @@ Private Sub Dashboard_ClearKpiShapes(ByVal ws As Worksheet)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Update Known Shape Texts sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Update Known Shape Texts without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Retraduit les libellés de sections et d'états reconnus dans les formes existantes, y compris certaines anciennes variantes.
 Private Sub Dashboard_UpdateKnownShapeTexts(ByVal ws As Worksheet)
 
     Dim shp As shape
@@ -856,11 +758,7 @@ Private Sub Dashboard_UpdateKnownShapeTexts(ByVal ws As Worksheet)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Render Header sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Render Header without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Construit l'en-tête et les commandes d'instantané, de comparaison et de nettoyage, tout en retirant l'ancien sélecteur de langue.
 Private Sub Dashboard_RenderHeader(ByVal ws As Worksheet, Optional ByVal selectedFromLabel As String = "", Optional ByVal selectedToLabel As String = "")
 
     With ws.Range("B1:P2")
@@ -889,13 +787,7 @@ Private Sub Dashboard_RenderHeader(ByVal ws As Worksheet, Optional ByVal selecte
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la reference Update Button a la structure cible fournie par l'appelant.
-' EN: Adds the Update Button reference to the target structure supplied by the caller.
-' FR - Effet de bord : cree ou met a jour des shapes Excel.
-' EN - Side effect: creates or updates Excel shapes.
-'------------------------------------------------------------------------------
-
+' Crée le bouton qui lance la mise à jour du projet et l'enregistrement d'un nouvel instantané.
 Private Sub Dashboard_AddUpdateButton(ByVal ws As Worksheet, ByVal X As Double, ByVal Y As Double, ByVal w As Double, ByVal h As Double)
 
     Dim btn As shape
@@ -922,13 +814,7 @@ Private Sub Dashboard_AddUpdateButton(ByVal ws As Worksheet, ByVal X As Double, 
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la reference Language Toggle a la structure cible fournie par l'appelant.
-' EN: Adds the Language Toggle reference to the target structure supplied by the caller.
-' FR - Effet de bord : cree ou met a jour des shapes Excel.
-' EN - Side effect: creates or updates Excel shapes.
-'------------------------------------------------------------------------------
-
+' Construit l'ancien sélecteur de langue de feuille et relie ses trois formes à la commande commune de changement de langue.
 Private Sub Dashboard_AddLanguageToggle(ByVal ws As Worksheet, ByVal X As Double, ByVal Y As Double, ByVal w As Double, ByVal h As Double)
 
     Dim labelShape As shape
@@ -978,11 +864,7 @@ Private Sub Dashboard_AddLanguageToggle(ByVal ws As Worksheet, ByVal X As Double
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Normalise ou formate Format Switch Label selon le contrat canonique du composant.
-' EN: Normalizes or formats Format Switch Label according to the component contract.
-'------------------------------------------------------------------------------
-
+' Habille le libellé du sélecteur de langue pour qu'il reste lisible et centré sans fond ni bordure.
 Private Sub Dashboard_FormatSwitchLabel(ByVal shp As shape, ByVal caption As String)
 
     With shp
@@ -1003,11 +885,7 @@ Private Sub Dashboard_FormatSwitchLabel(ByVal shp As shape, ByVal caption As Str
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Normalise ou formate Format Switch Track selon le contrat canonique du composant.
-' EN: Normalizes or formats Format Switch Track according to the component contract.
-'------------------------------------------------------------------------------
-
+' Distingue visuellement les deux positions du sélecteur de langue par la couleur de sa piste.
 Private Sub Dashboard_FormatSwitchTrack(ByVal shp As shape, ByVal isOn As Boolean)
 
     With shp
@@ -1024,11 +902,7 @@ Private Sub Dashboard_FormatSwitchTrack(ByVal shp As shape, ByVal isOn As Boolea
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Normalise ou formate Format Switch Knob selon le contrat canonique du composant.
-' EN: Normalizes or formats Format Switch Knob according to the component contract.
-'------------------------------------------------------------------------------
-
+' Donne au curseur du sélecteur son aspect blanc bordé, sans ombre.
 Private Sub Dashboard_FormatSwitchKnob(ByVal shp As shape)
 
     With shp
@@ -1040,13 +914,7 @@ Private Sub Dashboard_FormatSwitchKnob(ByVal shp As shape)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la reference Refresh Comparison Button a la structure cible fournie par l'appelant.
-' EN: Adds the Refresh Comparison Button reference to the target structure supplied by the caller.
-' FR - Effet de bord : cree ou met a jour des shapes Excel.
-' EN - Side effect: creates or updates Excel shapes.
-'------------------------------------------------------------------------------
-
+' Ajoute le bouton qui réaffiche la comparaison des instantanés sélectionnés sans recalculer le projet.
 Private Sub Dashboard_AddRefreshComparisonButton(ByVal ws As Worksheet, ByVal X As Double, ByVal Y As Double, ByVal w As Double, ByVal h As Double)
 
     Dim btn As shape
@@ -1073,13 +941,7 @@ Private Sub Dashboard_AddRefreshComparisonButton(ByVal ws As Worksheet, ByVal X 
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la reference Reset Button a la structure cible fournie par l'appelant.
-' EN: Adds the Reset Button reference to the target structure supplied by the caller.
-' FR - Effet de bord : cree ou met a jour des shapes Excel.
-' EN - Side effect: creates or updates Excel shapes.
-'------------------------------------------------------------------------------
-
+' Crée la commande de nettoyage du Dashboard et la relie à la remise à zéro de son historique.
 Private Sub Dashboard_AddResetButton(ByVal ws As Worksheet, ByVal X As Double, ByVal Y As Double, ByVal w As Double, ByVal h As Double)
 
     Dim btn As shape
@@ -1106,11 +968,7 @@ Private Sub Dashboard_AddResetButton(ByVal ws As Worksheet, ByVal X As Double, B
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Cree ou remet en conformite la reference Reset Button de maniere idempotente.
-' EN: Creates or restores the Reset Button reference to a compliant state idempotently.
-'------------------------------------------------------------------------------
-
+' Rétablit la position, le libellé et l'action du bouton de nettoyage, en le créant seulement s'il manque.
 Private Sub Dashboard_EnsureResetButton(ByVal ws As Worksheet)
 
     Dim btn As shape
@@ -1128,13 +986,8 @@ Private Sub Dashboard_EnsureResetButton(ByVal ws As Worksheet)
     End If
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Active ou initialise Setup Snapshot Controls dans l'etat runtime du composant.
-' EN: Activates or initializes Setup Snapshot Controls in the component runtime state.
-' FR - Effet de bord : efface uniquement les donnees ou objets cibles du contrat.
-' EN - Side effect: clears only data or objects targeted by the contract.
-'------------------------------------------------------------------------------
 
+' Reconstruit les listes de choix à partir de l'historique et conserve les sélections encore valides ; sinon choisit les derniers instantanés disponibles.
 Private Sub Dashboard_SetupSnapshotControls(ByVal ws As Worksheet, ByVal selectedFromLabel As String, ByVal selectedToLabel As String, Optional ByVal recreateButton As Boolean = True)
 
     Dim tbl As ListObject
@@ -1183,11 +1036,7 @@ Private Sub Dashboard_SetupSnapshotControls(ByVal ws As Worksheet, ByVal selecte
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Render Executive Summary sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Render Executive Summary without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Confie les quatre indicateurs de synthèse à la routine commune qui sait créer ou réutiliser leurs formes.
 Private Sub Dashboard_RenderExecutiveSummary( _
     ByVal ws As Worksheet, _
     ByVal tblWBS As ListObject, _
@@ -1200,11 +1049,7 @@ Private Sub Dashboard_RenderExecutiveSummary( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Update Kpi Cards In Place sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Update Kpi Cards In Place without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Compose l'avancement, la fin prévisionnelle, les activités critiques et la tendance avec les données disponibles et les instantanés choisis, puis met à jour les cartes existantes.
 Private Sub Dashboard_UpdateKpiCardsInPlace( _
     ByVal ws As Worksheet, _
     ByVal tblWBS As ListObject, _
@@ -1245,7 +1090,11 @@ Private Sub Dashboard_UpdateKpiCardsInPlace( _
     Dim cardWidth As Double
     Dim gapVal As Double
 
-    If tblCalc Is Nothing Or tblCalc.DataBodyRange Is Nothing Then
+    If tblCalc Is Nothing Then
+        Dashboard_RenderExecutiveSummaryEmpty ws
+        Exit Sub
+    End If
+    If tblCalc.DataBodyRange Is Nothing Then
         Dashboard_RenderExecutiveSummaryEmpty ws
         Exit Sub
     End If
@@ -1324,13 +1173,7 @@ Private Sub Dashboard_UpdateKpiCardsInPlace( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Update S Curve Chart In Place sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Update S Curve Chart In Place without changing the business rules that produce the data.
-' FR - Effet de bord : efface uniquement les donnees ou objets cibles du contrat.
-' EN - Side effect: clears only data or objects targeted by the contract.
-'------------------------------------------------------------------------------
-
+' Réutilise le graphique de courbe en S en remplaçant ses séries et son repère du jour ; le crée s'il est absent.
 Private Sub Dashboard_UpdateSCurveChartInPlace(ByVal ws As Worksheet, ByVal scurveProjection As Object)
 
     Dim chartObj As ChartObject
@@ -1393,11 +1236,8 @@ Private Sub Dashboard_UpdateSCurveChartInPlace(ByVal ws As Worksheet, ByVal scur
     SCurve_DrawDashboardTodayLine ch, ws, DASH_SCURVE_TODAY_LINE
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Actualise Render S Curve Chart sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Render S Curve Chart without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
 
+' Crée la zone et le graphique comparant les courbes de référence, réelle et prévisionnelle déjà préparées par SCurve.
 Private Sub Dashboard_RenderSCurveChart(ByVal ws As Worksheet, ByVal scurveProjection As Object)
 
     Dim chartObj As ChartObject
@@ -1447,11 +1287,7 @@ Private Sub Dashboard_RenderSCurveChart(ByVal ws As Worksheet, ByVal scurveProje
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la reference Line Series a la structure cible fournie par l'appelant.
-' EN: Adds the Line Series reference to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Ajoute une courbe au graphique à partir des plages de dates et de valeurs fournies, avec un tracé pointillé si demandé.
 Private Sub Dashboard_AddLineSeries( _
     ByVal ch As chart, _
     ByVal seriesName As String, _
@@ -1477,11 +1313,7 @@ Private Sub Dashboard_AddLineSeries( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Update Planning Overview Content sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Update Planning Overview Content without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Efface uniquement les formes de contenu de l'aperçu du planning puis redessine sa synthèse en conservant le cadre.
 Private Sub Dashboard_UpdatePlanningOverviewContent(ByVal ws As Worksheet, ByVal tblWBS As ListObject, ByVal mapWBS As Object, ByVal tblCalc As ListObject, ByVal mapCalc As Object)
 
     Dim leftPos As Double
@@ -1498,11 +1330,8 @@ Private Sub Dashboard_UpdatePlanningOverviewContent(ByVal ws As Worksheet, ByVal
     Dashboard_RenderPlanningOverview ws, tblWBS, mapWBS, tblCalc, mapCalc, False
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Actualise Render Planning Overview sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Render Planning Overview without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
 
+' Dessine un aperçu limité du planning avec référence, dates calculées, avancement et repère du jour ; ne modifie pas le Gantt principal.
 Private Sub Dashboard_RenderPlanningOverview(ByVal ws As Worksheet, ByVal tblWBS As ListObject, ByVal mapWBS As Object, ByVal tblCalc As ListObject, ByVal mapCalc As Object, Optional ByVal renderShell As Boolean = True)
 
     Dim leftPos As Double
@@ -1693,11 +1522,7 @@ Private Sub Dashboard_RenderPlanningOverview(ByVal ws As Worksheet, ByVal tblWBS
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Update Hot Spots Content sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Update Hot Spots Content without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Remplace le contenu de la zone des points d'attention sans reconstruire son titre général.
 Private Sub Dashboard_UpdateHotSpotsContent(ByVal ws As Worksheet, ByVal tblWBS As ListObject, ByVal mapWBS As Object, ByVal tblCalc As ListObject, ByVal mapCalc As Object)
 
     Dim leftPos As Double
@@ -1714,11 +1539,8 @@ Private Sub Dashboard_UpdateHotSpotsContent(ByVal ws As Worksheet, ByVal tblWBS 
     Dashboard_RenderHotSpots ws, tblWBS, mapWBS, tblCalc, mapCalc, False
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Actualise Render Hot Spots sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Render Hot Spots without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
 
+' Répartit dans la zone d'alertes les retards, engagements à échéance, prochain jalon et prochaine activité critique.
 Private Sub Dashboard_RenderHotSpots(ByVal ws As Worksheet, ByVal tblWBS As ListObject, ByVal mapWBS As Object, ByVal tblCalc As ListObject, ByVal mapCalc As Object, Optional ByVal renderShell As Boolean = True)
 
     Dim leftPos As Double
@@ -1755,11 +1577,7 @@ Private Sub Dashboard_RenderHotSpots(ByVal ws As Worksheet, ByVal tblWBS As List
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Render Top Delays sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Render Top Delays without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Classe les écarts de fin positifs de la WBS et affiche les quatre plus importants, ou un état explicite sans retard ou sans données.
 Private Sub Dashboard_RenderTopDelays(ByVal ws As Worksheet, ByVal tblWBS As ListObject, ByVal mapWBS As Object, ByVal X As Double, ByVal Y As Double, ByVal w As Double, ByVal h As Double)
 
     Const TOP_DELAY_COUNT As Long = 4
@@ -1832,11 +1650,7 @@ RenderFailed:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Render Deadline Health sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Render Deadline Health without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Présente les engagements non terminés selon leur marge à l'échéance, en distinguant dépassements et risque le plus proche ; indique l'indisponibilité des analytics si nécessaire.
 Private Sub Dashboard_RenderDeadlineHealth(ByVal ws As Worksheet, ByVal tblCalc As ListObject, ByVal mapCalc As Object, ByVal X As Double, ByVal Y As Double, ByVal w As Double, ByVal h As Double, ByVal progressById As Object)
 
     Dim arr As Variant
@@ -1945,11 +1759,7 @@ RenderFailed:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Render Next Milestone sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Render Next Milestone without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Affiche le jalon non terminé le plus proche à venir ; à défaut, retient le jalon passé non terminé le plus récent.
 Private Sub Dashboard_RenderNextMilestone(ByVal ws As Worksheet, ByVal tblCalc As ListObject, ByVal mapCalc As Object, ByVal X As Double, ByVal Y As Double, ByVal w As Double, ByVal h As Double, ByVal progressById As Object)
 
     Dim arr As Variant
@@ -2040,11 +1850,7 @@ RenderFailed:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Render Next Critical Activity sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Render Next Critical Activity without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Choisit l'activité critique non terminée dont le début à venir est le plus proche, ou le début passé le plus récent à défaut, et affiche son niveau d'alerte.
 Private Sub Dashboard_RenderNextCriticalActivity(ByVal ws As Worksheet, ByVal tblCalc As ListObject, ByVal mapCalc As Object, ByVal X As Double, ByVal Y As Double, ByVal w As Double, ByVal h As Double, ByVal progressById As Object)
 
     Dim arr As Variant
@@ -2158,11 +1964,7 @@ RenderFailed:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Emet un checkpoint de diagnostic pour la construction des hot spots Dashboard lorsque la trace est active.
-' EN: Emits a diagnostic checkpoint for Dashboard hot-spot construction when tracing is enabled.
-'------------------------------------------------------------------------------
-
+' Mémorise et écrit dans la fenêtre de débogage la dernière étape de construction d'un point d'attention pour situer une erreur.
 Private Sub Dashboard_HotSpotTrace(ByVal helperName As String, ByVal stepName As String)
 
     gHotSpotHelper = helperName
@@ -2171,11 +1973,7 @@ Private Sub Dashboard_HotSpotTrace(ByVal helperName As String, ByVal stepName As
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ecrit ou synchronise Write Hot Spot Runtime Error dans le stockage possede par le domaine.
-' EN: Writes or synchronizes Write Hot Spot Runtime Error in the store owned by the domain.
-'------------------------------------------------------------------------------
-
+' Affiche une erreur de rendu avec la carte et l'étape concernées, puis la retransmet pour éviter de présenter une synthèse incomplète comme réussie.
 Private Sub Dashboard_WriteHotSpotRuntimeError( _
     ByVal ws As Worksheet, _
     ByVal X As Double, _
@@ -2200,13 +1998,7 @@ Private Sub Dashboard_WriteHotSpotRuntimeError( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la reference Hot Spot Card a la structure cible fournie par l'appelant.
-' EN: Adds the Hot Spot Card reference to the target structure supplied by the caller.
-' FR - Effet de bord : cree ou met a jour des shapes Excel.
-' EN - Side effect: creates or updates Excel shapes.
-'------------------------------------------------------------------------------
-
+' Crée le fond, l'accent coloré et les titres d'une carte de point d'attention en laissant son contenu aux routines métier d'affichage.
 Private Sub Dashboard_AddHotSpotCard( _
     ByVal ws As Worksheet, _
     ByVal X As Double, _
@@ -2246,11 +2038,7 @@ Private Sub Dashboard_AddHotSpotCard( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la reference Empty Hot Spot Card a la structure cible fournie par l'appelant.
-' EN: Adds the Empty Hot Spot Card reference to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Présente une carte d'attention neutre avec le message d'absence de projet.
 Private Sub Dashboard_AddEmptyHotSpotCard(ByVal ws As Worksheet, ByVal X As Double, ByVal Y As Double, ByVal w As Double, ByVal h As Double, ByVal titleText As String)
 
     Dashboard_AddHotSpotCard ws, X, Y, w, h, titleText, "", RGB(160, 170, 181)
@@ -2258,11 +2046,7 @@ Private Sub Dashboard_AddEmptyHotSpotCard(ByVal ws As Worksheet, ByVal X As Doub
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la reference Hot Spot Kpi Block a la structure cible fournie par l'appelant.
-' EN: Adds the Hot Spot Kpi Block reference to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Affiche une valeur et son libellé dans un bloc coloré de la carte d'engagements.
 Private Sub Dashboard_AddHotSpotKpiBlock( _
     ByVal ws As Worksheet, _
     ByVal X As Double, _
@@ -2281,11 +2065,7 @@ Private Sub Dashboard_AddHotSpotKpiBlock( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la reference Hot Spot Insight Block a la structure cible fournie par l'appelant.
-' EN: Adds the Hot Spot Insight Block reference to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Met en évidence une tâche et sa mesure de risque, avec son WBS et son nom dans un encadré dédié.
 Private Sub Dashboard_AddHotSpotInsightBlock( _
     ByVal ws As Worksheet, _
     ByVal X As Double, _
@@ -2308,11 +2088,7 @@ Private Sub Dashboard_AddHotSpotInsightBlock( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la reference Hot Spot Ranking Item a la structure cible fournie par l'appelant.
-' EN: Adds the Hot Spot Ranking Item reference to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Présente une ligne classée de retard avec rang, WBS, nom et écart mis en évidence.
 Private Sub Dashboard_AddHotSpotRankingItem( _
     ByVal ws As Worksheet, _
     ByVal X As Double, _
@@ -2334,11 +2110,7 @@ Private Sub Dashboard_AddHotSpotRankingItem( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la reference Hot Spot Metric a la structure cible fournie par l'appelant.
-' EN: Adds the Hot Spot Metric reference to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Présente une mesure de point d'attention dans le bloc d'indicateur commun avec un fond éclairci.
 Private Sub Dashboard_AddHotSpotMetric( _
     ByVal ws As Worksheet, _
     ByVal X As Double, _
@@ -2352,11 +2124,7 @@ Private Sub Dashboard_AddHotSpotMetric( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la reference Hot Spot Label a la structure cible fournie par l'appelant.
-' EN: Adds the Hot Spot Label reference to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Insère un petit libellé distinct du texte principal dans une carte d'attention.
 Private Sub Dashboard_AddHotSpotLabel(ByVal ws As Worksheet, ByVal txt As String, ByVal X As Double, ByVal Y As Double, ByVal w As Double)
 
     Dashboard_HotSpotTrace "Dashboard_AddHotSpotLabel", "Add label text"
@@ -2364,11 +2132,7 @@ Private Sub Dashboard_AddHotSpotLabel(ByVal ws As Worksheet, ByVal txt As String
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la reference Hot Spot Hero a la structure cible fournie par l'appelant.
-' EN: Adds the Hot Spot Hero reference to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Affiche le texte principal d'une carte d'attention avec une taille et une emphase supérieures aux détails.
 Private Sub Dashboard_AddHotSpotHero( _
     ByVal ws As Worksheet, _
     ByVal txt As String, _
@@ -2383,11 +2147,7 @@ Private Sub Dashboard_AddHotSpotHero( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la collection Hot Spot List Item a la structure cible fournie par l'appelant.
-' EN: Adds the Hot Spot List Item collection to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Réutilise la présentation d'une ligne classée pour une tâche sans numéro de rang.
 Private Sub Dashboard_AddHotSpotListItem( _
     ByVal ws As Worksheet, _
     ByVal X As Double, _
@@ -2402,13 +2162,7 @@ Private Sub Dashboard_AddHotSpotListItem( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la reference Hot Spot Block a la structure cible fournie par l'appelant.
-' EN: Adds the Hot Spot Block reference to the target structure supplied by the caller.
-' FR - Effet de bord : cree ou met a jour des shapes Excel.
-' EN - Side effect: creates or updates Excel shapes.
-'------------------------------------------------------------------------------
-
+' Crée un encadré de contenu dont le fond et le contour reprennent la couleur du niveau d'attention.
 Private Sub Dashboard_AddHotSpotBlock( _
     ByVal ws As Worksheet, _
     ByVal X As Double, _
@@ -2428,13 +2182,7 @@ Private Sub Dashboard_AddHotSpotBlock( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la reference Hot Spot Pill a la structure cible fournie par l'appelant.
-' EN: Adds the Hot Spot Pill reference to the target structure supplied by the caller.
-' FR - Effet de bord : cree ou met a jour des shapes Excel.
-' EN - Side effect: creates or updates Excel shapes.
-'------------------------------------------------------------------------------
-
+' Dessine un badge ovale et son texte centré pour distinguer un rang ou une mesure.
 Private Sub Dashboard_AddHotSpotPill( _
     ByVal ws As Worksheet, _
     ByVal txt As String, _
@@ -2458,13 +2206,7 @@ Private Sub Dashboard_AddHotSpotPill( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la reference Hot Spot Text a la structure cible fournie par l'appelant.
-' EN: Adds the Hot Spot Text reference to the target structure supplied by the caller.
-' FR - Effet de bord : cree ou met a jour des shapes Excel.
-' EN - Side effect: creates or updates Excel shapes.
-'------------------------------------------------------------------------------
-
+' Insère le texte d'une carte d'attention avec le cadre de texte Excel classique et enregistre les étapes utiles au diagnostic de rendu.
 Private Sub Dashboard_AddHotSpotText( _
     ByVal ws As Worksheet, _
     ByVal txt As String, _
@@ -2504,11 +2246,7 @@ Private Sub Dashboard_AddHotSpotText( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Lighten Color sans modifier les donnees d'entree.
-' EN: Returns the Lighten Color value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Éclaircit une couleur vers le blanc pour obtenir les fonds et contours assortis aux alertes.
 Private Function Dashboard_LightenColor(ByVal colorVal As Long, ByVal ratio As Double) As Long
 
     Dim r As Long
@@ -2526,11 +2264,8 @@ Private Function Dashboard_LightenColor(ByVal colorVal As Long, ByVal ratio As D
     Dashboard_LightenColor = RGB(r, g, b)
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Indique si la map Active Dashboard Task satisfait la condition attendue, sans modifier les donnees source.
-' EN: Returns whether the Active Dashboard Task map satisfies the expected condition without mutating source data.
-'------------------------------------------------------------------------------
 
+' Considère une tâche terminée si son avancement WBS atteint 100 %, ou si sa fin réelle est renseignée au plus tard aujourd'hui.
 Private Function Dashboard_TaskIsComplete(ByRef arr As Variant, ByVal mapTbl As Object, ByVal r As Long, ByVal progressById As Object) As Boolean
     Dim id As String, actualFinish As Variant
     id = CStr(Dashboard_ArrayVal(arr, mapTbl, r, "ID"))
@@ -2548,15 +2283,13 @@ Private Function Dashboard_TaskIsComplete(ByRef arr As Variant, ByVal mapTbl As 
     End If
 End Function
 
+
+' Retient pour les points d'attention les tâches qui ne sont pas reconnues comme terminées.
 Private Function Dashboard_IsActiveDashboardTask(ByRef arr As Variant, ByVal mapTbl As Object, ByVal r As Long, ByVal progressById As Object) As Boolean
     Dashboard_IsActiveDashboardTask = Not Dashboard_TaskIsComplete(arr, mapTbl, r, progressById)
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si la map Milestone Row satisfait la condition attendue, sans modifier les donnees source.
-' EN: Returns whether the Milestone Row map satisfies the expected condition without mutating source data.
-'------------------------------------------------------------------------------
-
+' Identifie un jalon par son type ; si la colonne de type manque, utilise une durée calculée d'au plus un jour.
 Private Function Dashboard_IsMilestoneRow(ByRef arr As Variant, ByVal mapTbl As Object, ByVal r As Long) As Boolean
 
     Dim taskTypeVal As String
@@ -2575,11 +2308,7 @@ Private Function Dashboard_IsMilestoneRow(ByRef arr As Variant, ByVal mapTbl As 
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Days Remaining Text sans modifier les donnees d'entree.
-' EN: Returns the Days Remaining Text value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Exprime dans la langue du Dashboard le nombre de jours restants, le jour courant ou le dépassement d'une date.
 Private Function Dashboard_DaysRemainingText(ByVal daysVal As Long) As String
 
     If daysVal < 0 Then
@@ -2591,16 +2320,8 @@ Private Function Dashboard_DaysRemainingText(ByVal daysVal As Long) As String
     End If
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Actualise Render Forecast Issues sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Render Forecast Issues without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Max Date sans modifier les donnees d'entree.
-' EN: Returns the Max Date map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Recherche la date la plus tardive d'une colonne pour établir notamment la fin de référence ou prévisionnelle du projet.
 Private Function Dashboard_MaxDate(ByVal tbl As ListObject, ByVal mapTbl As Object, ByVal colName As String) As Variant
 
     Dim arr As Variant
@@ -2630,11 +2351,7 @@ Private Function Dashboard_MaxDate(ByVal tbl As ListObject, ByVal mapTbl As Obje
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Min Date Across sans modifier les donnees d'entree.
-' EN: Returns the Min Date Across map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Recherche la première date parmi plusieurs colonnes disponibles d'une table, en ignorant les valeurs sans date exploitable.
 Private Function Dashboard_MinDateAcross(ByVal tbl As ListObject, ByVal mapTbl As Object, ByVal colNames As Variant) As Variant
 
     Dim arr As Variant
@@ -2668,11 +2385,7 @@ Private Function Dashboard_MinDateAcross(ByVal tbl As ListObject, ByVal mapTbl A
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Max Date Across sans modifier les donnees d'entree.
-' EN: Returns the Max Date Across map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Recherche la dernière date parmi plusieurs colonnes disponibles afin de borner une représentation du planning.
 Private Function Dashboard_MaxDateAcross(ByVal tbl As ListObject, ByVal mapTbl As Object, ByVal colNames As Variant) As Variant
 
     Dim arr As Variant
@@ -2706,11 +2419,7 @@ Private Function Dashboard_MaxDateAcross(ByVal tbl As ListObject, ByVal mapTbl A
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Numeric Below sans exposer de mutateur sur l'etat source.
-' EN: Returns the Numeric Below map without exposing a mutator for source state.
-'------------------------------------------------------------------------------
-
+' Compte les valeurs numériques sous un seuil, notamment les marges négatives à une échéance.
 Private Function Dashboard_CountNumericBelow(ByVal tbl As ListObject, ByVal mapTbl As Object, ByVal colName As String, ByVal threshold As Double) As Long
 
     Dim arr As Variant
@@ -2731,20 +2440,7 @@ Private Function Dashboard_CountNumericBelow(ByVal tbl As ListObject, ByVal mapT
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Compte les lignes portant un diagnostic Forecast structure.
-' EN: Counts rows carrying a structured Forecast diagnostic.
-'------------------------------------------------------------------------------
-
-'------------------------------------------------------------------------------
-' FR: Reconnait les diagnostics Forecast par code stable, jamais par texte rendu.
-' EN: Recognizes Forecast diagnostics by stable code, never rendered text.
-'------------------------------------------------------------------------------
-'------------------------------------------------------------------------------
-' FR: Retourne la map Marker sans exposer de mutateur sur l'etat source.
-' EN: Returns the Marker map without exposing a mutator for source state.
-'------------------------------------------------------------------------------
-
+' Compte les lignes dont le marqueur est renseigné et différent de NO, FALSE ou zéro, pour les indicateurs de chemins de planning.
 Private Function Dashboard_CountMarker(ByVal tbl As ListObject, ByVal mapTbl As Object, ByVal colName As String) As Long
 
     Dim arr As Variant
@@ -2763,11 +2459,7 @@ Private Function Dashboard_CountMarker(ByVal tbl As ListObject, ByVal mapTbl As 
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Marker Remaining sans exposer de mutateur sur l'etat source.
-' EN: Returns the Marker Remaining map without exposing a mutator for source state.
-'------------------------------------------------------------------------------
-
+' Compte les tâches marquées sur un chemin qui ne sont pas encore terminées, en rapprochant CALC et l'avancement WBS par identifiant.
 Private Function Dashboard_CountMarkerRemaining(ByVal tbl As ListObject, ByVal mapTbl As Object, ByVal colName As String) As Long
     Dim arr As Variant, r As Long, txt As String
     Dim wbs As ListObject, progressById As Object
@@ -2785,11 +2477,7 @@ Private Function Dashboard_CountMarkerRemaining(ByVal tbl As ListObject, ByVal m
     Next r
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Contract Status sans modifier les donnees d'entree.
-' EN: Returns the Contract Status value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Classe l'écart de fin en respect de référence, retard mineur jusqu'à dix jours ou retard contractuel, et fournit la couleur associée.
 Private Function Dashboard_ContractStatus(ByVal driftDays As Variant, ByRef statusColor As Long) As String
 
     statusColor = RGB(96, 111, 128)
@@ -2809,11 +2497,7 @@ Private Function Dashboard_ContractStatus(ByVal driftDays As Variant, ByRef stat
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit la map Metrics a partir des donnees fournies par l'appelant.
-' EN: Builds the Metrics map from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Rassemble les mesures à historiser à partir de CALC et de la projection SCurve, en laissant vides les mesures analytiques lorsque les analytics sont désactivées.
 Private Function Dashboard_BuildMetrics( _
     ByVal tblCalc As ListObject, _
     ByVal mapCalc As Object, _
@@ -2855,13 +2539,7 @@ Private Function Dashboard_BuildMetrics( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit la map Snapshot From Current Data a partir des donnees fournies par l'appelant.
-' EN: Builds the Snapshot From Current Data map from data supplied by the caller.
-' FR - Effet de bord : ecrit dans une table Excel detenue par le workflow.
-' EN - Side effect: writes to an Excel table owned by the workflow.
-'------------------------------------------------------------------------------
-
+' Enregistre en une ligne un instantané complet et horodaté des indicateurs courants ; refuse une projection incomplète et retire la ligne si l'écriture échoue.
 Private Function Dashboard_CreateSnapshotFromCurrentData() As ListRow
 
     Dim tblCalc As ListObject
@@ -2909,6 +2587,8 @@ Failed:
     Err.Raise failureNumber, "Dashboard_CreateSnapshotFromCurrentData", failureDescription
 End Function
 
+
+' Vérifie les dates et mesures obligatoires d'un instantané ainsi que la présence ou l'absence des indicateurs selon son état analytique.
 Private Function Dashboard_SnapshotMetricsComplete(ByVal metrics As Object) As Boolean
     Dim key As Variant
     If Not metrics.Exists("AnalyticsStatus") Then Exit Function
@@ -2936,19 +2616,13 @@ Private Function Dashboard_SnapshotMetricsComplete(ByVal metrics As Object) As B
     Dashboard_SnapshotMetricsComplete = True
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Cree ou remet en conformite la reference Snapshots Table de maniere idempotente.
-' EN: Creates or restores the Snapshots Table reference to a compliant state idempotently.
-' FR - Effet de bord : ecrit dans une table Excel detenue par le workflow.
-' FR - Effet de bord : efface uniquement les donnees ou objets cibles du contrat.
-' EN - Side effect: writes to an Excel table owned by the workflow.
-' EN - Side effect: clears only data or objects targeted by the contract.
-'------------------------------------------------------------------------------
-
+' Définit les colonnes de l'historique des instantanés, y compris les champs de compatibilité conservés dans son schéma.
 Public Function Dashboard_SnapshotKeys() As Variant
     Dashboard_SnapshotKeys = Array("SnapshotId", "SnapshotDateTime", "SnapshotLabel", "ActualProgress", "PlannedProgress", "ProgressVariance", "ForecastFinish", "BaselineFinish", "DriftDays", "ContractStatus", "DeadlineRiskCount", "ForecastIssueCount", "LongestPathCount", "LongestPathRemaining", "CriticalPathCount", "AnalyticsStatus")
 End Function
 
+
+' Retrouve ou crée la table d'historique, complète sa colonne d'état analytique si nécessaire et rétablit la plage nommée des libellés.
 Private Function Dashboard_EnsureSnapshotsTable() As ListObject
 
     Dim ws As Worksheet
@@ -3002,11 +2676,7 @@ Private Function Dashboard_EnsureSnapshotsTable() As ListObject
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la reference Next Snapshot ID sans modifier les donnees d'entree.
-' EN: Returns the Next Snapshot ID reference without mutating input data.
-'------------------------------------------------------------------------------
-
+' Attribue le prochain numéro d'instantané après le plus grand identifiant numérique déjà enregistré.
 Private Function Dashboard_NextSnapshotId(ByVal tbl As ListObject) As Long
 
     Dim arr As Variant
@@ -3030,11 +2700,7 @@ Private Function Dashboard_NextSnapshotId(ByVal tbl As ListObject) As Long
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Snapshot Label sans modifier les donnees d'entree.
-' EN: Returns the Snapshot Label value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Compose le libellé visible d'un instantané avec son numéro et sa date dans la langue du Dashboard.
 Private Function Dashboard_SnapshotLabel(ByVal snapshotId As Long, ByVal snapshotDate As Date) As String
 
     Dashboard_SnapshotLabel = TextCatalog_Format( _
@@ -3045,11 +2711,7 @@ Private Function Dashboard_SnapshotLabel(ByVal snapshotId As Long, ByVal snapsho
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la reference Default Snapshot Labels sans exposer de mutateur sur l'etat source.
-' EN: Returns the Default Snapshot Labels reference without exposing a mutator for source state.
-'------------------------------------------------------------------------------
-
+' Propose les deux dernières lignes de l'historique pour la comparaison ; sélectionne la même ligne des deux côtés si elle est seule.
 Private Sub Dashboard_GetDefaultSnapshotLabels(ByVal tbl As ListObject, ByRef fromLabel As String, ByRef toLabel As String)
 
     Dim n As Long
@@ -3069,11 +2731,7 @@ Private Sub Dashboard_GetDefaultSnapshotLabels(ByVal tbl As ListObject, ByRef fr
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la reference Snapshot Label Exists sans modifier les donnees d'entree.
-' EN: Returns the Snapshot Label Exists reference without mutating input data.
-'------------------------------------------------------------------------------
-
+' Vérifie qu'un libellé choisi correspond exactement à une ligne de l'historique.
 Private Function Dashboard_SnapshotLabelExists(ByVal tbl As ListObject, ByVal snapshotLabel As String) As Boolean
 
     Dim arr As Variant
@@ -3092,11 +2750,7 @@ Private Function Dashboard_SnapshotLabelExists(ByVal tbl As ListObject, ByVal sn
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Momentum Status sans modifier les donnees d'entree.
-' EN: Returns the Momentum Status map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Évalue une tendance combinant progression, déplacement de fin et risques d'échéance entre deux instantanés distincts disposant d'analytics.
 Private Function Dashboard_MomentumStatus(ByVal fromLabel As String, ByVal toLabel As String, ByRef statusColor As Long, ByRef compareText As String, ByRef subText As String) As String
 
     Dim tbl As ListObject
@@ -3149,11 +2803,7 @@ Private Function Dashboard_MomentumStatus(ByVal fromLabel As String, ByVal toLab
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Snapshot By Label sans exposer de mutateur sur l'etat source.
-' EN: Returns the Snapshot By Label map without exposing a mutator for source state.
-'------------------------------------------------------------------------------
-
+' Charge un instantané sous forme de valeurs nommées et ne le retourne que si ses mesures respectent le contrat de complétude.
 Private Function Dashboard_GetSnapshotByLabel(ByVal tbl As ListObject, ByVal snapshotLabel As String) As Object
 
     Dim snap As Object
@@ -3179,11 +2829,7 @@ Private Function Dashboard_GetSnapshotByLabel(ByVal tbl As ListObject, ByVal sna
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Comparison Rows sans exposer de mutateur sur l'etat source.
-' EN: Returns the Comparison Rows map without exposing a mutator for source state.
-'------------------------------------------------------------------------------
-
+' Résout les deux libellés choisis vers leurs instantanés, en utilisant les dernières lignes lorsque les choix sont vides.
 Private Sub Dashboard_GetComparisonRows(ByVal fromLabel As String, ByVal toLabel As String, ByRef fromRow As Object, ByRef toRow As Object)
 
     Dim tbl As ListObject
@@ -3200,11 +2846,7 @@ Private Sub Dashboard_GetComparisonRows(ByVal fromLabel As String, ByVal toLabel
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Comparison Text sans modifier les donnees d'entree.
-' EN: Returns the Comparison Text map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Affiche les deux dates d'instantanés comparées ou un message d'absence de comparaison exploitable.
 Private Function Dashboard_ComparisonText(ByVal fromRow As Object, ByVal toRow As Object) As String
 
     If fromRow Is Nothing Or toRow Is Nothing Then
@@ -3223,11 +2865,7 @@ Private Function Dashboard_ComparisonText(ByVal fromRow As Object, ByVal toRow A
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Progress Delta Text sans modifier les donnees d'entree.
-' EN: Returns the Progress Delta Text map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Exprime la variation d'avancement réel entre les deux instantanés sélectionnés.
 Private Function Dashboard_ProgressDeltaText(ByVal fromRow As Object, ByVal toRow As Object) As String
 
     Dim deltaVal As Double
@@ -3242,11 +2880,7 @@ Private Function Dashboard_ProgressDeltaText(ByVal fromRow As Object, ByVal toRo
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Behind Plan Text sans modifier les donnees d'entree.
-' EN: Returns the Behind Plan Text value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Exprime l'écart entre avancement prévu et réel et colore le retard, avec un seuil d'alerte à dix points de pourcentage.
 Private Function Dashboard_BehindPlanText(ByVal plannedProgress As Double, ByVal actualProgress As Double, ByRef statusColor As Long) As String
 
     Dim behindPlan As Double
@@ -3266,11 +2900,7 @@ Private Function Dashboard_BehindPlanText(ByVal plannedProgress As Double, ByVal
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Forecast Delta Text sans modifier les donnees d'entree.
-' EN: Returns the Forecast Delta Text map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Décrit si la fin prévisionnelle s'est avancée, décalée ou maintenue entre deux instantanés.
 Private Function Dashboard_ForecastDeltaText(ByVal fromRow As Object, ByVal toRow As Object) As String
 
     Dim deltaDays As Long
@@ -3295,11 +2925,7 @@ Private Function Dashboard_ForecastDeltaText(ByVal fromRow As Object, ByVal toRo
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Contract Drift Text sans modifier les donnees d'entree.
-' EN: Returns the Contract Drift Text value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Présente l'écart de fin à la référence avec un signe et une couleur ; l'affichage devient rouge au-delà de trente jours.
 Private Function Dashboard_ContractDriftText(ByVal driftDays As Variant, ByRef statusColor As Long) As String
 
     If Not HasValue(driftDays) Then
@@ -3318,11 +2944,7 @@ Private Function Dashboard_ContractDriftText(ByVal driftDays As Variant, ByRef s
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Critical Activities Hero sans modifier les donnees d'entree.
-' EN: Returns the Critical Activities Hero map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Affiche le nombre d'activités critiques et son évolution entre instantanés, en signalant explicitement l'indisponibilité des analytics.
 Private Function Dashboard_CriticalActivitiesHero(ByVal fromRow As Object, ByVal toRow As Object, ByRef statusColor As Long, ByRef subText As String) As String
 
     Dim fromCount As Long
@@ -3370,17 +2992,15 @@ Private Function Dashboard_CriticalActivitiesHero(ByVal fromRow As Object, ByVal
 
 End Function
 
+
+' Indique seulement si l'instantané porte l'état analytique ON, condition nécessaire aux comparaisons de mesures analytiques.
 Private Function Dashboard_SnapshotAnalyticsAvailable(ByVal snapshot As Object) As Boolean
     If snapshot Is Nothing Then Exit Function
     If Not snapshot.Exists("AnalyticsStatus") Then Exit Function
     Dashboard_SnapshotAnalyticsAvailable = (CStr(snapshot("AnalyticsStatus")) = "ON")
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Schedule Momentum Status sans modifier les donnees d'entree.
-' EN: Returns the Schedule Momentum Status map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Mesure la tendance du retard d'avancement entre deux instantanés distincts, à partir de l'écart prévu moins réel.
 Private Function Dashboard_ScheduleMomentumStatus(ByVal fromRow As Object, ByVal toRow As Object, ByRef statusColor As Long, ByRef subText As String) As String
 
     Dim delayFrom As Double
@@ -3414,11 +3034,7 @@ Private Function Dashboard_ScheduleMomentumStatus(ByVal fromRow As Object, ByVal
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Local Contract Status sans modifier les donnees d'entree.
-' EN: Returns the Local Contract Status value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Traduit les états contractuels internes reconnus et conserve tels quels les libellés inconnus.
 Private Function Dashboard_LocalContractStatus(ByVal statusText As String) As String
 
     Select Case UCase$(Trim$(statusText))
@@ -3430,11 +3046,7 @@ Private Function Dashboard_LocalContractStatus(ByVal statusText As String) As St
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Local Momentum Status sans modifier les donnees d'entree.
-' EN: Returns the Local Momentum Status value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Traduit la tendance et l'insuffisance d'historique pour l'affichage du Dashboard.
 Private Function Dashboard_LocalMomentumStatus(ByVal statusText As String) As String
 
     Select Case UCase$(Trim$(statusText))
@@ -3447,22 +3059,14 @@ Private Function Dashboard_LocalMomentumStatus(ByVal statusText As String) As St
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Array Val sans modifier les donnees d'entree.
-' EN: Returns the Array Val map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Lit une valeur dans les données chargées en mémoire si la colonne demandée existe, sinon laisse une valeur vide.
 Private Function Dashboard_ArrayVal(ByRef arr As Variant, ByVal mapTbl As Object, ByVal r As Long, ByVal colName As String) As Variant
 
     If mapTbl.exists(colName) Then Dashboard_ArrayVal = arr(r, mapTbl(colName))
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si la map Summary Array Row satisfait la condition attendue, sans modifier les donnees source.
-' EN: Returns whether the Summary Array Row map satisfies the expected condition without mutating source data.
-'------------------------------------------------------------------------------
-
+' Reconnaît les différentes représentations du marqueur de tâche récapitulative dans les données CALC.
 Private Function Dashboard_IsSummaryArrayRow(ByRef arr As Variant, ByVal mapTbl As Object, ByVal r As Long) As Boolean
 
     Dim v As Variant
@@ -3482,11 +3086,7 @@ Private Function Dashboard_IsSummaryArrayRow(ByRef arr As Variant, ByVal mapTbl 
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit l'index Progress By ID a partir des donnees fournies par l'appelant.
-' EN: Builds the Progress By ID index from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Charge l'avancement WBS normalisé par identifiant pour le rapprocher des tâches CALC sans relire les cellules à chaque recherche.
 Private Function Dashboard_BuildProgressById(ByVal tblWBS As ListObject, ByVal mapWBS As Object) As Object
 
     Dim progressById As Object
@@ -3512,11 +3112,7 @@ CleanExit:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Summary Progress sans modifier les donnees d'entree.
-' EN: Returns the Summary Progress map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Consolide l'avancement des tâches descendantes par périodes couvertes pour les récapitulatifs de l'aperçu, et reprend la couleur d'un avancement en retard.
 Private Function Dashboard_BuildSummaryProgress(ByRef arr As Variant, ByVal mapTbl As Object, ByVal progressById As Object, Optional ByVal visibleParents As Object = Nothing) As Object
     Dim result As Object
     Dim eventsByParent As Object
@@ -3648,6 +3244,8 @@ NextSummary:
     Next key
 End Function
 
+
+' Cumule à une date les entrées et sorties de tâches actives et de périodes couvertes pour calculer l'avancement récapitulatif sans parcourir chaque jour.
 Private Sub Dashboard_AddDailyProgressDelta(ByVal events As Object, ByVal day As Long, ByVal active As Long, ByVal covered As Long)
     Dim delta As Variant
     If events.exists(CStr(day)) Then
@@ -3660,6 +3258,8 @@ Private Sub Dashboard_AddDailyProgressDelta(ByVal events As Object, ByVal day As
     events(CStr(day)) = delta
 End Sub
 
+
+' Trie les dates de changement d'activité afin d'intégrer les périodes d'avancement dans l'ordre chronologique.
 Private Sub Dashboard_SortProgressDays(ByRef days() As Long, ByVal first As Long, ByVal last As Long)
     Dim left As Long, right As Long, pivot As Long, swap As Long
     left = first: right = last: pivot = days((first + last) \ 2)
@@ -3675,11 +3275,7 @@ Private Sub Dashboard_SortProgressDays(ByRef days() As Long, ByVal first As Long
     If left < last Then Dashboard_SortProgressDays days, left, last
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Row Progress sans modifier les donnees d'entree.
-' EN: Returns the Row Progress map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Résout l'avancement d'une ligne : calcul au jour courant pour une tâche LOE, sinon valeur WBS, valeur locale ou fin réelle selon les données disponibles.
 Private Function Dashboard_RowProgress(ByRef arr As Variant, ByVal mapTbl As Object, ByVal progressById As Object, ByVal r As Long, ByVal idVal As String) As Double
 
     Dim actualFinish As Variant
@@ -3707,11 +3303,7 @@ Private Function Dashboard_RowProgress(ByRef arr As Variant, ByVal mapTbl As Obj
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Normalise ou formate Normalize Progress selon le contrat canonique du composant.
-' EN: Normalizes or formats Normalize Progress according to the component contract.
-'------------------------------------------------------------------------------
-
+' Ramène un avancement numérique dans l'intervalle de zéro à un, en acceptant également les pourcentages saisis de zéro à cent.
 Private Function Dashboard_NormalizeProgress(ByVal progressVal As Variant) As Double
 
     If Not HasValue(progressVal) Or Not IsNumeric(progressVal) Then Exit Function
@@ -3723,11 +3315,7 @@ Private Function Dashboard_NormalizeProgress(ByVal progressVal As Variant) As Do
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Wbs Level sans modifier les donnees d'entree.
-' EN: Returns the Wbs Level value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Déduit la profondeur d'un code WBS en comptant ses niveaux après normalisation des séparateurs.
 Private Function Dashboard_WbsLevel(ByVal wbsValue As String) As Long
 
     Dim txt As String
@@ -3743,11 +3331,7 @@ Private Function Dashboard_WbsLevel(ByVal wbsValue As String) As Long
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Date To X sans modifier les donnees d'entree.
-' EN: Returns the Date To X value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Projette une date sur l'axe horizontal de l'aperçu selon ses bornes temporelles et sa largeur.
 Private Function Dashboard_DateToX(ByVal dateVal As Double, ByVal minDate As Double, ByVal maxDate As Double, ByVal leftPos As Double, ByVal widthVal As Double) As Double
 
     If maxDate <= minDate Then
@@ -3758,11 +3342,7 @@ Private Function Dashboard_DateToX(ByVal dateVal As Double, ByVal minDate As Dou
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la collection Planning Overview Rows sans modifier les donnees d'entree.
-' EN: Returns the Planning Overview Rows collection without mutating input data.
-'------------------------------------------------------------------------------
-
+' Sélectionne au plus dix lignes autour d'aujourd'hui, en privilégiant celles en cours, puis les plus proches avant et après ; restitue l'ordre source et les bornes utiles.
 Private Function Dashboard_PlanningOverviewRows(ByRef arr As Variant, ByVal mapTbl As Object, ByRef minOut As Double, ByRef maxOut As Double) As Collection
 
     Const MAX_OVERVIEW_ROWS As Long = 10
@@ -3842,11 +3422,7 @@ Private Function Dashboard_PlanningOverviewRows(ByRef arr As Variant, ByVal mapT
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Traite la collection Insert Planning Candidate By Distance sans modifier les donnees d'entree.
-' EN: Handles the Insert Planning Candidate By Distance collection without mutating input data.
-'------------------------------------------------------------------------------
-
+' Insère une ligne candidate selon sa distance temporelle à aujourd'hui pour privilégier les tâches proches dans l'aperçu.
 Private Sub Dashboard_InsertPlanningCandidateByDistance(ByVal rows As Collection, ByVal rowIndex As Long, ByVal distanceVal As Double)
 
     Dim item As Object
@@ -3882,11 +3458,7 @@ Private Sub Dashboard_InsertPlanningCandidateByDistance(ByVal rows As Collection
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la collection Planning Candidates a la structure cible fournie par l'appelant.
-' EN: Adds the Planning Candidates collection to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Complète la sélection de l'aperçu dans la limite demandée, sans ajouter deux fois une même ligne.
 Private Sub Dashboard_AddPlanningCandidates( _
     ByVal selected As Collection, _
     ByVal selectedRows As Object, _
@@ -3913,11 +3485,7 @@ Private Sub Dashboard_AddPlanningCandidates( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Planning Candidate Row sans modifier les donnees d'entree.
-' EN: Returns the Planning Candidate Row value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Retrouve le numéro source d'un candidat, qu'il soit fourni directement ou accompagné de sa distance temporelle.
 Private Function Dashboard_PlanningCandidateRow(ByVal item As Variant) As Long
 
     If IsObject(item) Then
@@ -3928,11 +3496,7 @@ Private Function Dashboard_PlanningCandidateRow(ByVal item As Variant) As Long
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la collection Order Planning Rows By Source Order sans modifier les donnees d'entree.
-' EN: Returns the Order Planning Rows By Source Order collection without mutating input data.
-'------------------------------------------------------------------------------
-
+' Remet les lignes retenues dans l'ordre de CALC afin que l'aperçu conserve la lecture du planning source.
 Private Function Dashboard_OrderPlanningRowsBySourceOrder(ByVal rows As Collection) As Collection
 
     Dim ordered As Collection
@@ -3961,11 +3525,8 @@ Private Function Dashboard_OrderPlanningRowsBySourceOrder(ByVal rows As Collecti
     Set Dashboard_OrderPlanningRowsBySourceOrder = ordered
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Indique si la map Planning Overview Visible Row satisfait la condition attendue, sans modifier les donnees source.
-' EN: Returns whether the Planning Overview Visible Row map satisfies the expected condition without mutating source data.
-'------------------------------------------------------------------------------
 
+' Respecte prioritairement le choix d'affichage S ; à défaut, retient les récapitulatifs ou les lignes de durée calculée courte.
 Private Function Dashboard_IsPlanningOverviewVisibleRow(ByRef arr As Variant, ByVal mapTbl As Object, ByVal r As Long) As Boolean
 
     Dim durationVal As Variant
@@ -3991,11 +3552,7 @@ Private Function Dashboard_IsPlanningOverviewVisibleRow(ByRef arr As Variant, By
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Planning Row Has Renderable Dates sans modifier les donnees d'entree.
-' EN: Returns the Planning Row Has Renderable Dates map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Vérifie que le début et la fin calculés sont tous deux exploitables avant de retenir une ligne pour l'aperçu.
 Private Function Dashboard_PlanningRowHasRenderableDates(ByRef arr As Variant, ByVal mapTbl As Object, ByVal r As Long) As Boolean
 
     Dim startVal As Variant
@@ -4007,11 +3564,7 @@ Private Function Dashboard_PlanningRowHasRenderableDates(ByRef arr As Variant, B
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Planning Axis Margin sans modifier les donnees d'entree.
-' EN: Returns the Planning Axis Margin value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Choisit une marge temporelle croissante avec l'étendue du projet pour dégager les extrémités de l'aperçu.
 Private Function Dashboard_PlanningAxisMargin(ByVal minDate As Double, ByVal maxDate As Double) As Double
 
     Dim spanDays As Double
@@ -4029,11 +3582,7 @@ Private Function Dashboard_PlanningAxisMargin(ByVal minDate As Double, ByVal max
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Planning Axis Bounds sans exposer de mutateur sur l'etat source.
-' EN: Returns the Planning Axis Bounds map without exposing a mutator for source state.
-'------------------------------------------------------------------------------
-
+' Borne un aperçu à partir des dates de référence et calculées des sept premiers récapitulatifs de niveau WBS au plus trois, avec des marges fixes.
 Private Sub Dashboard_GetPlanningAxisBounds(ByRef arr As Variant, ByVal mapTbl As Object, ByRef minOut As Double, ByRef maxOut As Double)
 
     Dim r As Long
@@ -4061,11 +3610,7 @@ Private Sub Dashboard_GetPlanningAxisBounds(ByRef arr As Variant, ByVal mapTbl A
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Traite la map Include Axis Date sans modifier les donnees d'entree.
-' EN: Handles the Include Axis Date map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Étend les bornes de l'axe avec une date disponible de la ligne examinée, sans tenir compte des valeurs absentes.
 Private Sub Dashboard_IncludeAxisDate(ByRef arr As Variant, ByVal mapTbl As Object, ByVal r As Long, ByVal colName As String, ByRef hasDate As Boolean, ByRef minOut As Double, ByRef maxOut As Double)
 
     Dim v As Variant
@@ -4087,11 +3632,7 @@ Private Sub Dashboard_IncludeAxisDate(ByRef arr As Variant, ByVal mapTbl As Obje
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Insere un candidat dans le classement borne des plus forts retards du Dashboard.
-' EN: Inserts a candidate into the Dashboard's bounded highest-delay ranking.
-'------------------------------------------------------------------------------
-
+' Maintient en mémoire les cinq plus grands écarts de retard avec les identifiants et libellés des tâches associées.
 Private Sub Dashboard_InsertTopDelay( _
     ByRef topIds() As String, _
     ByRef topWbs() As String, _
@@ -4123,11 +3664,7 @@ Private Sub Dashboard_InsertTopDelay( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Insere un candidat dans le classement borne des risques les plus faibles du Dashboard.
-' EN: Inserts a candidate into the Dashboard's bounded lowest-risk ranking.
-'------------------------------------------------------------------------------
-
+' Maintient les cinq plus faibles mesures de marge ou de risque dans l'ordre croissant avec les tâches correspondantes.
 Private Sub Dashboard_InsertLowestRisk( _
     ByRef ids() As String, _
     ByRef wbsVals() As String, _
@@ -4159,13 +3696,7 @@ Private Sub Dashboard_InsertLowestRisk( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Update Kpi Card sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Update Kpi Card without changing the business rules that produce the data.
-' FR - Effet de bord : cree ou met a jour des shapes Excel.
-' EN - Side effect: creates or updates Excel shapes.
-'------------------------------------------------------------------------------
-
+' Réutilise les cinq formes d'un indicateur pour actualiser textes, position et couleur ; recrée son ensemble si une forme manque.
 Private Sub Dashboard_UpdateKpiCard(ByVal ws As Worksheet, ByVal kpiIndex As Long, ByVal titleText As String, ByVal valueText As String, ByVal subText As String, ByVal X As Double, ByVal Y As Double, ByVal w As Double, ByVal h As Double, ByVal accentColor As Long)
 
     Dim bg As shape
@@ -4225,13 +3756,7 @@ Private Sub Dashboard_UpdateKpiCard(ByVal ws As Worksheet, ByVal kpiIndex As Lon
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la reference Shape sans exposer de mutateur sur l'etat source.
-' EN: Returns the Shape reference without exposing a mutator for source state.
-' FR - Effet de bord : cree ou met a jour des shapes Excel.
-' EN - Side effect: creates or updates Excel shapes.
-'------------------------------------------------------------------------------
-
+' Retrouve une forme du Dashboard par son nom sans faire échouer l'appelant si elle manque.
 Private Function Dashboard_GetShape(ByVal ws As Worksheet, ByVal shapeName As String) As shape
 
     On Error Resume Next
@@ -4240,11 +3765,7 @@ Private Function Dashboard_GetShape(ByVal ws As Worksheet, ByVal shapeName As St
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Traite la reference Position Kpi Shape sans modifier les donnees d'entree.
-' EN: Handles the Position Kpi Shape reference without mutating input data.
-'------------------------------------------------------------------------------
-
+' Replace et redimensionne une forme d'indicateur dans le rectangle prévu par la mise en page.
 Private Sub Dashboard_PositionKpiShape(ByVal shp As shape, ByVal X As Double, ByVal Y As Double, ByVal w As Double, ByVal h As Double)
 
     shp.left = X
@@ -4254,13 +3775,7 @@ Private Sub Dashboard_PositionKpiShape(ByVal shp As shape, ByVal X As Double, By
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Reinitialise Delete Shapes In Rect dans le perimetre possede par le composant.
-' EN: Resets Delete Shapes In Rect within the state owned by the component.
-' FR - Effet de bord : efface uniquement les donnees ou objets cibles du contrat.
-' EN - Side effect: clears only data or objects targeted by the contract.
-'------------------------------------------------------------------------------
-
+' Supprime les formes dont le coin supérieur gauche tombe dans la zone à reconstruire, sans tester leur recouvrement complet.
 Private Sub Dashboard_DeleteShapesInRect(ByVal ws As Worksheet, ByVal X As Double, ByVal Y As Double, ByVal w As Double, ByVal h As Double)
 
     Dim i As Long
@@ -4280,11 +3795,7 @@ Private Sub Dashboard_DeleteShapesInRect(ByVal ws As Worksheet, ByVal X As Doubl
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Normalise ou formate Format Stable Text Box selon le contrat canonique du composant.
-' EN: Normalizes or formats Format Stable Text Box according to the component contract.
-'------------------------------------------------------------------------------
-
+' Stabilise l'aspect d'un texte d'indicateur sans fond, bordure ni retour à la ligne, avec les attributs typographiques fournis.
 Private Sub Dashboard_FormatStableTextBox(ByVal shp As shape, ByVal fontSize As Double, ByVal colorVal As Long, ByVal isBold As Boolean)
 
     shp.fill.Visible = msoFalse
@@ -4302,24 +3813,15 @@ Private Sub Dashboard_FormatStableTextBox(ByVal shp As shape, ByVal fontSize As 
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Active ou initialise Set Stable Text dans l'etat runtime du composant.
-' EN: Activates or initializes Set Stable Text in the component runtime state.
-'------------------------------------------------------------------------------
-
+' Remplace le contenu d'un texte d'indicateur et réapplique sa présentation stable.
 Private Sub Dashboard_SetStableText(ByVal shp As shape, ByVal txt As String, ByVal fontSize As Double, ByVal colorVal As Long, ByVal isBold As Boolean)
 
     shp.TextFrame2.TextRange.text = txt
     Dashboard_FormatStableTextBox shp, fontSize, colorVal, isBold
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Ajoute la reference Panel a la structure cible fournie par l'appelant.
-' EN: Adds the Panel reference to the target structure supplied by the caller.
-' FR - Effet de bord : cree ou met a jour des shapes Excel.
-' EN - Side effect: creates or updates Excel shapes.
-'------------------------------------------------------------------------------
 
+' Crée le fond bordé d'une section du Dashboard aux dimensions demandées.
 Private Sub Dashboard_AddPanel(ByVal ws As Worksheet, ByVal X As Double, ByVal Y As Double, ByVal w As Double, ByVal h As Double, ByVal fillColor As Long)
 
     Dim shp As shape
@@ -4331,13 +3833,7 @@ Private Sub Dashboard_AddPanel(ByVal ws As Worksheet, ByVal X As Double, ByVal Y
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la reference Slide Surface a la structure cible fournie par l'appelant.
-' EN: Adds the Slide Surface reference to the target structure supplied by the caller.
-' FR - Effet de bord : cree ou met a jour des shapes Excel.
-' EN - Side effect: creates or updates Excel shapes.
-'------------------------------------------------------------------------------
-
+' Ajoute une surface blanche rectangulaire et l'envoie derrière les autres éléments du Dashboard.
 Private Sub Dashboard_AddSlideSurface(ByVal ws As Worksheet, ByVal X As Double, ByVal Y As Double, ByVal w As Double, ByVal h As Double)
 
     Dim shp As shape
@@ -4350,13 +3846,7 @@ Private Sub Dashboard_AddSlideSurface(ByVal ws As Worksheet, ByVal X As Double, 
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la reference Section Title a la structure cible fournie par l'appelant.
-' EN: Adds the Section Title reference to the target structure supplied by the caller.
-' FR - Effet de bord : cree ou met a jour des shapes Excel.
-' EN - Side effect: creates or updates Excel shapes.
-'------------------------------------------------------------------------------
-
+' Insère un titre de section distinct des valeurs et commentaires de la synthèse.
 Private Sub Dashboard_AddSectionTitle(ByVal ws As Worksheet, ByVal titleText As String, ByVal X As Double, ByVal Y As Double, ByVal w As Double)
 
     Dim shp As shape
@@ -4366,13 +3856,7 @@ Private Sub Dashboard_AddSectionTitle(ByVal ws As Worksheet, ByVal titleText As 
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la reference Centered Section Title a la structure cible fournie par l'appelant.
-' EN: Adds the Centered Section Title reference to the target structure supplied by the caller.
-' FR - Effet de bord : cree ou met a jour des shapes Excel.
-' EN - Side effect: creates or updates Excel shapes.
-'------------------------------------------------------------------------------
-
+' Insère un titre centré au-dessus d'une zone graphique du Dashboard.
 Private Sub Dashboard_AddCenteredSectionTitle(ByVal ws As Worksheet, ByVal titleText As String, ByVal X As Double, ByVal Y As Double, ByVal w As Double)
 
     Dim shp As shape
@@ -4383,13 +3867,7 @@ Private Sub Dashboard_AddCenteredSectionTitle(ByVal ws As Worksheet, ByVal title
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la reference Table Title a la structure cible fournie par l'appelant.
-' EN: Adds the Table Title reference to the target structure supplied by the caller.
-' FR - Effet de bord : cree ou met a jour des shapes Excel.
-' EN - Side effect: creates or updates Excel shapes.
-'------------------------------------------------------------------------------
-
+' Ajoute un titre compact au-dessus d'un tableau de synthèse.
 Private Sub Dashboard_AddTableTitle(ByVal ws As Worksheet, ByVal titleText As String, ByVal X As Double, ByVal Y As Double, ByVal w As Double)
 
     Dim shp As shape
@@ -4399,11 +3877,7 @@ Private Sub Dashboard_AddTableTitle(ByVal ws As Worksheet, ByVal titleText As St
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ecrit ou synchronise Write Hotspot Header dans le stockage possede par le domaine.
-' EN: Writes or synchronizes Write Hotspot Header in the store owned by the domain.
-'------------------------------------------------------------------------------
-
+' Aligne les trois en-têtes d'une liste de points d'attention : repère, tâche et mesure.
 Private Sub Dashboard_WriteHotspotHeader(ByVal ws As Worksheet, ByVal X As Double, ByVal Y As Double, ByVal headers As Variant)
 
     Dashboard_AddTinyText ws, CStr(headers(0)), X, Y, 54, 14, RGB(96, 111, 128)
@@ -4412,11 +3886,7 @@ Private Sub Dashboard_WriteHotspotHeader(ByVal ws As Worksheet, ByVal X As Doubl
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ecrit ou synchronise Write Hotspot Row dans le stockage possede par le domaine.
-' EN: Writes or synchronizes Write Hotspot Row in the store owned by the domain.
-'------------------------------------------------------------------------------
-
+' Affiche une ligne compacte de point d'attention avec WBS, nom et mesure colorée.
 Private Sub Dashboard_WriteHotspotRow(ByVal ws As Worksheet, ByVal X As Double, ByVal Y As Double, ByVal wbsVal As String, ByVal nameVal As String, ByVal metricText As String, ByVal metricColor As Long)
 
     Dashboard_AddTinyText ws, wbsVal, X, Y, 54, 16, RGB(20, 34, 51)
@@ -4425,13 +3895,7 @@ Private Sub Dashboard_WriteHotspotRow(ByVal ws As Worksheet, ByVal X As Double, 
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la reference Mini Gantt Label a la structure cible fournie par l'appelant.
-' EN: Adds the Mini Gantt Label reference to the target structure supplied by the caller.
-' FR - Effet de bord : cree ou met a jour des shapes Excel.
-' EN - Side effect: creates or updates Excel shapes.
-'------------------------------------------------------------------------------
-
+' Place le libellé d'une ligne de l'aperçu du planning en l'alignant sur sa représentation temporelle.
 Private Sub Dashboard_AddMiniGanttLabel(ByVal ws As Worksheet, ByVal txt As String, ByVal X As Double, ByVal Y As Double, ByVal w As Double, ByVal fontSize As Double)
 
     Dim shp As shape
@@ -4443,11 +3907,7 @@ Private Sub Dashboard_AddMiniGanttLabel(ByVal ws As Worksheet, ByVal txt As Stri
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Truncate Text sans modifier les donnees d'entree.
-' EN: Returns the Truncate Text value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Limite un libellé à la longueur disponible et ajoute des points de suspension lorsque la place le permet.
 Private Function Dashboard_TruncateText(ByVal txt As String, ByVal maxLen As Long) As String
 
     If Len(txt) <= maxLen Then
@@ -4460,24 +3920,14 @@ Private Function Dashboard_TruncateText(ByVal txt As String, ByVal maxLen As Lon
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la reference Tiny Label a la structure cible fournie par l'appelant.
-' EN: Adds the Tiny Label reference to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Présente un petit libellé secondaire dans la couleur discrète des annotations du Dashboard.
 Private Sub Dashboard_AddTinyLabel(ByVal ws As Worksheet, ByVal txt As String, ByVal X As Double, ByVal Y As Double, ByVal w As Double)
 
     Dashboard_AddTinyText ws, txt, X, Y, w, 14, RGB(96, 111, 128)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la reference Tiny Text a la structure cible fournie par l'appelant.
-' EN: Adds the Tiny Text reference to the target structure supplied by the caller.
-' FR - Effet de bord : cree ou met a jour des shapes Excel.
-' EN - Side effect: creates or updates Excel shapes.
-'------------------------------------------------------------------------------
-
+' Crée un texte compact aux dimensions et à la couleur fournies pour les détails de la synthèse.
 Private Sub Dashboard_AddTinyText(ByVal ws As Worksheet, ByVal txt As String, ByVal X As Double, ByVal Y As Double, ByVal w As Double, ByVal h As Double, ByVal colorVal As Long)
 
     Dim shp As shape
@@ -4487,13 +3937,7 @@ Private Sub Dashboard_AddTinyText(ByVal ws As Worksheet, ByVal txt As String, By
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la reference Axis Tick Label a la structure cible fournie par l'appelant.
-' EN: Adds the Axis Tick Label reference to the target structure supplied by the caller.
-' FR - Effet de bord : cree ou met a jour des shapes Excel.
-' EN - Side effect: creates or updates Excel shapes.
-'------------------------------------------------------------------------------
-
+' Centre un libellé de date sur sa graduation de l'axe temporel.
 Private Sub Dashboard_AddAxisTickLabel(ByVal ws As Worksheet, ByVal txt As String, ByVal X As Double, ByVal Y As Double, ByVal w As Double, ByVal h As Double, ByVal colorVal As Long)
 
     Dim shp As shape
@@ -4504,24 +3948,14 @@ Private Sub Dashboard_AddAxisTickLabel(ByVal ws As Worksheet, ByVal txt As Strin
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ecrit ou synchronise Write Empty State dans le stockage possede par le domaine.
-' EN: Writes or synchronizes Write Empty State in the store owned by the domain.
-'------------------------------------------------------------------------------
-
+' Affiche un état informatif vert avec le détail fourni lorsqu'une section ne contient aucun élément à montrer.
 Private Sub Dashboard_WriteEmptyState(ByVal ws As Worksheet, ByVal X As Double, ByVal Y As Double, ByVal w As Double, ByVal txt As String)
 
     Dashboard_AddTinyText ws, TextCatalog_Format("DASHBOARD.STATUS.OK_DETAIL", Dashboard_CurrentLanguage(), TextCatalog_Arguments("Details", txt)), X, Y, w, 16, RGB(0, 145, 112)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ecrit ou synchronise Write Dashboard Empty State dans le stockage possede par le domaine.
-' EN: Writes or synchronizes Write Dashboard Empty State in the store owned by the domain.
-' FR - Effet de bord : cree ou met a jour des shapes Excel.
-' EN - Side effect: creates or updates Excel shapes.
-'------------------------------------------------------------------------------
-
+' Centre le message d'absence de projet dans une section encore vide.
 Private Sub Dashboard_WriteDashboardEmptyState(ByVal ws As Worksheet, ByVal X As Double, ByVal Y As Double, ByVal w As Double)
 
     Dim shp As shape
@@ -4532,13 +3966,7 @@ Private Sub Dashboard_WriteDashboardEmptyState(ByVal ws As Worksheet, ByVal X As
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la reference Badge a la structure cible fournie par l'appelant.
-' EN: Adds the Badge reference to the target structure supplied by the caller.
-' FR - Effet de bord : cree ou met a jour des shapes Excel.
-' EN - Side effect: creates or updates Excel shapes.
-'------------------------------------------------------------------------------
-
+' Associe un fond coloré et un texte centré pour afficher notamment l'horodatage de la synthèse.
 Private Sub Dashboard_AddBadge(ByVal ws As Worksheet, ByVal txt As String, ByVal X As Double, ByVal Y As Double, ByVal w As Double, ByVal h As Double, ByVal fillColor As Long, ByVal textColor As Long)
 
     Dim bg As shape
@@ -4555,13 +3983,7 @@ Private Sub Dashboard_AddBadge(ByVal ws As Worksheet, ByVal txt As String, ByVal
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la reference Bar a la structure cible fournie par l'appelant.
-' EN: Adds the Bar reference to the target structure supplied by the caller.
-' FR - Effet de bord : cree ou met a jour des shapes Excel.
-' EN - Side effect: creates or updates Excel shapes.
-'------------------------------------------------------------------------------
-
+' Dessine une barre temporelle de l'aperçu en garantissant une largeur minimale visible.
 Private Sub Dashboard_AddBar(ByVal ws As Worksheet, ByVal X As Double, ByVal Y As Double, ByVal w As Double, ByVal h As Double, ByVal colorVal As Long)
 
     Dim shp As shape
@@ -4574,13 +3996,7 @@ Private Sub Dashboard_AddBar(ByVal ws As Worksheet, ByVal X As Double, ByVal Y A
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la reference Milestone Diamond a la structure cible fournie par l'appelant.
-' EN: Adds the Milestone Diamond reference to the target structure supplied by the caller.
-' FR - Effet de bord : cree ou met a jour des shapes Excel.
-' EN - Side effect: creates or updates Excel shapes.
-'------------------------------------------------------------------------------
-
+' Dessine un jalon centré sur sa date avec une taille minimale lisible.
 Private Sub Dashboard_AddMilestoneDiamond(ByVal ws As Worksheet, ByVal centerX As Double, ByVal centerY As Double, ByVal sizeVal As Double, ByVal colorVal As Long)
 
     Dim shp As shape
@@ -4593,11 +4009,7 @@ Private Sub Dashboard_AddMilestoneDiamond(ByVal ws As Worksheet, ByVal centerX A
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Mini Gantt Current Color sans modifier les donnees d'entree.
-' EN: Returns the Mini Gantt Current Color value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Choisit le vert pour une ligne entièrement terminée et le bleu pour une ligne encore en cours dans l'aperçu.
 Private Function Dashboard_MiniGanttCurrentColor(ByVal progressVal As Double) As Long
 
     If progressVal >= 1# Then
@@ -4608,13 +4020,7 @@ Private Function Dashboard_MiniGanttCurrentColor(ByVal progressVal As Double) As
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la reference Progress Bar a la structure cible fournie par l'appelant.
-' EN: Adds the Progress Bar reference to the target structure supplied by the caller.
-' FR - Effet de bord : cree ou met a jour des shapes Excel.
-' EN - Side effect: creates or updates Excel shapes.
-'------------------------------------------------------------------------------
-
+' Dessine la durée calculée puis, pour un avancement partiel suffisamment large, superpose sa portion réalisée avec la couleur commune ou consolidée.
 Private Sub Dashboard_AddProgressBar(ByVal ws As Worksheet, ByVal X As Double, ByVal Y As Double, ByVal w As Double, ByVal h As Double, ByVal progressVal As Double, ByVal startVal As Variant, ByVal finishVal As Variant, Optional ByVal consolidatedColor As Variant)
 
     Dim baseColor As Long
@@ -4647,11 +4053,7 @@ Private Sub Dashboard_AddProgressBar(ByVal ws As Worksheet, ByVal X As Double, B
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Render Time Axis sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Render Time Axis without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Adapte les graduations de l'aperçu à son étendue : jours, semaines, mois ou années.
 Private Sub Dashboard_RenderTimeAxis(ByVal ws As Worksheet, ByVal minDate As Double, ByVal maxDate As Double, ByVal X As Double, ByVal Y As Double, ByVal w As Double)
 
     Dim spanDays As Double
@@ -4708,13 +4110,7 @@ Private Sub Dashboard_RenderTimeAxis(ByVal ws As Worksheet, ByVal minDate As Dou
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la reference Line a la structure cible fournie par l'appelant.
-' EN: Adds the Line reference to the target structure supplied by the caller.
-' FR - Effet de bord : cree ou met a jour des shapes Excel.
-' EN - Side effect: creates or updates Excel shapes.
-'------------------------------------------------------------------------------
-
+' Trace une ligne pointillée de séparation ou de repérage dans la synthèse, avec la couleur et l'épaisseur fournies.
 Private Sub Dashboard_AddLine(ByVal ws As Worksheet, ByVal x1 As Double, ByVal y1 As Double, ByVal x2 As Double, ByVal y2 As Double, ByVal colorVal As Long, ByVal weightVal As Double)
 
     Dim shp As shape
@@ -4727,11 +4123,7 @@ Private Sub Dashboard_AddLine(ByVal ws As Worksheet, ByVal x1 As Double, ByVal y
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Normalise ou formate Format Text Box selon le contrat canonique du composant.
-' EN: Normalizes or formats Format Text Box according to the component contract.
-'------------------------------------------------------------------------------
-
+' Applique aux textes courants du Dashboard une présentation sans fond ni bordure et la typographie demandée.
 Private Sub Dashboard_FormatTextBox(ByVal shp As shape, ByVal txt As String, ByVal fontSize As Double, ByVal colorVal As Long, ByVal isBold As Boolean)
 
     shp.name = DASH_PREFIX & "TXT"
@@ -4749,11 +4141,7 @@ Private Sub Dashboard_FormatTextBox(ByVal shp As shape, ByVal txt As String, ByV
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Normalise ou formate Format Date Short selon le contrat canonique du composant.
-' EN: Normalizes or formats Format Date Short according to the component contract.
-'------------------------------------------------------------------------------
-
+' Prépare une date avec année pour un indicateur, ou un tiret si aucune date n'est exploitable.
 Private Function Dashboard_FormatDateShort(ByVal dateVal As Variant) As String
 
     If Dashboard_HasDateValue(dateVal) Then
@@ -4764,11 +4152,7 @@ Private Function Dashboard_FormatDateShort(ByVal dateVal As Variant) As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si la valeur Date Value satisfait la condition attendue, sans modifier les donnees source.
-' EN: Returns whether the Date Value value satisfies the expected condition without mutating source data.
-'------------------------------------------------------------------------------
-
+' Accepte comme date d'affichage une valeur non vide reconnue comme date ou comme nombre Excel.
 Private Function Dashboard_HasDateValue(ByVal dateVal As Variant) As Boolean
 
     Dim v As Variant
@@ -4780,11 +4164,7 @@ Private Function Dashboard_HasDateValue(ByVal dateVal As Variant) As Boolean
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Date Number sans modifier les donnees d'entree.
-' EN: Returns the Date Number value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Convertit une date ou un numéro de date Excel en nombre commun aux comparaisons et projections graphiques.
 Private Function Dashboard_DateNumber(ByVal dateVal As Variant) As Double
 
     If IsDate(dateVal) Then
@@ -4795,11 +4175,7 @@ Private Function Dashboard_DateNumber(ByVal dateVal As Variant) As Double
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Normalise ou formate Format Signed Days selon le contrat canonique du composant.
-' EN: Normalizes or formats Format Signed Days according to the component contract.
-'------------------------------------------------------------------------------
-
+' Présente un écart en jours avec signe positif explicite et unité longue traduite, ou un tiret si la mesure manque.
 Private Function Dashboard_FormatSignedDays(ByVal dayVal As Variant) As String
 
     If Not HasValue(dayVal) Then
@@ -4812,11 +4188,7 @@ Private Function Dashboard_FormatSignedDays(ByVal dayVal As Variant) As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Normalise ou formate Format Signed Compact Days selon le contrat canonique du composant.
-' EN: Normalizes or formats Format Signed Compact Days according to the component contract.
-'------------------------------------------------------------------------------
-
+' Présente un écart signé avec l'unité abrégée de jours pour les espaces restreints.
 Private Function Dashboard_FormatSignedCompactDays(ByVal dayVal As Variant) As String
 
     If Not HasValue(dayVal) Then
@@ -4829,11 +4201,7 @@ Private Function Dashboard_FormatSignedCompactDays(ByVal dayVal As Variant) As S
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Normalise ou formate Format Signed Number selon le contrat canonique du composant.
-' EN: Normalizes or formats Format Signed Number according to the component contract.
-'------------------------------------------------------------------------------
-
+' Rend lisible une variation entière en conservant son signe, avec un tiret pour une valeur absente.
 Private Function Dashboard_FormatSignedNumber(ByVal valueVal As Variant) As String
 
     If Not HasValue(valueVal) Then
@@ -4846,11 +4214,7 @@ Private Function Dashboard_FormatSignedNumber(ByVal valueVal As Variant) As Stri
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Normalise ou formate Format Momentum Delay Percent selon le contrat canonique du composant.
-' EN: Normalizes or formats Format Momentum Delay Percent according to the component contract.
-'------------------------------------------------------------------------------
-
+' Conserve une décimale pour les petites variations de retard afin qu'une évolution inférieure à un point reste visible.
 Private Function Dashboard_FormatMomentumDelayPercent(ByVal valueVal As Double) As String
 
     If Abs(valueVal) < 0.01 Then
@@ -4865,11 +4229,7 @@ Private Function Dashboard_FormatMomentumDelayPercent(ByVal valueVal As Double) 
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Normalise ou formate Format Percent Signed selon le contrat canonique du composant.
-' EN: Normalizes or formats Format Percent Signed according to the component contract.
-'------------------------------------------------------------------------------
-
+' Formate une variation en pourcentage entier avec un signe positif explicite.
 Private Function Dashboard_FormatPercentSigned(ByVal valueVal As Double) As String
 
     If valueVal > 0 Then
@@ -4880,11 +4240,7 @@ Private Function Dashboard_FormatPercentSigned(ByVal valueVal As Double) As Stri
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Language sans exposer de mutateur sur l'etat source.
-' EN: Returns the Language value without exposing a mutator for source state.
-'------------------------------------------------------------------------------
-
+' Retourne la langue active du Dashboard et initialise l'anglais si l'état mémorisé est invalide.
 Public Function Dashboard_CurrentLanguage() As String
 
     If UCase$(Trim$(gDashboardLanguage)) <> "FR" And UCase$(Trim$(gDashboardLanguage)) <> "EN" Then
@@ -4894,61 +4250,35 @@ Public Function Dashboard_CurrentLanguage() As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si la valeur French satisfait la condition attendue, sans modifier les donnees source.
-' EN: Returns whether the French value satisfies the expected condition without mutating source data.
-'------------------------------------------------------------------------------
-
+' Indique si les libellés du Dashboard doivent être présentés en français.
 Private Function Dashboard_IsFrench() As Boolean
 
     Dashboard_IsFrench = (Dashboard_CurrentLanguage() = "FR")
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur L sans modifier les donnees d'entree.
-' EN: Returns the L value without mutating input data.
-'------------------------------------------------------------------------------
-
-
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur No Project Loaded Text sans modifier les donnees d'entree.
-' EN: Returns the No Project Loaded Text value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Obtient auprès du catalogue commun le message d'absence de projet dans la langue du Dashboard.
 Private Function Dashboard_NoProjectLoadedText() As String
 
     Dashboard_NoProjectLoadedText = TextCatalog_Get("DASHBOARD.EMPTY.NO_PROJECT", Dashboard_CurrentLanguage())
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur No Data Text sans modifier les donnees d'entree.
-' EN: Returns the No Data Text value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Fournit le libellé traduit utilisé à la place d'une mesure indisponible.
 Private Function Dashboard_NoDataText() As String
 
     Dashboard_NoDataText = TextCatalog_Get("DASHBOARD.EMPTY.NO_DATA", Dashboard_CurrentLanguage())
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Duration Suffix sans modifier les donnees d'entree.
-' EN: Returns the Duration Suffix value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Fournit l'unité abrégée de jours utilisée après les écarts du Dashboard.
 Private Function Dashboard_DurationSuffix() As String
 
     Dashboard_DurationSuffix = TextCatalog_Get("DASHBOARD.UNIT.DAY_COMPACT", Dashboard_CurrentLanguage())
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Normalise ou formate Format Month Short selon le contrat canonique du composant.
-' EN: Normalizes or formats Format Month Short according to the component contract.
-'------------------------------------------------------------------------------
-
+' Traduit le mois d'une date au moyen du catalogue, indépendamment des libellés de mois du système.
 Private Function Dashboard_FormatMonthShort(ByVal dateVal As Variant) As String
 
     Dim monthNames As Variant
@@ -4962,11 +4292,7 @@ Private Function Dashboard_FormatMonthShort(ByVal dateVal As Variant) As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Normalise ou formate Format Date selon le contrat canonique du composant.
-' EN: Normalizes or formats Format Date according to the component contract.
-'------------------------------------------------------------------------------
-
+' Compose une date lisible avec un mois traduit et une année facultative, ou un tiret en l'absence de date.
 Private Function Dashboard_FormatDate(ByVal dateVal As Variant, Optional ByVal includeYear As Boolean = True) As String
 
     Dim d As Date
@@ -4982,22 +4308,14 @@ Private Function Dashboard_FormatDate(ByVal dateVal As Variant, Optional ByVal i
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Normalise ou formate Format Timestamp selon le contrat canonique du composant.
-' EN: Normalizes or formats Format Timestamp according to the component contract.
-'------------------------------------------------------------------------------
-
+' Compose le texte traduit de dernière actualisation avec date et heure.
 Private Function Dashboard_FormatTimestamp(ByVal dateVal As Date) As String
 
     Dashboard_FormatTimestamp = TextCatalog_Format("DASHBOARD.TIMESTAMP.DISPLAY", Dashboard_CurrentLanguage(), TextCatalog_Arguments("Date", Dashboard_FormatDate(dateVal, True), "Time", Format$(dateVal, "hh:nn")))
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si la valeur Timestamp Text satisfait la condition attendue, sans modifier les donnees source.
-' EN: Returns whether the Timestamp Text value satisfies the expected condition without mutating source data.
-'------------------------------------------------------------------------------
-
+' Reconnaît les préfixes français et anglais d'un ancien horodatage pour pouvoir remplacer son texte.
 Private Function Dashboard_IsTimestampText(ByVal txt As String) As Boolean
 
     Dashboard_IsTimestampText = (left$(txt, Len(TextCatalog_Get("DASHBOARD.TIMESTAMP.PREFIX", "EN"))) = TextCatalog_Get("DASHBOARD.TIMESTAMP.PREFIX", "EN") Or _
@@ -5005,11 +4323,7 @@ Private Function Dashboard_IsTimestampText(ByVal txt As String) As Boolean
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Chart Date Number Format sans modifier les donnees d'entree.
-' EN: Returns the Chart Date Number Format value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Choisit dans les paramètres le format de date complet ou compact des axes du graphique.
 Private Function Dashboard_ChartDateNumberFormat(Optional ByVal includeYear As Boolean = False) As String
 
     If includeYear Then
@@ -5020,11 +4334,7 @@ Private Function Dashboard_ChartDateNumberFormat(Optional ByVal includeYear As B
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Progress Color sans modifier les donnees d'entree.
-' EN: Returns the Progress Color value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Associe une couleur à l'écart d'avancement : rouge sous moins trois points, orange pour un faible retard et vert sinon.
 Private Function Dashboard_ProgressColor(ByVal progressVar As Double) As Long
 
     If progressVar < -0.03 Then
@@ -5037,11 +4347,7 @@ Private Function Dashboard_ProgressColor(ByVal progressVar As Double) As Long
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Drift Color sans modifier les donnees d'entree.
-' EN: Returns the Drift Color value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Colore en rouge un retard de fin positif, en vert une fin conforme ou avancée, et en gris une mesure absente.
 Private Function Dashboard_DriftColor(ByVal driftDays As Variant) As Long
 
     If Not HasValue(driftDays) Then

@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_CalendarEngine"
 Option Explicit
 
+' Nom et mission : mod_CalendarEngine applique les calendriers hebdomadaires communs aux calculs de dates du planning.
+' Responsabilité : normalise les calendriers 5/7, 6/7 et 7/7, compte les jours travaillés et applique durées et décalages de dépendance.
+' Entrées : dates ou numéros de série, durées et décalages convertis en jours entiers, calendrier et type de lien FS, SS ou FF.
+' Sorties : dates numériques, durées inclusives, écarts signés et motifs de week-end pour les fonctions Excel.
+' Interactions : les moteurs de calcul et d'analytics réutilisent ces règles ; Utils détermine la présence des valeurs et le catalogue fournit les erreurs.
+' Limites : ne connaît ni jours fériés ni exceptions datées ; une durée inclusive n'est pas un décalage et une date absente produit généralement Empty.
+
+
 '===============================================================================
-' MODULE : mod_CalendarEngine
 ' DOMAINE / DOMAIN : Calendar
 '
 ' FR
@@ -22,10 +29,7 @@ Public Const CALENDAR_7D As String = "7j/7"
 Public Const CALENDAR_6D As String = "6j/7"
 Public Const CALENDAR_5D As String = "5j/7"
 
-'------------------------------------------------------------------------------
-' FR: Normalise Calendar Type dans un format exploitable.
-' EN: Normalizes Calendar Type into a usable format.
-'------------------------------------------------------------------------------
+' Reconnaît les écritures françaises et anglaises des calendriers 5, 6 ou 7 jours par semaine. Une saisie vide signifie 7/7 ; une valeur inconnue provoque une erreur.
 Public Function NormalizeCalendarType(ByVal rawValue As Variant) As String
 
     Dim txt As String
@@ -51,10 +55,7 @@ Public Function NormalizeCalendarType(ByVal rawValue As Variant) As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si Valid Calendar Type est vrai pour le contexte courant.
-' EN: Returns whether Valid Calendar Type is true for the current context.
-'------------------------------------------------------------------------------
+' Vérifie qu'un calendrier peut être normalisé sans laisser remonter son erreur à l'appelant.
 Public Function IsValidCalendarType(ByVal rawValue As Variant) As Boolean
 
     On Error GoTo InvalidValue
@@ -68,6 +69,8 @@ InvalidValue:
 End Function
 
 ' Excel formula adapter: aliases and validation remain owned by NormalizeCalendarType.
+
+' Traduit le calendrier en masque lundi-dimanche utilisable par les fonctions de jours ouvrés Excel.
 Public Function Calendar_ExcelWeekendPattern(ByVal calendarType As Variant) As String
     Select Case NormalizeCalendarType(calendarType)
         Case CALENDAR_5D: Calendar_ExcelWeekendPattern = "0000011"
@@ -76,10 +79,7 @@ Public Function Calendar_ExcelWeekendPattern(ByVal calendarType As Variant) As S
     End Select
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si Working Day est vrai pour le contexte courant.
-' EN: Returns whether Working Day is true for the current context.
-'------------------------------------------------------------------------------
+' Indique si la date est travaillée selon la semaine de 5, 6 ou 7 jours, sans intégrer de calendrier de jours fériés.
 Public Function IsWorkingDay( _
     ByVal dateValue As Variant, _
     Optional ByVal calendarType As Variant = "") As Boolean
@@ -105,11 +105,7 @@ Public Function IsWorkingDay( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Next Working Day sans modifier les donnees d'entree.
-' EN: Returns the Next Working Day value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Trouve le premier jour travaillé strictement après la date fournie, ou renvoie Empty si elle manque.
 Public Function NextWorkingDay( _
     ByVal dateValue As Variant, _
     Optional ByVal calendarType As Variant = "") As Variant
@@ -123,7 +119,7 @@ Public Function NextWorkingDay( _
     End If
 
     calType = NormalizeCalendarType(calendarType)
-    d = CDate(dateValue) + 1
+    d = VBA.DateValue(CDate(dateValue)) + 1
 
     Do While Not IsWorkingDay(d, calType)
         d = d + 1
@@ -133,11 +129,7 @@ Public Function NextWorkingDay( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Previous Working Day sans modifier les donnees d'entree.
-' EN: Returns the Previous Working Day value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Trouve le premier jour travaillé strictement avant la date fournie.
 Public Function PreviousWorkingDay( _
     ByVal dateValue As Variant, _
     Optional ByVal calendarType As Variant = "") As Variant
@@ -151,7 +143,7 @@ Public Function PreviousWorkingDay( _
     End If
 
     calType = NormalizeCalendarType(calendarType)
-    d = CDate(dateValue) - 1
+    d = VBA.DateValue(CDate(dateValue)) - 1
 
     Do While Not IsWorkingDay(d, calType)
         d = d - 1
@@ -161,10 +153,7 @@ Public Function PreviousWorkingDay( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Ajoute Working Days a la structure cible.
-' EN: Adds Working Days to the target structure.
-'------------------------------------------------------------------------------
+' Calcule la fin d'une durée positive en comptant le premier jour travaillé comme jour 1 ; normalise le début vers l'avant si nécessaire.
 Public Function AddWorkingDays( _
     ByVal startDate As Variant, _
     ByVal durationDays As Variant, _
@@ -192,7 +181,7 @@ Public Function AddWorkingDays( _
         Exit Function
     End If
 
-    remaining = CLng(durationDays)
+    remaining = Calendar_WholeDays(durationDays)
     If remaining <= 0 Then
         AddWorkingDays = Empty
         Exit Function
@@ -211,11 +200,7 @@ Public Function AddWorkingDays( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Subtract Working Days sans modifier les donnees d'entree.
-' EN: Returns the Subtract Working Days value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Retrouve le début d'une durée positive inclusive depuis une fin normalisée vers le jour travaillé précédent si nécessaire.
 Public Function SubtractWorkingDays( _
     ByVal finishDate As Variant, _
     ByVal durationDays As Variant, _
@@ -243,7 +228,7 @@ Public Function SubtractWorkingDays( _
         Exit Function
     End If
 
-    remaining = CLng(durationDays)
+    remaining = Calendar_WholeDays(durationDays)
     If remaining <= 0 Then
         SubtractWorkingDays = Empty
         Exit Function
@@ -262,11 +247,7 @@ Public Function SubtractWorkingDays( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Date Diff Working Days sans modifier les donnees d'entree.
-' EN: Returns the Date Diff Working Days value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Compte les jours travaillés entre deux dates, bornes incluses. Renvoie Empty si une borne manque ou si la fin précède le début.
 Public Function DateDiffWorkingDays( _
     ByVal startDate As Variant, _
     ByVal finishDate As Variant, _
@@ -290,8 +271,8 @@ Public Function DateDiffWorkingDays( _
     End If
 
     calType = NormalizeCalendarType(calendarType)
-    startSerial = CLng(CDbl(CDate(startDate)))
-    finishSerial = CLng(CDbl(CDate(finishDate)))
+    startSerial = CLng(VBA.DateValue(CDate(startDate)))
+    finishSerial = CLng(VBA.DateValue(CDate(finishDate)))
 
     If finishSerial < startSerial Then
         DateDiffWorkingDays = Empty
@@ -313,11 +294,7 @@ Public Function DateDiffWorkingDays( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Actualise Apply Lag sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Apply Lag without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Applique le décalage d'un lien au calendrier du destinataire : FS part du jour travaillé suivant, SS et FF de la date normalisée vers l'avant. Refuse les autres types.
 Public Function ApplyLag( _
     ByVal baseDate As Variant, _
     ByVal lagDays As Variant, _
@@ -339,7 +316,7 @@ Public Function ApplyLag( _
     If Not HasValue(lagDays) Then
         lagVal = 0
     ElseIf IsNumeric(lagDays) Then
-        lagVal = CLng(lagDays)
+        lagVal = Calendar_WholeDays(lagDays)
     Else
         ApplyLag = Empty
         Exit Function
@@ -362,11 +339,7 @@ Public Function ApplyLag( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Offset Working Days sans modifier les donnees d'entree.
-' EN: Returns the Offset Working Days value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Décale une date du nombre de jours travaillés demandé, avec zéro pour un décalage absent.
 Public Function OffsetWorkingDays( _
     ByVal dateValue As Variant, _
     ByVal offsetDays As Variant, _
@@ -381,7 +354,7 @@ Public Function OffsetWorkingDays( _
     End If
 
     If HasValue(offsetDays) Then
-        offsetVal = CLng(CDbl(offsetDays))
+        offsetVal = Calendar_WholeDays(offsetDays)
     Else
         offsetVal = 0
     End If
@@ -391,11 +364,7 @@ Public Function OffsetWorkingDays( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Signed Working Day Offset sans modifier les donnees d'entree.
-' EN: Returns the Signed Working Day Offset value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Mesure l'écart signé en jours travaillés sans compter le jour de départ ; impose au moins une unité en valeur absolue lorsque les dates distinctes donneraient zéro.
 Public Function SignedWorkingDayDelta( _
     ByVal startDate As Variant, _
     ByVal finishDate As Variant, _
@@ -416,11 +385,11 @@ Public Function SignedWorkingDayDelta( _
 
     calType = NormalizeCalendarType(calendarType)
 
-    If CLng(CDbl(CDate(finishDate))) >= CLng(CDbl(CDate(startDate))) Then
+    If VBA.DateValue(CDate(finishDate)) >= VBA.DateValue(CDate(startDate)) Then
         diffVal = DateDiffWorkingDays(startDate, finishDate, calType)
         If HasValue(diffVal) Then
             SignedWorkingDayDelta = CLng(diffVal) - 1
-            If CLng(CDbl(CDate(finishDate))) > CLng(CDbl(CDate(startDate))) Then
+            If VBA.DateValue(CDate(finishDate)) > VBA.DateValue(CDate(startDate)) Then
                 If CLng(SignedWorkingDayDelta) = 0 Then SignedWorkingDayDelta = 1
             End If
         End If
@@ -434,6 +403,8 @@ Public Function SignedWorkingDayDelta( _
 
 End Function
 
+
+' Expose la mesure signée commune pour comparer une date exigée à la date effectivement retenue.
 Public Function SignedWorkingDayOffset( _
     ByVal requiredDate As Variant, _
     ByVal actualDate As Variant, _
@@ -443,11 +414,7 @@ Public Function SignedWorkingDayOffset( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Shift Working Days sans modifier les donnees d'entree.
-' EN: Returns the Shift Working Days value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Normalise la date dans le sens du déplacement puis avance ou recule du nombre de jours travaillés demandé.
 Private Function ShiftWorkingDays( _
     ByVal dateValue As Variant, _
     ByVal offsetDays As Long, _
@@ -477,17 +444,14 @@ Private Function ShiftWorkingDays( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Normalise To Working Day Forward dans un format exploitable.
-' EN: Normalizes To Working Day Forward into a usable format.
-'------------------------------------------------------------------------------
+' Ramène une date non travaillée au prochain jour autorisé, en conservant une date déjà travaillée.
 Private Function NormalizeToWorkingDayForward( _
     ByVal dateValue As Variant, _
     ByVal calendarType As String) As Date
 
     Dim d As Date
 
-    d = CDate(dateValue)
+    d = VBA.DateValue(CDate(dateValue))
     Do While Not IsWorkingDay(d, calendarType)
         d = d + 1
     Loop
@@ -496,17 +460,14 @@ Private Function NormalizeToWorkingDayForward( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Normalise To Working Day Backward dans un format exploitable.
-' EN: Normalizes To Working Day Backward into a usable format.
-'------------------------------------------------------------------------------
+' Ramène une date non travaillée au jour autorisé précédent, sans déplacer une date déjà travaillée.
 Private Function NormalizeToWorkingDayBackward( _
     ByVal dateValue As Variant, _
     ByVal calendarType As String) As Date
 
     Dim d As Date
 
-    d = CDate(dateValue)
+    d = VBA.DateValue(CDate(dateValue))
     Do While Not IsWorkingDay(d, calendarType)
         d = d - 1
     Loop
@@ -515,11 +476,16 @@ Private Function NormalizeToWorkingDayBackward( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Working Days Fast sans exposer de mutateur sur l'etat source.
-' EN: Returns the Working Days Fast value without exposing a mutator for source state.
-'------------------------------------------------------------------------------
+' Refuse les fractions plutôt que laisser CLng arrondir silencieusement une durée ou un décalage ; aucun support horaire n'est ajouté.
+Private Function Calendar_WholeDays(ByVal value As Variant) As Long
+    If CDbl(value) <> Fix(CDbl(value)) Then
+        Err.Raise vbObjectError + 7604, "Calendar_WholeDays", _
+            PlanningMessageText_Format("DIAG.CALENDAR.WHOLE_DAYS", TextCatalog_Arguments("Value", CStr(value)))
+    End If
+    Calendar_WholeDays = CLng(value)
+End Function
 
+' Compte les semaines complètes en une opération puis examine au plus six jours restants pour éviter un parcours quotidien des longues périodes.
 Private Function CountWorkingDaysFast( _
     ByVal startSerial As Long, _
     ByVal finishSerial As Long, _

@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_GanttLiveDataProvider"
 Option Explicit
 
+' Nom et mission : mod_GanttLiveDataProvider prépare les lectures et correspondances nécessaires aux simulations TEST et SCENARIO.
+' Responsabilité : lit les saisies Gantt, rapproche WBS et CALC et prépare des index de tâches, contraintes et relations en mémoire.
+' Entrées : feuilles GANTT, WBS et CALC, table de simulation et réseau canonique de dépendances.
+' Sorties : présence de saisies, index de lignes et de valeurs par identifiant, relations de prédécesseurs et diagnostics de structure.
+' Interactions : utilise le schéma visible et l'identité canonique ; lit les liens auprès de ParsedPlanningNetwork pour les consommateurs de simulation.
+' Limites : ne lance pas de simulation et ne possède pas le rendu ; les index retournés appartiennent au workflow appelant et les recherches de dernière ligne ne filtrent pas les lignes masquées.
+
+
 '===============================================================================
-' MODULE : mod_GanttLiveDataProvider
 ' DOMAINE / DOMAIN : Gantt
 '
 ' FR
@@ -29,11 +36,7 @@ Private Const GANTT_COL_TEST_START As Long = 5
 Private Const GANTT_COL_TEST_FINISH As Long = 6
 Private Const GANTT_COL_TEST_PROGRESS As Long = 9
 
-
-'------------------------------------------------------------------------------
-' FR: Detecte si tbl_CALC_GANTT_TEST contient au moins une saisie TEST utilisateur.
-' EN: Detects whether tbl_CALC_GANTT_TEST contains at least one user TEST input.
-'------------------------------------------------------------------------------
+' Recherche dans la table de simulation une ligne dont le marqueur Any Test Value vaut YES.
 Public Function GanttLive_HasAnyTestInput(ByVal tblTest As ListObject) As Boolean
 
     Dim arr As Variant
@@ -55,16 +58,7 @@ Public Function GanttLive_HasAnyTestInput(ByVal tblTest As ListObject) As Boolea
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR:
-' Detecte une hypothese TEST directement dans les trois colonnes editables du
-' Gantt. Ce preflight ne construit aucune table de simulation et ne parcourt
-' aucune shape.
-'
-' EN:
-' Detects a TEST assumption directly in the three editable Gantt columns. This
-' preflight builds no simulation table and scans no shape.
-'------------------------------------------------------------------------------
+' Détecte une hypothèse dans les trois colonnes éditables par lectures groupées, sans construire de table de simulation ni parcourir les formes.
 Public Function GanttLive_HasAnyGanttTestInputFast(ByVal ws As Worksheet) As Boolean
 
     Dim lastRow As Long
@@ -99,16 +93,7 @@ Public Function GanttLive_HasAnyGanttTestInputFast(ByVal ws As Worksheet) As Boo
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR:
-' Construit en une lecture l'index WBS normalise vers ligne Gantt utilise par
-' les builders TEST et SCENARIO. L'index appartient au workflow appelant.
-'
-' EN:
-' Builds the normalized-WBS-to-Gantt-row index used by TEST and SCENARIO
-' builders in one read. The calling workflow owns the index.
-'------------------------------------------------------------------------------
+' Prépare pour le workflow appelant un index WBS vers ligne Gantt, par lecture groupée, puis complète les codes absents à partir de l'ordre de la WBS.
 Public Function BuildGanttRowByWbsMap(ByVal ws As Worksheet) As Object
 
     Dim result As Object
@@ -167,10 +152,7 @@ Public Function BuildGanttRowByWbsMap(ByVal ws As Worksheet) As Object
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie les colonnes WBS/CALC indispensables a la construction d'un dataset TEST.
-' EN: Validates the WBS/CALC columns required to build a TEST dataset.
-'------------------------------------------------------------------------------
+' Vérifie les colonnes WBS et CALC nécessaires pour préparer des données de simulation fidèles aux saisies et résultats du planning.
 Public Sub ValidateGanttTestSourceColumns(ByVal mapWBS As Object, ByVal mapCalc As Object)
 
     Dim reqWBS As Variant
@@ -197,12 +179,7 @@ Public Sub ValidateGanttTestSourceColumns(ByVal mapWBS As Object, ByVal mapCalc 
 
 End Sub
 
-
-
-'------------------------------------------------------------------------------
-' FR: Recherche dans la feuille GANTT la ligne correspondant a un WBS normalise.
-' EN: Finds the GANTT sheet row matching a normalized WBS.
-'------------------------------------------------------------------------------
+' Retrouve la première ligne Gantt portant le code WBS normalisé demandé, ou zéro si elle n'existe pas.
 Public Function FindGanttRowByWBS(ByVal ws As Worksheet, ByVal wbsVal As String) As Long
 
     Dim lastRow As Long
@@ -221,12 +198,7 @@ Public Function FindGanttRowByWBS(ByVal ws As Worksheet, ByVal wbsVal As String)
 
 End Function
 
-
-
-'------------------------------------------------------------------------------
-' FR: Derive le WBS parent puis retourne l'ID parent via la map WBS vers ID.
-' EN: Derives the parent WBS and returns the parent ID through the WBS-to-ID map.
-'------------------------------------------------------------------------------
+' Déduit le code WBS parent puis le résout vers son identifiant dans l'index fourni.
 Public Function GetParentIdFromWBS(ByVal wbsVal As String, ByVal wbsToId As Object) As String
 
     Dim parentWbs As String
@@ -244,12 +216,7 @@ Public Function GetParentIdFromWBS(ByVal wbsVal As String, ByVal wbsToId As Obje
 
 End Function
 
-
-
-'------------------------------------------------------------------------------
-' FR: Calcule la derniere ligne de tache visible dans GANTT a partir de la colonne WBS.
-' EN: Computes the last visible task row in GANTT from the WBS column.
-'------------------------------------------------------------------------------
+' Repère la dernière ligne renseignée dans la colonne WBS du Gantt, y compris si elle est masquée, et borne le résultat avant les tâches si la zone est vide.
 Public Function GetLastGanttRow_Live(ByVal ws As Worksheet) As Long
 
     GetLastGanttRow_Live = ws.Cells(ws.rows.Count, GANTT_COL_WBS).End(xlUp).Row
@@ -260,12 +227,7 @@ Public Function GetLastGanttRow_Live(ByVal ws As Worksheet) As Long
 
 End Function
 
-
-
-'------------------------------------------------------------------------------
-' FR: Lit CALC pour indexer par ID les contraintes actives et leurs dates utilisees par le Core live.
-' EN: Reads CALC to index active constraints and dates by ID for the live Core run.
-'------------------------------------------------------------------------------
+' Charge par identifiant le nom et les champs de contrainte CALC pour préparer le calcul simulé ; conserve aussi les lignes dont les contraintes ne sont pas actives.
 Public Function BuildCalcConstraintByIdMap_GanttLive() As Object
 
     Dim d As Object
@@ -323,12 +285,7 @@ Public Function BuildCalcConstraintByIdMap_GanttLive() As Object
 
 End Function
 
-
-
-'------------------------------------------------------------------------------
-' FR: Indexe les noms de taches WBS par ID pour enrichir les datasets et messages live.
-' EN: Indexes WBS task names by ID to enrich live datasets and messages.
-'------------------------------------------------------------------------------
+' Charge les noms de tâches WBS par identifiant pour enrichir les données et diagnostics de simulation.
 Public Function BuildTaskNameByIdFromWbs_Live() As Object
 
     Dim d As Object
@@ -363,10 +320,8 @@ Public Function BuildTaskNameByIdFromWbs_Live() As Object
     Set BuildTaskNameByIdFromWbs_Live = d
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Indexe les predecesseurs WBS CALC par ID pour les afficher dans la table TEST.
-' EN: Indexes CALC predecessor WBS text by ID for display in the TEST table.
-'------------------------------------------------------------------------------
+
+' Indexe le texte des prédécesseurs WBS de CALC par identifiant pour sa reprise dans la table de simulation.
 Public Function BuildCalcByIdMap_Live(ByVal tblCalc As ListObject, ByVal mapCalc As Object) As Object
 
     Dim d As Object
@@ -399,13 +354,7 @@ Public Function BuildCalcByIdMap_Live(ByVal tblCalc As ListObject, ByVal mapCalc
 
 End Function
 
-
-
-
-'------------------------------------------------------------------------------
-' FR: Construit la correspondance ID vers WBS normalise depuis tbl_WBS.
-' EN: Builds the ID to normalized WBS lookup from tbl_WBS.
-'------------------------------------------------------------------------------
+' Associe chaque identifiant WBS renseigné à son code WBS normalisé pour les rapprochements et messages de simulation.
 Public Function BuildIdToWbsMapFromWBS_Live() As Object
 
     Dim d As Object
@@ -442,12 +391,7 @@ Public Function BuildIdToWbsMapFromWBS_Live() As Object
 
 End Function
 
-
-
-'------------------------------------------------------------------------------
-' FR: Lit tbl_LOGIC_LINKS, valide FS/SS/FF et expanse les predecesseurs summary vers leurs feuilles.
-' EN: Reads tbl_LOGIC_LINKS, validates FS/SS/FF, and expands summary predecessors to leaves.
-'------------------------------------------------------------------------------
+' Charge les liens canoniques FS, SS et FF avec décalage, développe les prédécesseurs récapitulatifs vers leurs feuilles et signale les extrémités ou types non exploitables.
 Private Function BuildLivePredsFromLogicLinks_FS_SS_FF_WithLagAndType( _
     ByVal validIds As Object, _
     ByVal predsById As Object, _
@@ -570,12 +514,7 @@ SafeExit:
 
 End Function
 
-
-
-'------------------------------------------------------------------------------
-' FR: Retourne les feuilles descendantes d'un ID summary ou l'ID lui-meme si c'est deja une feuille.
-' EN: Returns leaf descendants of a summary ID, or the ID itself when already a leaf.
-'------------------------------------------------------------------------------
+' Parcourt récursivement la hiérarchie pour obtenir les feuilles admissibles d'un prédécesseur, ou retourne directement son identifiant s'il est déjà une feuille.
 Private Function GetLiveLeafDescendantsFromHierarchy( _
     ByVal startId As String, _
     ByVal directChildrenById As Object, _
@@ -620,13 +559,7 @@ Private Function GetLiveLeafDescendantsFromHierarchy( _
 
 End Function
 
-
-
-
-'------------------------------------------------------------------------------
-' FR: Indexe les valeurs WBS brutes par ID pour reconstruire un dataset Core TEST fidele.
-' EN: Indexes raw WBS values by ID to rebuild a faithful TEST Core dataset.
-'------------------------------------------------------------------------------
+' Charge par identifiant les dates réelles, prévisionnelles et de référence, l'avancement et le calendrier bruts pour reconstruire les entrées du calcul simulé.
 Public Function BuildRawWbsSourceById_Live() As Object
 
     Dim d As Object

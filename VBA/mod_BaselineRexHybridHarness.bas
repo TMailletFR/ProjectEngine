@@ -1,13 +1,22 @@
 Attribute VB_Name = "mod_BaselineRexHybridHarness"
 Option Explicit
 
+' Nom et mission : mod_BaselineRexHybridHarness produit des observations synthétiques sur la reconstruction temporelle de la référence REX.
+' Responsabilité : ce banc d'essai explicite prépare cinq tâches aux données de référence complètes ou partielles et exporte les projections et diagnostics obtenus.
+' Entrées : dossier de sortie et jeu fixe de tâches avec dates explicites, durée seule, lien FS ou données insuffisantes.
+' Sorties : quatre rapports tabulés de résultats, présence de projections et diagnostics, ainsi qu'un statut d'exécution.
+' Interactions : BuildBaselineRexTemporalState réalise la reconstruction REX ; le module ne fait qu'en préparer le cas et publier ses observations.
+' Limites : il ne participe pas au calcul normal ; son PASS d'export signifie que les fichiers ont été produits, pas que tous leurs statuts internes ni toutes les valeurs temporelles ont été vérifiés.
+
+
 '===============================================================================
-' MODULE : mod_BaselineRexHybridHarness
 ' DOMAIN : REX analytics validation
 '
 ' Synthetic evidence for the hybrid Baseline temporal state contract.
 '===============================================================================
 
+
+' Construit cinq cas de référence hybride, appelle le moteur REX et exporte ses observations. Le retour PASS porte sur l'exécution de l'export et ne cumule pas les statuts des lignes de rapport.
 Public Function BaselineRexHybridHarness_Export(ByVal evidenceFolder As String) As String
 
     On Error GoTo Fail
@@ -81,6 +90,8 @@ Fail:
 
 End Function
 
+
+' Remplit une tâche du jeu synthétique avec identité, calendrier et données de référence explicites ou manquantes.
 Private Sub BaselineRexHybridHarness_Row( _
     ByRef dataArr As Variant, _
     ByVal rowIndex As Long, _
@@ -102,6 +113,8 @@ Private Sub BaselineRexHybridHarness_Row( _
 
 End Sub
 
+
+' Inscrit une tâche synthétique dans les index et l'ordre de parcours, avec une liste de prédécesseurs initialement vide.
 Private Sub BaselineRexHybridHarness_AddTask( _
     ByVal rowById As Object, _
     ByVal predsById As Object, _
@@ -117,6 +130,8 @@ Private Sub BaselineRexHybridHarness_AddTask( _
 
 End Sub
 
+
+' Écrit le rapport des cinq formes d'entrée de référence, avec dates, durée, diagnostic et contrôle de présence des résultats.
 Private Sub BaselineRexHybridHarness_WriteMain( _
     ByVal folderPath As String, _
     ByVal rexStartById As Object, _
@@ -137,6 +152,8 @@ Private Sub BaselineRexHybridHarness_WriteMain( _
 
 End Sub
 
+
+' Exporte le cas où une durée et un lien FS doivent fournir les dates sans date de référence explicite ; le statut vérifie leur présence et l'absence de diagnostic.
 Private Sub BaselineRexHybridHarness_WriteDependencyOnly(ByVal folderPath As String, ByVal rexStartById As Object, ByVal rexFinishById As Object, ByVal diagnosticsById As Object)
 
     Dim f As Integer
@@ -151,6 +168,8 @@ Private Sub BaselineRexHybridHarness_WriteDependencyOnly(ByVal folderPath As Str
 
 End Sub
 
+
+' Exporte les cas début plus durée et fin plus durée avec leurs projections ; le statut de chaque ligne repose ici sur l'absence de diagnostic, pas sur une comparaison exacte des dates.
 Private Sub BaselineRexHybridHarness_WriteExplicitGap(ByVal folderPath As String, ByVal rexStartById As Object, ByVal rexFinishById As Object, ByVal diagnosticsById As Object)
 
     Dim f As Integer
@@ -163,6 +182,8 @@ Private Sub BaselineRexHybridHarness_WriteExplicitGap(ByVal folderPath As String
 
 End Sub
 
+
+' Écrit le diagnostic du cas sans données temporelles suffisantes et indique si le moteur a effectivement signalé cette tâche.
 Private Sub BaselineRexHybridHarness_WriteDiagnostics(ByVal folderPath As String, ByVal diagnosticsById As Object)
 
     Dim f As Integer
@@ -174,6 +195,8 @@ Private Sub BaselineRexHybridHarness_WriteDiagnostics(ByVal folderPath As String
 
 End Sub
 
+
+' Écrit une ligne du rapport général en vérifiant la présence du triplet début, fin et durée, ou celle d'un diagnostic pour le cas qui ne doit pas être projeté.
 Private Sub BaselineRexHybridHarness_PrintTask(ByVal f As Integer, ByVal taskId As String, ByVal expectedSource As String, ByVal rexStartById As Object, ByVal rexFinishById As Object, ByVal rexDurationById As Object, ByVal diagnosticsById As Object, ByVal shouldProject As Boolean)
 
     Dim ok As Boolean
@@ -183,6 +206,8 @@ Private Sub BaselineRexHybridHarness_PrintTask(ByVal f As Integer, ByVal taskId 
 
 End Sub
 
+
+' Présente une valeur observée dans le rapport, au format ISO lorsqu'elle est reconnue comme date et vide si la clé n'existe pas.
 Private Function BaselineRexHybridHarness_Value(ByVal target As Object, ByVal key As String) As String
     If Not target.Exists(key) Then
         BaselineRexHybridHarness_Value = ""
@@ -193,10 +218,14 @@ Private Function BaselineRexHybridHarness_Value(ByVal target As Object, ByVal ke
     End If
 End Function
 
+
+' Récupère le diagnostic d'une tâche synthétique sans créer de message lorsqu'aucun diagnostic n'est enregistré.
 Private Function BaselineRexHybridHarness_Diagnostic(ByVal target As Object, ByVal key As String) As String
     If target.Exists(key) Then BaselineRexHybridHarness_Diagnostic = CStr(target(key))
 End Function
 
+
+' Assemble le dossier et le nom d'un rapport en ajoutant le séparateur de chemin seulement s'il manque.
 Private Function BaselineRexHybridHarness_Path(ByVal folderPath As String, ByVal fileName As String) As String
     If Right$(folderPath, 1) = "\" Then
         BaselineRexHybridHarness_Path = folderPath & fileName

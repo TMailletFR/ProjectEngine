@@ -1,6 +1,16 @@
 Attribute VB_Name = "mod_CoreLeafDateResolver"
 Option Explicit
 
+' Nom et mission : mod_CoreLeafDateResolver détermine les dates d'une tâche feuille à partir des données et limites déjà préparées par le moteur.
+' Responsabilité : arbitrer dates réelles, prévisionnelles et de référence, durée, calendrier, bornes de dépendances et contraintes de début ou de fin.
+' Entrées : ligne de données en mémoire, dates sources, durée effective, bornes de prédécesseurs, contraintes actives et collections de diagnostic.
+' Sorties : début et fin calculés transmis par référence, succès booléen ou erreur bloquante portée dans les données et diagnostics.
+' Interactions : CoreLeafCalculator prépare les prédécesseurs puis stocke les dates réussies ; les fonctions de calendrier appliquent la durée ; les services Core construisent les diagnostics détaillés.
+' Limites : ne parcourt pas le réseau, n'agrège pas les parents et n'écrit pas Excel. Une contradiction de dates réelles ou prévisionnelles est signalée comme blocage plutôt que corrigée silencieusement.
+
+
+
+' Résout début et fin d'une tâche feuille en confrontant les dates sources, la durée et le calendrier aux bornes des dépendances et contraintes actives. Refuse les contradictions avec un diagnostic bloquant et ne renvoie True qu'après les contrôles finaux de cohérence des dates.
 Public Function CoreLeaf_ResolveDatesAndConstraints( _
     ByRef dataArr As Variant, _
     ByVal rowIdx As Long, ByVal mapCol As Object, _

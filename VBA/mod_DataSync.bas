@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_DataSync"
 Option Explicit
 
+' Nom et mission : mod_DataSync prépare les données de calcul à partir des saisies WBS et matérialise les dépendances dans CALC.
+' Responsabilité : aligner les entrées par identifiant, normaliser les options de tâche, gérer les colonnes nécessaires et éviter les réécritures de blocs inchangés.
+' Entrées : tbl_WBS, schéma des colonnes localisées, analyseur commun de prédécesseurs et éventuels résultats CALC à conserver.
+' Sorties : tbl_CALC synchronisée, tbl_LOGIC_LINKS reconstruite si nécessaire, validations de saisie et remise à vide des projections demandées.
+' Interactions : les services de schéma et d'identité résolvent les colonnes et tâches ; les moteurs de contraintes, Gantt et courbe en S assurent leurs propres remises à vide.
+' Limites : ne calcule pas les dates du réseau et ne possède pas le dessin du Gantt ; la conservation des résultats est une option de synchronisation, pas une preuve de leur validité.
+
+
 '===============================================================================
-' MODULE : mod_DataSync
 ' DOMAINE / DOMAIN : WBS / CALC Synchronization
 '
 ' FR
@@ -21,16 +28,7 @@ Option Explicit
 Private Const LOGIC_LINKS_TABLE_NAME As String = "tbl_LOGIC_LINKS"
 Private Const LOGIC_LINKS_FIRST_CELL As String = "Z1"
 
-
-'------------------------------------------------------------------------------
-' FR: Ecrit ou synchronise Sync WBS To CALC dans le stockage possede par le domaine.
-' EN: Writes or synchronizes Sync WBS To CALC in the store owned by the domain.
-' FR - Effet de bord : ecrit dans une table Excel detenue par le workflow.
-' FR - Effet de bord : efface uniquement les donnees ou objets cibles du contrat.
-' EN - Side effect: writes to an Excel table owned by the workflow.
-' EN - Side effect: clears only data or objects targeted by the contract.
-'------------------------------------------------------------------------------
-
+' Prépare une table CALC compacte triée par identifiant à partir de la WBS, en écrivant les entrées par blocs seulement si elles diffèrent. Efface les anciennes sorties ou les conserve par identifiant selon l'option demandée.
 Sub Sync_WBS_To_CALC(Optional ByVal preserveCalcOutputs As Boolean = False)
 
     Dim perfScope As clsPerfScope
@@ -304,10 +302,7 @@ SafeExit:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Calcule une seule fois les colonnes de formules WBS lues par le Sync.
-' EN: Calculates once the managed WBS formula columns read by the sync.
-'------------------------------------------------------------------------------
+' Recalcule ensemble les colonnes de formules WBS gérées avant leur lecture, sans demander un recalcul complet du classeur.
 Private Sub DataSync_CalculateManagedWBSFormulaRanges( _
     ByVal tblWBS As ListObject, _
     ByRef calculationCount As Long)
@@ -338,10 +333,7 @@ Private Sub DataSync_CalculateManagedWBSFormulaRanges( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Indexe les lignes WBS par ID depuis le buffer memoire et retourne l'ID maximal.
-' EN: Indexes WBS rows by ID from the memory buffer and returns the maximum ID.
-'------------------------------------------------------------------------------
+' Associe chaque identifiant de tâche valide à sa ligne WBS et refuse les doublons d'identifiant ou de code WBS. Renvoie le plus grand identifiant, ou une valeur négative en cas de rejet.
 Private Function DataSync_IndexWBSRows( _
     ByVal wbsData As Variant, _
     ByVal mapWBS As Object, _
@@ -399,10 +391,7 @@ Private Function DataSync_IndexWBSRows( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Redimensionne tbl_CALC en une operation lorsque la taille cible change.
-' EN: Resizes tbl_CALC in one operation when the target size changes.
-'------------------------------------------------------------------------------
+' Trie numériquement les identifiants afin de stabiliser l'ordre des lignes de CALC indépendamment de leur ordre dans la WBS.
 Private Sub DataSync_SortTaskIds(ByRef ids As Variant, ByVal first As Long, ByVal last As Long)
     Dim left As Long, right As Long, pivot As Long, swap As Variant
     left = first: right = last: pivot = CLng(ids((first + last) \ 2))
@@ -418,6 +407,8 @@ Private Sub DataSync_SortTaskIds(ByRef ids As Variant, ByVal first As Long, ByVa
     If left < last Then DataSync_SortTaskIds ids, left, last
 End Sub
 
+
+' Réassocie les anciennes sorties CALC aux identifiants triés lorsque la disposition change. Signale un état de calcul périmé si une tâche connue du dernier état enregistré n'a plus de sortie récupérable.
 Private Function DataSync_RetainedOutputs(ByVal tbl As ListObject, ByVal columns As Object, ByVal ids As Variant, ByVal outputKeys As Variant) As Object
     Dim oldIds As Variant, oldData As Variant, values() As Variant, oldRows As Object, snapshot As Object
     Dim r As Long, key As Variant, sameLayout As Boolean, value As Variant, count As Long
@@ -462,6 +453,8 @@ Private Function DataSync_RetainedOutputs(ByVal tbl As ListObject, ByVal columns
     Set DataSync_RetainedOutputs = result
 End Function
 
+
+' Ajuste le nombre physique de lignes de CALC, vérifie que les lignes demandées existent et efface les anciennes données restées sous une table réduite.
 Private Sub DataSync_ResizeCalcTable( _
     ByVal tblCalc As ListObject, _
     ByVal targetRows As Long, _
@@ -498,10 +491,7 @@ Private Sub DataSync_ResizeCalcTable( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Construit en memoire l'etat final des colonnes d'entree CALC.
-' EN: Builds the final CALC input-column state in memory.
-'------------------------------------------------------------------------------
+' Prépare en mémoire les colonnes d'entrée de CALC en normalisant type, visibilité de synthèse et calendrier. N'attribue pas de calendrier de travail aux parents, jalons et tâches d'effort continu.
 Private Sub DataSync_BuildCalcInputColumns( _
     ByVal wbsData As Variant, _
     ByVal mapWBS As Object, _
@@ -582,10 +572,7 @@ NextColumn:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ecrit les colonnes d'entree CALC par groupes contigus seulement si elles divergent.
-' EN: Writes CALC input columns in contiguous groups only when they differ.
-'------------------------------------------------------------------------------
+' Regroupe les colonnes contiguës à synchroniser pour limiter les échanges avec Excel et comparer chaque bloc avant écriture.
 Private Sub DataSync_WriteCalcColumnBlocks( _
     ByVal tblCalc As ListObject, _
     ByVal mapCalc As Object, _
@@ -623,10 +610,7 @@ Private Sub DataSync_WriteCalcColumnBlocks( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Trie les noms des colonnes d'entree selon leur position reelle dans CALC.
-' EN: Sorts input column names by their actual CALC position.
-'------------------------------------------------------------------------------
+' Classe les noms de colonnes à écrire dans leur ordre physique dans CALC afin de former des blocs contigus.
 Private Function DataSync_SortedInputColumnNames( _
     ByVal mapCalc As Object, _
     ByVal inputColumns As Object) As Variant
@@ -657,10 +641,7 @@ Private Function DataSync_SortedInputColumnNames( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Compare puis ecrit un groupe contigu de colonnes CALC en une affectation.
-' EN: Compares and writes one contiguous CALC column group in one assignment.
-'------------------------------------------------------------------------------
+' Assemble et compare un bloc de valeurs attendu à sa plage CALC ; écrit uniquement si une différence existe et compte l'opération.
 Private Sub DataSync_WriteOneInputBlock( _
     ByVal tblCalc As ListObject, _
     ByVal mapCalc As Object, _
@@ -706,10 +687,7 @@ Private Sub DataSync_WriteOneInputBlock( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Compare deux buffers de plage sans conversion destructive des types VBA.
-' EN: Compares two range buffers without destructive VBA type conversion.
-'------------------------------------------------------------------------------
+' Compare les valeurs d'une plage à un tableau attendu, y compris le cas particulier d'une seule cellule, pour éviter une écriture identique.
 Private Function DataSync_RangeValuesEqual( _
     ByVal currentValues As Variant, _
     ByVal expectedValues As Variant, _
@@ -737,10 +715,7 @@ Private Function DataSync_RangeValuesEqual( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Compare deux valeurs Excel en preservant les distinctions utiles au moteur.
-' EN: Compares two Excel values while preserving distinctions relevant to the engine.
-'------------------------------------------------------------------------------
+' Compare deux valeurs en distinguant texte, nombres, valeurs vides, Null et erreurs Excel afin de ne pas masquer un changement de type utile.
 Public Function DataSync_ValuesEqual( _
     ByVal leftValue As Variant, _
     ByVal rightValue As Variant) As Boolean
@@ -790,10 +765,7 @@ Public Function DataSync_ValuesEqual( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Reconnait les deux representations Excel equivalentes d'une cellule vide.
-' EN: Recognizes Excel's two equivalent representations of an empty cell.
-'------------------------------------------------------------------------------
+' Reconnaît comme valeur vide une cellule Empty ou un texte de longueur nulle, sans assimiler zéro ou Null à une cellule vide.
 Private Function DataSync_IsBlankValue(ByVal value As Variant) As Boolean
 
     If IsEmpty(value) Then
@@ -804,10 +776,7 @@ Private Function DataSync_IsBlankValue(ByVal value As Variant) As Boolean
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne le code d'une erreur Excel pour une comparaison exacte en memoire.
-' EN: Returns an Excel error code for exact in-memory comparison.
-'------------------------------------------------------------------------------
+' Obtient le type d'une erreur Excel pour comparer deux cellules en erreur, avec une valeur de repli si Excel ne le reconnaît pas.
 Private Function DataSync_ErrorCode(ByVal errorValue As Variant) As Long
 
     On Error GoTo UnknownError
@@ -819,10 +788,7 @@ UnknownError:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Applique les formats des colonnes d'entree par plages completes de table.
-' EN: Applies input-column formats to complete table ranges.
-'------------------------------------------------------------------------------
+' Applique les formats texte, date et entier aux colonnes d'entrée CALC en déléguant la vérification des formats déjà corrects.
 Private Sub DataSync_ApplyCalcInputFormats( _
     ByVal tblCalc As ListObject, _
     ByRef formatWriteCount As Long)
@@ -847,10 +813,7 @@ Private Sub DataSync_ApplyCalcInputFormats( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ecrit un format de colonne uniquement lorsque la plage diverge.
-' EN: Writes a column format only when the range differs.
-'------------------------------------------------------------------------------
+' Corrige le format d'une colonne CALC existante uniquement s'il diffère du format attendu ou s'il est hétérogène.
 Private Sub DataSync_EnsureColumnFormat( _
     ByVal tblCalc As ListObject, _
     ByVal columnName As String, _
@@ -872,10 +835,7 @@ Private Sub DataSync_EnsureColumnFormat( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Invalide les colonnes de sortie CALC par plages de colonnes.
-' EN: Invalidates CALC output columns by column ranges.
-'------------------------------------------------------------------------------
+' Efface en une plage réunie les sorties de calcul présentes, pour préparer un recalcul qui ne doit pas réutiliser leurs anciennes valeurs.
 Private Sub DataSync_ClearCalcOutputColumns( _
     ByVal tblCalc As ListObject, _
     ByVal mapCalc As Object, _
@@ -906,10 +866,7 @@ Private Sub DataSync_ClearCalcOutputColumns( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Efface les sorties uniquement pour les IDs absents lorsque leur conservation est demandee.
-' EN: Clears outputs only for missing IDs when output preservation is requested.
-'------------------------------------------------------------------------------
+' Retire les sorties des seules lignes sans correspondance d'entrée, tout en conservant les autres valeurs de chaque colonne.
 Private Sub DataSync_ClearMissingIdOutputs( _
     ByVal tblCalc As ListObject, _
     ByVal mapCalc As Object, _
@@ -954,10 +911,7 @@ Private Sub DataSync_ClearMissingIdOutputs( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Construit l'ensemble des WBS parents depuis le buffer source.
-' EN: Builds the parent-WBS set from the source buffer.
-'------------------------------------------------------------------------------
+' Recense tous les codes WBS ancêtres des lignes lues afin de reconnaître les niveaux de synthèse sans parcourir les cellules.
 Public Function DataSync_BuildSummaryWbsLookupFromArray( _
     ByVal wbsData As Variant, _
     ByVal mapWBS As Object) As Object
@@ -987,12 +941,7 @@ Public Function DataSync_BuildSummaryWbsLookupFromArray( _
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Indique si WBS ne contient aucune identite de tache apres restauration des formules gerees. En cas d'echec de lecture, retourne True pour declencher le Safe Empty State.
-' EN: Returns whether WBS contains no task identity after managed formulas are restored. On read failure, returns True to trigger the Safe Empty State.
-'------------------------------------------------------------------------------
-
+' Recherche une identité de tâche dans la WBS, avec restauration facultative des formules. Selon l'option, une erreur est propagée ou assimilée à un état vide.
 Public Function Planning_WBSIsEmpty(Optional ByVal propagateErrors As Boolean = False, Optional ByVal restoreFormulas As Boolean = True) As Boolean
 
     Dim perfScope As clsPerfScope
@@ -1042,11 +991,7 @@ FailSafe:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map WBS Row Has Task IDentity sans modifier les donnees d'entree.
-' EN: Returns the WBS Row Has Task IDentity map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Reconnaît un projet neuf ou entièrement remis à zéro seulement si CALC ne contient aucune ligne et si la WBS ne contient aucune identité.
 Public Function Planning_IsNewOrFullyReset() As Boolean
     Dim tblCalc As ListObject
     On Error GoTo NotEmpty
@@ -1056,6 +1001,8 @@ Public Function Planning_IsNewOrFullyReset() As Boolean
 NotEmpty:
 End Function
 
+
+' Considère une ligne WBS comme renseignée dès qu'un identifiant ou un code WBS est présent, en utilisant les colonnes disponibles.
 Private Function WBSRowHasTaskIdentity( _
     ByVal tblWBS As ListObject, _
     ByVal rowIndex As Long, _
@@ -1096,11 +1043,7 @@ Private Function WBSRowHasTaskIdentity( _
 SafeExit:
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Vide les sorties CALC possedees lorsque WBS ne contient aucun projet exploitable.
-' EN: Clears owned CALC outputs when WBS contains no usable project.
-'------------------------------------------------------------------------------
-
+' Assure l'infrastructure CALC, réaligne les contraintes sur la WBS puis supprime les lignes de calcul et de dépendances, en restaurant les réglages Excel capturés.
 Public Sub Planning_CalcSafeEmptyState()
 
     Dim oldScreenUpdating As Boolean
@@ -1135,11 +1078,7 @@ Failed:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Place le Gantt dans son etat visuel vide sans lancer le renderer normal.
-' EN: Places Gantt in its safe empty visual state without running the normal renderer.
-'------------------------------------------------------------------------------
-
+' Vide l'état de calcul mémorisé et le stockage de simulation, puis délègue au Gantt sa propre remise à vide.
 Public Sub Planning_GanttSafeEmptyState()
 
     Dim oldScreenUpdating As Boolean
@@ -1162,11 +1101,7 @@ SafeExit:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Orchestre les Safe Empty States CALC, Gantt, S-Curve et Dashboard dans l'ordre du workflow vide.
-' EN: Orchestrates CALC, Gantt, S-Curve and Dashboard Safe Empty States in empty-workflow order.
-'------------------------------------------------------------------------------
-
+' Enchaîne les remises à vide de CALC, du Gantt et de la courbe en S en passant par les services responsables de chacun.
 Public Sub Planning_FullSafeEmptyState()
 
     Planning_CalcSafeEmptyState
@@ -1175,10 +1110,7 @@ Public Sub Planning_FullSafeEmptyState()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Vide ou reinitialise Planning Table Rows.
-' EN: Clears or resets Planning Table Rows.
-'------------------------------------------------------------------------------
+' Supprime toutes les lignes d'une table nommée si elle existe, sans supprimer sa feuille ni ses en-têtes.
 Private Sub ClearPlanningTableRows(ByVal sheetName As String, ByVal tableName As String)
 
     Dim ws As Worksheet
@@ -1197,10 +1129,7 @@ Private Sub ClearPlanningTableRows(ByVal sheetName As String, ByVal tableName As
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree Task Type Column Exists si necessaire.
-' EN: Ensures or creates Task Type Column Exists when needed.
-'------------------------------------------------------------------------------
+' Exige la colonne de type de tâche dans la WBS et crée sa contrepartie texte dans CALC si elle manque.
 Private Sub EnsureTaskTypeColumnExists( _
     ByVal tblWBS As ListObject, _
     ByVal tblCalc As ListObject)
@@ -1259,10 +1188,7 @@ Private Sub EnsureTaskTypeColumnExists( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree Calendar Column Exists si necessaire.
-' EN: Ensures or creates Calendar Column Exists when needed.
-'------------------------------------------------------------------------------
+' Crée au besoin les colonnes de calendrier WBS et CALC puis leur attribue un format texte.
 Private Sub EnsureCalendarColumnExists( _
     ByVal tblWBS As ListObject, _
     ByVal tblCalc As ListObject)
@@ -1291,10 +1217,8 @@ Private Sub EnsureCalendarColumnExists( _
     End If
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree Deadline Output Columns Exist si necessaire.
-' EN: Ensures or creates Deadline Output Columns Exist when needed.
-'------------------------------------------------------------------------------
+
+' Maintient l'échéance dans CALC et sa marge dans CALC et WBS ; supprime l'ancienne colonne de saisie Deadline de la WBS.
 Private Sub EnsureDeadlineOutputColumnsExist( _
     ByVal tblWBS As ListObject, _
     ByVal tblCalc As ListObject)
@@ -1356,12 +1280,7 @@ Private Sub EnsureDeadlineOutputColumnsExist( _
 
 End Sub
 
-
-
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree Longest Path Output Columns Exist si necessaire.
-' EN: Ensures or creates Longest Path Output Columns Exist when needed.
-'------------------------------------------------------------------------------
+' Ajoute les colonnes de chemin le plus long courant et REX manquantes dans WBS et CALC, puis leur applique un format texte.
 Private Sub EnsureLongestPathOutputColumnsExist( _
     ByVal tblWBS As ListObject, _
     ByVal tblCalc As ListObject)
@@ -1423,10 +1342,8 @@ Private Sub EnsureLongestPathOutputColumnsExist( _
     End If
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Normalise Task Type Value dans un format exploitable.
-' EN: Normalizes Task Type Value into a usable format.
-'------------------------------------------------------------------------------
+
+' Convertit les appellations admises en Task, Milestone ou Level of Effort, avec Task par défaut, et refuse un type inconnu.
 Public Function NormalizeTaskTypeValue(ByVal rawValue As Variant) As String
 
     Dim s As String
@@ -1453,13 +1370,7 @@ Public Function NormalizeTaskTypeValue(ByVal rawValue As Variant) As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Ecrit ou synchronise Sync Forecast Only dans le stockage possede par le domaine.
-' EN: Writes or synchronizes Sync Forecast Only in the store owned by the domain.
-' FR - Effet de bord : ecrit dans une table Excel detenue par le workflow.
-' EN - Side effect: writes to an Excel table owned by the workflow.
-'------------------------------------------------------------------------------
-
+' Recopie uniquement les dates prévisionnelles de WBS vers CALC en rapprochant les lignes par identifiant. Signale les colonnes absentes ou l'échec par la console et le résultat booléen.
 Function Sync_Forecast_Only() As Boolean
 
     Dim wsWBS As Worksheet
@@ -1477,6 +1388,10 @@ Function Sync_Forecast_Only() As Boolean
     Dim wbsRowIndex As Long
 
     Dim consoleMessages As Collection
+    Dim oldEvents As Boolean, oldScreenUpdating As Boolean
+
+    oldEvents = Application.EnableEvents
+    oldScreenUpdating = Application.ScreenUpdating
 
     On Error GoTo SafeExit
 
@@ -1570,8 +1485,8 @@ Function Sync_Forecast_Only() As Boolean
     Sync_Forecast_Only = True
 
 SafeExit:
-    Application.EnableEvents = True
-    Application.ScreenUpdating = True
+    Application.EnableEvents = oldEvents
+    Application.ScreenUpdating = oldScreenUpdating
 
     If Err.Number <> 0 Then
         If consoleMessages Is Nothing Then Set consoleMessages = New Collection
@@ -1587,11 +1502,7 @@ SafeExit:
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Indique si Allowed Calculated Push Field est vrai pour le contexte courant.
-' EN: Returns whether Allowed Calculated Push Field is true for the current context.
-'------------------------------------------------------------------------------
+' Identifie les champs de résultat autorisés par cette liste locale pour un retour vers la WBS ; n'effectue aucune écriture.
 Private Function IsAllowedCalculatedPushField(ByVal fieldName As String) As Boolean
 
     Select Case fieldName
@@ -1619,11 +1530,7 @@ Private Function IsAllowedCalculatedPushField(ByVal fieldName As String) As Bool
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Actualise Apply WBS Date Formats sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Apply WBS Date Formats without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Met les dates WBS au format choisi dans les paramètres et la marge d'échéance au format entier.
 Private Sub ApplyWBSDateFormats(ByVal tblWBS As ListObject)
 
     Dim dateFormat As String
@@ -1646,12 +1553,7 @@ Private Sub ApplyWBSDateFormats(ByVal tblWBS As ListObject)
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Traite la collection Rebuild Logic Links Table sans modifier les donnees d'entree.
-' EN: Handles the Rebuild Logic Links Table collection without mutating input data.
-'------------------------------------------------------------------------------
-
+' Analyse les prédécesseurs saisis avec l'analyseur commun et prépare les liens identifiés avant de remplacer la table. Refuse les références WBS introuvables et évite une réécriture si le contenu est identique.
 Public Sub RebuildLogicLinksTable()
 
     Dim perfScope As clsPerfScope
@@ -1678,6 +1580,10 @@ Public Sub RebuildLogicLinksTable()
     Dim consoleMessages As Collection
     Dim missingPredRefs As Collection
     Dim missingPredArguments As Object
+    Dim oldEvents As Boolean, oldScreenUpdating As Boolean
+
+    oldEvents = Application.EnableEvents
+    oldScreenUpdating = Application.ScreenUpdating
 
     Set perfScope = Profiler_BeginScope("RebuildLogicLinksTable", "Excel Table Sync")
 
@@ -1762,8 +1668,8 @@ Public Sub RebuildLogicLinksTable()
     End If
 
 SafeExit:
-    Application.EnableEvents = True
-    Application.ScreenUpdating = True
+    Application.EnableEvents = oldEvents
+    Application.ScreenUpdating = oldScreenUpdating
 
     If Err.Number <> 0 Then
         If consoleMessages Is Nothing Then Set consoleMessages = New Collection
@@ -1776,10 +1682,7 @@ SafeExit:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree Logic Links Table si necessaire.
-' EN: Ensures or creates Logic Links Table when needed.
-'------------------------------------------------------------------------------
+' Retrouve ou crée la table des dépendances dans CALC et rétablit ses sept en-têtes attendus.
 Private Function EnsureLogicLinksTable(ByVal wsCalc As Worksheet) As ListObject
 
     Dim perfScope As clsPerfScope
@@ -1811,11 +1714,7 @@ Private Function EnsureLogicLinksTable(ByVal wsCalc As Worksheet) As ListObject
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Ecrit Logic Links Headers vers le stockage cible.
-' EN: Writes Logic Links Headers to the target storage.
-'------------------------------------------------------------------------------
+' Écrit les colonnes d'identité du successeur et du prédécesseur, le type de lien, le décalage et la saisie d'origine.
 Private Sub WriteLogicLinksHeaders(ByVal headerRange As Range)
 
     headerRange.Cells(1, 1).value = "Succ ID"
@@ -1828,11 +1727,7 @@ Private Sub WriteLogicLinksHeaders(ByVal headerRange As Range)
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Vide ou reinitialise Logic Links Table Rows.
-' EN: Clears or resets Logic Links Table Rows.
-'------------------------------------------------------------------------------
+' Efface le contenu des dépendances et ramène leur table à une plage comprenant les en-têtes et une ligne disponible.
 Private Sub ClearLogicLinksTableRows(ByVal tbl As ListObject)
 
     Dim perfScope As clsPerfScope
@@ -1848,10 +1743,7 @@ Private Sub ClearLogicLinksTableRows(ByVal tbl As ListObject)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Journalise Logic Links Table Matches Empty dans l'historique planning.
-' EN: Logs Logic Links Table Matches Empty into the planning history.
-'------------------------------------------------------------------------------
+' Reconnaît l'absence de liens sous forme d'un corps de table absent ou d'une unique ligne entièrement vide.
 Private Function LogicLinksTableMatchesEmpty(ByVal tbl As ListObject) As Boolean
 
     Dim values As Variant
@@ -1873,10 +1765,7 @@ Private Function LogicLinksTableMatchesEmpty(ByVal tbl As ListObject) As Boolean
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Journalise Logic Links Table Matches Output dans l'historique planning.
-' EN: Logs Logic Links Table Matches Output into the planning history.
-'------------------------------------------------------------------------------
+' Compare les lignes existantes aux sept champs de dépendance attendus et vérifie que les colonnes supplémentaires ne conservent pas de contenu.
 Private Function LogicLinksTableMatchesOutput( _
     ByVal tbl As ListObject, _
     ByRef outArr() As Variant, _
@@ -1913,13 +1802,7 @@ Private Function LogicLinksTableMatchesOutput( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Traite la reference Rewrite Logic Links Table sans modifier les donnees d'entree.
-' EN: Handles the Rewrite Logic Links Table reference without mutating input data.
-' FR - Effet de bord : efface uniquement les donnees ou objets cibles du contrat.
-' EN - Side effect: clears only data or objects targeted by the contract.
-'------------------------------------------------------------------------------
-
+' Redimensionne la table, matérialise si nécessaire la ligne encore manquante puis vérifie sa taille physique avant d'écrire les liens en bloc.
 Private Sub RewriteLogicLinksTable( _
     ByVal tbl As ListObject, _
     ByRef outArr() As Variant, _
@@ -1966,11 +1849,7 @@ Private Sub RewriteLogicLinksTable( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Apply Logic Links Table Formats sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Apply Logic Links Table Formats without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Conserve les identités et expressions de lien en texte et le décalage en entier pour éviter les conversions automatiques d'Excel.
 Private Sub ApplyLogicLinksTableFormats(ByVal tbl As ListObject)
 
     Dim perfScope As clsPerfScope
@@ -1992,11 +1871,7 @@ Private Sub ApplyLogicLinksTableFormats(ByVal tbl As ListObject)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la reference Table Has Column sans modifier les donnees d'entree.
-' EN: Returns the Table Has Column reference without mutating input data.
-'------------------------------------------------------------------------------
-
+' Teste la présence d'une colonne physique avant une création ou une opération de présentation.
 Private Function TableHasColumn(ByVal tbl As ListObject, ByVal columnName As String) As Boolean
 
     Dim perfScope As clsPerfScope
@@ -2013,33 +1888,7 @@ Private Function TableHasColumn(ByVal tbl As ListObject, ByVal columnName As Str
 
 End Function
 
-'=====================================================
-' Task Type WBS input setup
-'=====================================================
-' Purpose:
-' - Add dropdown validation on tbl_WBS[Task Type].
-' - Fill blank Task Type cells with "Task".
-' - Keep existing valid user values.
-'
-' Allowed values:
-' - Task
-' - Milestone
-' - Level of Effort
-'
-' Where to call:
-' - In Sync_WBS_To_CALC, after:
-'       Set tblWBS = wsWBS.ListObjects("tbl_WBS")
-'   and before reading data from tbl_WBS.
-'
-' Call line:
-'       EnsureWBSTaskTypeInputSetup tblWBS
-'=====================================================
-
-
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree WBSTask Type Input Setup si necessaire.
-' EN: Ensures or creates WBSTask Type Input Setup when needed.
-'------------------------------------------------------------------------------
+' Normalise les types des lignes identifiées, nettoie les lignes sans identité et installe la liste de choix traduite des types de tâche.
 Private Sub EnsureWBSTaskTypeInputSetup(ByVal tblWBS As ListObject)
 
     Dim perfScope As clsPerfScope
@@ -2118,10 +1967,7 @@ Private Sub EnsureWBSTaskTypeInputSetup(ByVal tblWBS As ListObject)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree Summary Display Column Exists si necessaire.
-' EN: Ensures or creates Summary Display Column Exists when needed.
-'------------------------------------------------------------------------------
+' Assure la colonne S dans WBS et éventuellement CALC, et configure dans WBS la liste traduite de visibilité en vue synthèse.
 Private Sub EnsureSummaryDisplayColumnExists( _
     ByVal tblWBS As ListObject, _
     ByVal tblCalc As ListObject)
@@ -2182,10 +2028,7 @@ Private Sub EnsureSummaryDisplayColumnExists( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Normalise Summary Display Value dans un format exploitable.
-' EN: Normalizes Summary Display Value into a usable format.
-'------------------------------------------------------------------------------
+' Accepte uniquement une indication de visibilité vide, Y ou N, en uniformisant la casse et en refusant toute autre valeur.
 Public Function NormalizeSummaryDisplayValue(ByVal rawValue As Variant) As String
 
     Dim txt As String
@@ -2207,10 +2050,7 @@ Public Function NormalizeSummaryDisplayValue(ByVal rawValue As Variant) As Strin
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Normalise WBSSummary Display Values dans un format exploitable.
-' EN: Normalizes WBSSummary Display Values into a usable format.
-'------------------------------------------------------------------------------
+' Complète une visibilité absente par Y pour les parents et jalons, N pour les autres tâches, tout en respectant les choix déjà valides.
 Private Sub NormalizeWBSSummaryDisplayValues( _
     ByVal tblWBS As ListObject, _
     ByVal mapWBS As Object, _
@@ -2279,10 +2119,8 @@ Private Sub NormalizeWBSSummaryDisplayValues( _
     End If
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree WBSCalendar Input Setup si necessaire.
-' EN: Ensures or creates WBSCalendar Input Setup when needed.
-'------------------------------------------------------------------------------
+
+' Assure la colonne calendrier et y installe les choix, aides et messages de validation dans la langue WBS.
 Private Sub EnsureWBSCalendarInputSetup(ByVal tblWBS As ListObject)
 
     Dim perfScope As clsPerfScope
@@ -2323,10 +2161,7 @@ Private Sub EnsureWBSCalendarInputSetup(ByVal tblWBS As ListObject)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Normalise WBSCalendar Values dans un format exploitable.
-' EN: Normalizes WBSCalendar Values into a usable format.
-'------------------------------------------------------------------------------
+' Normalise les calendriers saisis et attribue sept jours par défaut aux tâches ordinaires identifiées. Laisse vide le calendrier absent des parents, jalons et tâches d'effort continu.
 Private Sub NormalizeWBSCalendarValues( _
     ByVal tblWBS As ListObject, _
     ByVal mapWBS As Object, _
@@ -2398,11 +2233,8 @@ Private Sub NormalizeWBSCalendarValues( _
     End If
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Traite la collection Data Sync Collect Missing Predecessor Refs sans modifier les donnees d'entree.
-' EN: Handles the Data Sync Collect Missing Predecessor Refs collection without mutating input data.
-'------------------------------------------------------------------------------
 
+' Recueille les liens dont le prédécesseur possède un code WBS mais aucun identifiant résolu, avec la tâche concernée et la saisie d'origine.
 Private Sub DataSync_CollectMissingPredecessorRefs( _
     ByVal linksOut As Collection, _
     ByVal missingRefs As Collection)
@@ -2442,11 +2274,7 @@ Private Sub DataSync_CollectMissingPredecessorRefs( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Construit la collection Data Sync Build Missing Predecessor Messages a partir des donnees fournies par l'appelant.
-' EN: Builds the Data Sync Build Missing Predecessor Messages collection from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Prépare les listes de tâches, codes WBS et références manquantes destinées au diagnostic traduit, en limitant chacune à vingt éléments.
 Private Function DataSync_BuildMissingPredecessorArguments( _
     ByVal missingRefs As Collection) As Object
 
@@ -2468,11 +2296,7 @@ Private Function DataSync_BuildMissingPredecessorArguments( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit la collection Data Sync Build Missing Pred Inline a partir des donnees fournies par l'appelant.
-' EN: Builds the Data Sync Build Missing Pred Inline collection from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Présente un champ des références manquantes sur une seule ligne et indique combien d'éléments supplémentaires ont été omis.
 Private Function DataSync_BuildMissingPredInline( _
     ByVal missingRefs As Collection, _
     ByVal fieldName As String, _
@@ -2513,11 +2337,8 @@ Private Function DataSync_BuildMissingPredInline( _
     DataSync_BuildMissingPredInline = result
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Ajoute la collection Data Sync Add Console Message a la structure cible fournie par l'appelant.
-' EN: Adds the Data Sync Add Console Message collection to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
 
+' Résout un message de synchronisation dans les deux langues et l'ajoute à la collection de console, avec réutilisation des arguments français si les arguments anglais sont omis.
 Private Sub DataSync_AddConsoleMessage( _
     ByVal consoleMessages As Collection, _
     ByVal msgType As String, _

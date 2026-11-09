@@ -1,11 +1,21 @@
 Attribute VB_Name = "mod_CoreDiagnostics"
 Option Explicit
 
+' Nom et mission : mod_CoreDiagnostics conserve des diagnostics de calcul structurés et rattachés aux tâches.
+' Responsabilité : enregistre sans doublon codes, arguments, classification racine ou héritée, famille et éventuels détails spécialisés.
+' Entrées : dictionnaire de diagnostics détenu par l'appelant, ID de tâche, codes et informations de contraintes ou de propagation.
+' Sorties : collections consultables par tâche et recherches par code, famille ou classification.
+' Interactions : le moteur de calcul alimente ces diagnostics ; CoreBridge les exploite pour distinguer les causes racines des erreurs transmises.
+' Limites : ne produit pas la console et ne déduit pas les erreurs à partir de leur texte ; les objets d'arguments et détails conservés ne sont pas copiés.
+
+
 '===============================================================================
 ' Structured Core diagnostic records. Run_Calc_Core remains the sole producer
 ' and lifecycle owner; this module only stores, queries and serializes its facts.
 '===============================================================================
 
+
+' Ajoute le diagnostic d'une tâche si sa signature n'existe pas déjà, en conservant ses arguments et son détail spécialisé éventuels.
 Public Sub CoreDiagnostics_Record( _
     ByVal coreDiagnostics As Object, _
     ByVal taskId As String, _
@@ -51,6 +61,8 @@ Public Sub CoreDiagnostics_Record( _
 
 End Sub
 
+
+' Efface les diagnostics des tâches à recalculer, ou tous les diagnostics lorsque le périmètre fourni est Nothing.
 Public Sub CoreDiagnostics_ClearScope(ByVal coreDiagnostics As Object, ByVal recalcScope As Object)
 
     Dim taskId As Variant
@@ -66,6 +78,8 @@ Public Sub CoreDiagnostics_ClearScope(ByVal coreDiagnostics As Object, ByVal rec
 
 End Sub
 
+
+' Intègre les contraintes comme causes racines et les blocages propagés comme erreurs héritées avec leur tâche d'origine.
 Public Sub CoreDiagnostics_MergeSpecialized( _
     ByVal coreDiagnostics As Object, _
     ByVal constraintDiagnostics As Object, _
@@ -111,6 +125,8 @@ Public Sub CoreDiagnostics_MergeSpecialized( _
 
 End Sub
 
+
+' Retrouve la collection réelle des diagnostics d'une tâche, ou Nothing si elle n'en possède pas.
 Public Function CoreDiagnostics_ForTask(ByVal coreDiagnostics As Object, ByVal taskId As String) As Collection
 
     If coreDiagnostics Is Nothing Then Exit Function
@@ -119,6 +135,8 @@ Public Function CoreDiagnostics_ForTask(ByVal coreDiagnostics As Object, ByVal t
 
 End Function
 
+
+' Recherche un code précis parmi les diagnostics d'une tâche sans dépendre de la formulation affichée.
 Public Function CoreDiagnostics_TaskHasCode( _
     ByVal coreDiagnostics As Object, _
     ByVal taskId As String, _
@@ -140,6 +158,8 @@ Public Function CoreDiagnostics_TaskHasCode( _
 
 End Function
 
+
+' Vérifie si la tâche possède au moins un diagnostic de la famille demandée, par exemple contrainte ou cascade.
 Public Function CoreDiagnostics_TaskHasFamily( _
     ByVal coreDiagnostics As Object, _
     ByVal taskId As String, _
@@ -161,6 +181,8 @@ Public Function CoreDiagnostics_TaskHasFamily( _
 
 End Function
 
+
+' Vérifie si une tâche porte une cause racine ou une erreur héritée selon la classification demandée.
 Public Function CoreDiagnostics_TaskHasClassification( _
     ByVal coreDiagnostics As Object, _
     ByVal taskId As String, _
@@ -182,6 +204,8 @@ Public Function CoreDiagnostics_TaskHasClassification( _
 
 End Function
 
+
+' Retourne l'objet lié au premier diagnostic correspondant au code recherché, notamment la tâche source d'une propagation.
 Public Function CoreDiagnostics_TaskRelatedObjectForCode( _
     ByVal coreDiagnostics As Object, _
     ByVal taskId As String, _
@@ -203,6 +227,8 @@ Public Function CoreDiagnostics_TaskRelatedObjectForCode( _
 
 End Function
 
+
+' Construit l'identité de dédoublonnage à partir du code, de la classification, de l'objet lié, de la famille et des arguments triés ; n'y inclut pas le détail spécialisé.
 Private Function CoreDiagnostics_RecordSignature( _
     ByVal diagnosticCode As String, _
     ByVal diagnosticArguments As Object, _
@@ -230,6 +256,8 @@ Private Function CoreDiagnostics_RecordSignature( _
 
 End Function
 
+
+' Ordonne les clés d'arguments sans tenir compte de la casse pour rendre la signature indépendante de leur ordre d'insertion.
 Private Sub CoreDiagnostics_SortStrings(ByRef values As Variant)
 
     Dim i As Long

@@ -1,27 +1,15 @@
 Attribute VB_Name = "mod_WBSFormulaWriter"
 Option Explicit
 
-'===============================================================================
-' MODULE : mod_WBSFormulaWriter
-' DOMAINE / DOMAIN : WBS
-'
-' FR
-' Restaure les formules WBS gerees sous un scope d'ecriture explicitement possede.
-' Ne doit pas contourner les contrats publics des autres domaines.
-'
-' EN
-' Restores managed WBS formulas under an explicitly owned write scope.
-' Must not bypass public contracts owned by other domains.
-'
-' CONTRATS / CONTRACTS : RestoreWBSFormulaColumns
-' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : Aucun / None
-'===============================================================================
+' Nom et mission : mod_WBSFormulaWriter rétablit les formules des colonnes automatiques de la WBS.
+' Responsabilité : fournir les formules de fin de référence, durée réelle et durée calculée et les remettre en place seulement si leur contenu diffère.
+' Entrées : table WBS, clés de colonnes du schéma, calendrier de chaque ligne et format de date des options.
+' Sorties : formules structurées et formats des trois colonnes, sous autorisation d'écriture explicitement limitée.
+' Interactions : le schéma construit les références localisées ; le calendrier fournit le motif de jours non travaillés ; le garde WBS autorise l'écriture et la console signale les échecs.
+' Limites : ne remplace pas le moteur des dépendances ; les formules utilisent les fonctions Excel de jours ouvrés et ce module ne doit écrire aucune autre colonne métier.
 
 
-'------------------------------------------------------------------------------
-' FR: Restaure les formules et formats geres des colonnes calculees de tbl_WBS.
-' EN: Restores managed formulas and formats in calculated tbl_WBS columns.
-'------------------------------------------------------------------------------
+' Rétablit les formules et formats des trois colonnes automatiques sous un périmètre d'écriture WBS autorisé, qu'elle referme même en cas d'erreur avant de présenter le diagnostic.
 Public Sub RestoreWBSFormulaColumns(ByVal tblWBS As ListObject)
 
     Dim perfScope As clsPerfScope
@@ -91,6 +79,8 @@ SafeExit:
 
 End Sub
 
+
+' Construit la formule structurée de la colonne demandée avec les noms physiques du schéma et le calendrier de la ligne ; refuse les clés non prévues.
 Public Function WBSFormulaWriter_ExpectedFormula(ByVal columnKey As String) As String
     Dim firstReference As String
     Dim secondReference As String
@@ -124,10 +114,7 @@ Public Function WBSFormulaWriter_ExpectedFormula(ByVal columnKey As String) As S
     End Select
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Reecrit une colonne de formule WBS uniquement si sa formule ou son format diverge.
-' EN: Rewrites a WBS formula column only when its formula or format differs.
-'------------------------------------------------------------------------------
+' Lit les formules d'une colonne en bloc et réécrit toute cette colonne si au moins une cellule diffère de la formule attendue. Corrige séparément le format, sans réécriture lorsque l'état est déjà conforme.
 Private Sub RestoreWBSFormulaColumnIfNeeded( _
     ByVal targetColumn As ListColumn, _
     ByVal expectedFormula As String, _
@@ -173,10 +160,7 @@ Private Sub RestoreWBSFormulaColumnIfNeeded( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute une erreur de restauration des formules WBS a la console.
-' EN: Adds a WBS formula restoration error to the console.
-'------------------------------------------------------------------------------
+' Formate un diagnostic bilingue de restauration des formules et l'ajoute à la collection remise à la console commune.
 Private Sub WBSFormulaWriter_AddConsoleMessage( _
     ByVal consoleMessages As Collection, _
     ByVal msgType As String, _

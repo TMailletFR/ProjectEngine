@@ -1,50 +1,14 @@
 Attribute VB_Name = "mod_WBSEvents"
 
-'===============================================================================
-' MODULE : mod_WBSEvents
-' DOMAINE / DOMAIN : WBS
-'
-' FR
-' Valide les edits WBS, restaure les formules gerees et route les changements autorises.
-' Ne doit pas contourner les contrats publics des autres domaines.
-'
-' EN
-' Validates WBS edits, restores managed formulas and routes authorized changes.
-' Must not bypass public contracts owned by other domains.
-'
-' CONTRATS / CONTRACTS : Handle_WBS_Change
-' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : Handle_WBS_Change
-'===============================================================================
+' Nom et mission : mod_WBSEvents contrôle les modifications reçues depuis les événements de la feuille WBS.
+' Responsabilité : distinguer saisies et résultats protégés, reconnaître les écritures autorisées et vérifier les formats des principales entrées.
+' Entrées : feuille et plage modifiées, schéma WBS, autorisations temporaires d'écriture et état d'exécution d'une macro.
+' Sorties : saisies acceptées ou normalisées, annulation de certaines modifications manuelles et demandes d'abandon lors d'une écriture de macro invalide.
+' Interactions : mod_WorksheetEvents lui transmet les changements ; WBSWriteGuard décrit les droits ; l'analyseur commun valide les prédécesseurs ; MacroGuard transporte les refus.
+' Limites : ne calcule ni planning ni rendu ; les changements mixtes touchant une colonne saisissable suivent un traitement différent des seules colonnes verrouillées. La reconnaissance d'une propagation de formule vérifie sa première cellule.
 
-'=================================================
-' WBS EVENT HANDLER – INPUT / OUTPUT CONTROL
-'
-' Philosophy:
-' - Blue columns = user input (editable)
-' - Gray columns = calculated (read-only)
-'
-' Rules:
-' - Manual edits in gray columns are blocked
-' - Structural operations (row insert, table expansion) are allowed
-' - No write operations here to preserve Excel Undo
-'
-' Validation:
-' - WBS format
-' - Predecessors WBS format
-' - Lag numeric format
-' - Duration numeric format
-'
-' Macro behavior:
-' - events remain active as guard rails
-' - engine writes in gray columns are allowed ONLY when
-'   explicitly declared through BeginAuthorizedWBSWrite
-' - all other engine writes trigger macro abort
-'=================================================
 
-'------------------------------------------------------------------------------
-' FR: Traite un changement ou evenement pour WBS Change.
-' EN: Handles a change or event for WBS Change.
-'------------------------------------------------------------------------------
+' Contrôle les modifications WBS, accepte les écritures de résultats explicitement autorisées et reconnaît certaines propagations de formules Excel. Normalise quelques saisies, annule les erreurs manuelles ciblées ou demande l'arrêt de la macro en cours.
 Public Sub Handle_WBS_Change(ByVal ws As Worksheet, ByVal Target As Range)
 
     Dim tbl As ListObject
@@ -340,10 +304,7 @@ SafeExit:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Indique si WBSFormula Column Autofill Event est vrai pour le contexte courant.
-' EN: Returns whether WBSFormula Column Autofill Event is true for the current context.
-'------------------------------------------------------------------------------
+' Reconnaît un changement couvrant des colonnes de formules entières sans toucher les saisies, en vérifiant pour chacune la formule de sa première cellule.
 Private Function IsWBSFormulaColumnAutofillEvent( _
     ByVal tbl As ListObject, _
     ByVal Target As Range, _
@@ -384,10 +345,7 @@ Private Function IsWBSFormulaColumnAutofillEvent( _
 SafeExit:
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si WBSFormula Managed Column est vrai pour le contexte courant.
-' EN: Returns whether WBSFormula Managed Column is true for the current context.
-'------------------------------------------------------------------------------
+' Associe une colonne physique à l'une des trois formules WBS gérées pour reconnaître leur propagation par Excel.
 Private Function WBSFormulaManagedColumnKey( _
     ByVal tbl As ListObject, _
     ByVal col As ListColumn) As String
@@ -402,11 +360,7 @@ Private Function WBSFormulaManagedColumnKey( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur WBS Formula Column Has Expected Formula sans modifier les donnees d'entree.
-' EN: Returns the WBS Formula Column Has Expected Formula value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Compare la formule de la première cellule au contrat du service de formules ; ne contrôle pas ici chaque cellule de la colonne.
 Private Function WBSFormulaColumnHasExpectedFormula( _
     ByVal col As ListColumn, _
     ByVal columnKey As String) As Boolean
@@ -428,20 +382,14 @@ Private Function WBSFormulaColumnHasExpectedFormula( _
 SafeExit:
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la formule WBS attendue dans la syntaxe anglaise invariante d'Excel.
-' EN: Returns the expected WBS formula in Excel's invariant English syntax.
-'------------------------------------------------------------------------------
-
+' Obtient la formule attendue auprès du service WBSFormulaWriter, sans en maintenir une seconde version dans les événements.
 Private Function ExpectedWBSFormulaInvariant(ByVal columnKey As String) As String
 
     ExpectedWBSFormulaInvariant = WBSFormulaWriter_ExpectedFormula(columnKey)
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Resout Project et accepte l'ancien nom Package jusqu'a la migration d'onboarding.
-' EN: Resolves Project and accepts the legacy Package name until onboarding migration.
-'------------------------------------------------------------------------------
+
+' Retrouve la colonne de projet via le schéma, avec prise en charge de l'ancien intitulé Package, et refuse son absence.
 Private Function WBSProjectListColumn(ByVal tbl As ListObject) As ListColumn
 
     If WBSHasSchemaColumn(tbl, VTS_COL_PROJECT) Then
@@ -455,10 +403,7 @@ Private Function WBSProjectListColumn(ByVal tbl As ListObject) As ListColumn
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne l'union des colonnes WBS que l'utilisateur peut modifier.
-' EN: Returns the union of WBS columns that the user may edit.
-'------------------------------------------------------------------------------
+' Réunit les colonnes de saisie utilisateur, dont calendrier et visibilité si présentes, pour distinguer une modification de données d'une écriture de résultat.
 Private Function GetWBSUserEditableRange(ByVal tbl As ListObject) As Range
 
     Dim rng As Range
@@ -494,11 +439,8 @@ Private Function GetWBSUserEditableRange(ByVal tbl As ListObject) As Range
     )
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Retourne la reference WBS Has Column sans modifier les donnees d'entree.
-' EN: Returns the WBS Has Column reference without mutating input data.
-'------------------------------------------------------------------------------
 
+' Vérifie la présence d'une colonne WBS à partir de son intitulé courant fourni par le schéma.
 Private Function WBSHasSchemaColumn(ByVal tbl As ListObject, ByVal columnKey As String) As Boolean
 
     WBSHasSchemaColumn = WBSHasPhysicalColumn( _
@@ -506,6 +448,8 @@ Private Function WBSHasSchemaColumn(ByVal tbl As ListObject, ByVal columnKey As 
 
 End Function
 
+
+' Teste l'existence d'un intitulé physique sans laisser remonter l'erreur de recherche d'Excel.
 Private Function WBSHasPhysicalColumn(ByVal tbl As ListObject, ByVal columnName As String) As Boolean
 
     Dim col As ListColumn
@@ -517,10 +461,8 @@ Private Function WBSHasPhysicalColumn(ByVal tbl As ListObject, ByVal columnName 
     WBSHasPhysicalColumn = Not col Is Nothing
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Retourne WBSLocked Range depuis le contexte WBS events.
-' EN: Returns WBSLocked Range from the WBS events context.
-'------------------------------------------------------------------------------
+
+' Réunit les colonnes de formules, dates calculées, écarts et indicateurs analytiques protégées par ce contrôle d'événement.
 Private Function GetWBSLockedRange(ByVal tbl As ListObject) As Range
 
     Set GetWBSLockedRange = Union( _
@@ -544,10 +486,7 @@ Private Function GetWBSLockedRange(ByVal tbl As ListObject) As Range
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Normalise Predecessors WBSLive Input dans un format exploitable.
-' EN: Normalizes Predecessors WBSLive Input into a usable format.
-'------------------------------------------------------------------------------
+' Nettoie une saisie manuelle de prédécesseurs en retirant les espaces et les éléments vides entre points-virgules avant sa validation.
 Private Function NormalizePredecessorsWBSLiveInput(ByVal inputText As String) As String
 
     Dim cleaned As String
@@ -580,15 +519,8 @@ Private Function NormalizePredecessorsWBSLiveInput(ByVal inputText As String) As
     NormalizePredecessorsWBSLiveInput = result
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Construit la valeur WBS Build Predecessors Format Message FR a partir des donnees fournies par l'appelant.
-' EN: Builds the WBS Build Predecessors Format Message FR value from data supplied by the caller.
-'------------------------------------------------------------------------------
 
-'------------------------------------------------------------------------------
-' FR: Indique si Valid Predecessors WBSInput est vrai pour le contexte courant.
-' EN: Returns whether Valid Predecessors WBSInput is true for the current context.
-'------------------------------------------------------------------------------
+' Vérifie chaque prédécesseur avec l'analyseur commun et refuse les espaces ou éléments vides ; ne vérifie pas ici l'existence des tâches référencées.
 Private Function IsValidPredecessorsWBSInput(ByVal inputText As String) As Boolean
 
     Dim tokens As Variant
@@ -634,10 +566,7 @@ Private Function IsValidPredecessorsWBSInput(ByVal inputText As String) As Boole
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si Valid Predecessor Token est vrai pour le contexte courant.
-' EN: Returns whether Valid Predecessor Token is true for the current context.
-'------------------------------------------------------------------------------
+' Confie la validation d'un prédécesseur isolé à l'analyseur partagé de code WBS, type de lien et décalage.
 Private Function IsValidPredecessorToken(ByVal tokenText As String) As Boolean
 
     Dim predWbs As String
@@ -656,10 +585,7 @@ Private Function IsValidPredecessorToken(ByVal tokenText As String) As Boolean
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si Valid Task Type Input est vrai pour le contexte courant.
-' EN: Returns whether Valid Task Type Input is true for the current context.
-'------------------------------------------------------------------------------
+' Accepte une saisie vide ou l'un des trois types canoniques Task, Milestone et Level of Effort, sans reprendre les alias plus larges de la synchronisation.
 Private Function IsValidTaskTypeInput(ByVal inputText As String) As Boolean
 
     Select Case UCase$(Trim$(CStr(inputText)))
@@ -674,10 +600,7 @@ Private Function IsValidTaskTypeInput(ByVal inputText As String) As Boolean
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si Valid Summary Display Input est vrai pour le contexte courant.
-' EN: Returns whether Valid Summary Display Input is true for the current context.
-'------------------------------------------------------------------------------
+' Limite la saisie de visibilité en synthèse à une valeur vide, Y ou N, quelle que soit la casse.
 Private Function IsValidSummaryDisplayInput(ByVal inputText As String) As Boolean
 
     Select Case UCase$(Trim$(CStr(inputText)))
@@ -691,10 +614,8 @@ Private Function IsValidSummaryDisplayInput(ByVal inputText As String) As Boolea
     End Select
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Indique si Valid Duration Input est vrai pour le contexte courant.
-' EN: Returns whether Valid Duration Input is true for the current context.
-'------------------------------------------------------------------------------
+
+' Accepte une durée vide ou numérique strictement positive ; ne limite pas ici la saisie aux seuls entiers.
 Private Function IsValidDurationInput(ByVal inputText As String) As Boolean
 
     Dim durationValue As Double
@@ -713,11 +634,7 @@ Private Function IsValidDurationInput(ByVal inputText As String) As Boolean
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Projette la collection WBS Show Console Message vers l'interface autorisee par la politique runtime.
-' EN: Projects the WBS Show Console Message collection to the UI allowed by runtime policy.
-'------------------------------------------------------------------------------
-
+' Transforme un refus de saisie en message traduit de la console planning, avec une gravité issue du style d'alerte demandé.
 Private Sub WBS_ShowConsoleMessage( _
     ByVal boxStyle As VbMsgBoxStyle, _
     ByVal messageKey As String)
@@ -736,11 +653,7 @@ Private Sub WBS_ShowConsoleMessage( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur WBS Message Type From Msg Box Style sans modifier les donnees d'entree.
-' EN: Returns the WBS Message Type From Msg Box Style value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Associe les styles critique et avertissement aux gravités STOP et WARNING, et les autres styles à INFO.
 Private Function WBS_MessageTypeFromMsgBoxStyle(ByVal boxStyle As VbMsgBoxStyle) As String
 
     If (boxStyle And vbCritical) = vbCritical Then

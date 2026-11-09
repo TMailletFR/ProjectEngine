@@ -1,6 +1,14 @@
 Attribute VB_Name = "mod_TextCatalogRibbon"
 Option Explicit
 
+' Nom et mission : mod_TextCatalogRibbon fournit les libellés et aides des commandes du Ribbon ProjectEngine.
+' Responsabilité : déclare les textes des groupes, boutons et infobulles du ruban dans les deux langues prises en charge.
+' Entrées : définitions constantes des commandes et des aides de présentation.
+' Sorties : tableau unique de clés et de traductions anglaises et françaises.
+' Interactions : alimente le catalogue commun, que les callbacks Ribbon consultent pour afficher les commandes existantes.
+' Limites : ne déclenche aucune commande et ne décide pas de sa disponibilité ; la recherche des textes et les replis de langue appartiennent à TextCatalog.
+
+
 ' Definitions only: the shared TextCatalog owns lookup and fallback.
 Public Const TXT_RIBBON_TAB_LABEL As String = "RIBBON.TAB.LABEL"
 Public Const TXT_RIBBON_UPDATE_LABEL As String = "RIBBON.UPDATE.LABEL"
@@ -20,6 +28,8 @@ Public Const TXT_RIBBON_PLANNING_TOOLS_LABEL As String = "RIBBON.PLANNING_TOOLS.
 Public Const TXT_RIBBON_RESET_TIP As String = "RIBBON.RESET_PLANNING.SCREENTIP"
 Public Const TXT_RIBBON_RESET_HELP As String = "RIBBON.RESET_PLANNING.SUPERTIP"
 
+
+' Réunit les définitions initiales et les ajouts du ruban en un seul tableau bilingue, sans exécuter les workflows décrits par ses aides.
 Public Function TextCatalogRibbon_Definitions() As Variant
     Dim definitions As Variant, additions As Variant, combined() As Variant
     Dim i As Long, offset As Long

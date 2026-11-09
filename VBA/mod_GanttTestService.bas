@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_GanttTestService"
 Option Explicit
 
+' Nom et mission : mod_GanttTestService conduit la simulation Test saisie dans les colonnes du Gantt.
+' Responsabilité : prépare tbl_CALC_GANTT_TEST, adapte les saisies au moteur de calcul, publie les diagnostics et demande le rendu de la simulation.
+' Entrées : WBS et CALC courants, colonnes Test du Gantt, contraintes synchronisées et liens logiques développés.
+' Sorties : résultats et avertissements dans la table Test, projection analytique en mémoire, messages et indicateurs de résultat pour l'appelant.
+' Interactions : CanonicalIdentity résout les tâches ; Run_Calc_Core et le réseau compilé calculent la simulation ; GanttTestAnalyticsSnapshot conserve sa projection ; EnsureGanttForCurrentPlanning et CommitGanttUpdate assurent le rendu commun.
+' Limites : ne possède pas de moteur de rendu séparé et ne pousse pas les dates simulées dans la WBS. Les dates réelles restent présentes dans le tableau transmis au moteur, même lorsque le tableau intermédiaire donne priorité aux saisies Test.
+
+
 '===============================================================================
-' MODULE : mod_GanttTestService
 ' DOMAINE / DOMAIN : Gantt
 '
 ' FR
@@ -27,13 +34,7 @@ Private Const COL_TEST_START As Long = 5
 Private Const COL_TEST_FINISH As Long = 6
 Private Const COL_TEST_PROGRESS As Long = 9
 
-'------------------------------------------------------------------------------
-' FR: Orchestre Gantt Test Service Run Test Engine en preservant l'ordre contractuel des etapes du domaine.
-' EN: Orchestrates Gantt Test Service Run Test Engine while preserving the domain's contractual step order.
-' FR - Effet de bord : ecrit dans une table Excel detenue par le workflow.
-' EN - Side effect: writes to an Excel table owned by the workflow.
-'------------------------------------------------------------------------------
-
+' Prépare la table Test depuis la WBS et les saisies du Gantt, lance le calcul commun puis demande son rendu ; sans saisie, rejoint l'état normal. Rend à l'appelant le succès, les messages et l'indication de reconstruction, avec présentation ou journalisation selon le mode silencieux.
 Public Sub GanttTestService_RunTestEngine( _
     Optional ByVal silentMode As Boolean = False, _
     Optional ByRef transactionSucceeded As Variant, _
@@ -358,34 +359,7 @@ SafeExit:
 
 End Sub
 
-
-
-'------------------------------------------------------------------------------
-' FR:
-' Transforme tbl_CALC_GANTT_TEST en dataset Core, synchronise les contraintes,
-' execute Run_Calc_Core, puis reporte les resultats TEST et diagnostics dans la table live.
-'
-' EN:
-' Transforms tbl_CALC_GANTT_TEST into a Core dataset, syncs constraints,
-' runs Run_Calc_Core, then writes TEST results and diagnostics back to the live table.
-'
-' Entrees / Inputs:
-' - tbl_CALC_GANTT_TEST preparee par Run_Gantt_Test_Engine.
-' - tbl_LOGIC_LINKS/CALC via le bridge des liens Core.
-' - Collection console optionnelle.
-'
-' Sorties / Outputs:
-' - Colonnes Calc Test Start/Finish/Duration/Progress.
-' - Warning/Error flags et messages utilisateurs.
-' - Diagnostics Core ajoutes a la console en cas d'erreur racine.
-'
-' Appele par / Called by:
-' - Run_Gantt_Test_Engine.
-'
-' Notes:
-' - Frontiere principale entre GanttLive et Core Calculation.
-' - Filtre les erreurs Core heritees pour ne pas dupliquer les causes racines.
-'------------------------------------------------------------------------------
+' Synchronise les contraintes, construit le tableau de calcul et exécute Run_Calc_Core avec le réseau compilé, en distinguant les causes racines et les erreurs dérivées LOE. Écrit en bloc résultats et diagnostics dans la table Test ; publie la projection analytique sans erreur de calcul et la vide sinon.
 Private Function Run_Gantt_Test_Backend( _
     ByVal tblTest As ListObject, _
     Optional ByVal consoleMessages As Variant) As Boolean
@@ -541,11 +515,8 @@ SafeExit:
     End If
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Actualise Apply Test Render sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Apply Test Render without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
 
+' Demande le rendu Test au chemin commun en préservant les saisies, exige son retour à READY puis active le mode de simulation Test.
 Private Sub GanttLive_ApplyTestRender(ByVal wsGantt As Worksheet)
 
     SetGanttPreserveTestInputs True
@@ -561,27 +532,8 @@ Private Sub GanttLive_ApplyTestRender(ByVal wsGantt As Worksheet)
     End If
 
 End Sub
-'------------------------------------------------------------------------------
-' FR:
-' Construit les inputs Core d'une ligne TEST selon la priorite metier
-' Test > Actual > Forecast > Baseline pour les dates, et TEST > base pour progress.
-'
-' EN:
-' Builds one TEST row's Core inputs using the business priority
-' Test > Actual > Forecast > Baseline for dates, and TEST > base for progress.
-'
-' Entrees / Inputs:
-' - Dates baseline/actual/forecast, valeurs TEST et progress base/test.
-'
-' Sorties / Outputs:
-' - inputStart, inputFinish, inputDuration et inputProgress passes par reference.
-'
-' Appele par / Called by:
-' - Run_Gantt_Test_Engine pendant la construction de tbl_CALC_GANTT_TEST.
-'
-' Notes:
-' - Si Test Start et Test Finish existent, la duree est derivee de l'intervalle saisi.
-'------------------------------------------------------------------------------
+
+' Prépare les colonnes intermédiaires Input avec priorité Test, puis réel, prévision et référence pour le début, sans fin Baseline pour la fin. Deux dates Test donnent une durée calendaire inclusive et l'avancement Test remplace celui de base.
 Private Sub BuildTestInputValues_FromWBSSource( _
     ByVal baselineStart As Variant, _
     ByVal baselineDuration As Variant, _
@@ -646,29 +598,7 @@ Private Sub BuildTestInputValues_FromWBSSource( _
 
 End Sub
 
-
-
-'------------------------------------------------------------------------------
-' FR:
-' Convertit tbl_CALC_GANTT_TEST en tableau compatible Run_Calc_Core pour TEST,
-' en fusionnant saisies TEST, donnees WBS brutes et contraintes CALC.
-'
-' EN:
-' Converts tbl_CALC_GANTT_TEST into a Run_Calc_Core-compatible TEST array,
-' merging TEST inputs, raw WBS data, and CALC constraints.
-'
-' Entrees / Inputs:
-' - tbl_CALC_GANTT_TEST, raw WBS map, contraintes CALC, maps ID/row/WBS.
-'
-' Sorties / Outputs:
-' - dataCore et mapCore pour Run_Calc_Core; warnings actual-task alimentes.
-'
-' Appele par / Called by:
-' - Run_Gantt_Test_Backend.
-'
-' Notes:
-' - C'est le bridge le plus sensible entre UI TEST et Core Calculation.
-'------------------------------------------------------------------------------
+' Assemble le véritable tableau transmis au moteur depuis les données WBS brutes et les contraintes CALC, en conservant les dates réelles et en portant les dates Test dans la prévision. Renseigne les correspondances de lignes et les avertissements sur les tâches ayant du réel.
 Private Sub BuildGanttTestCoreDataset( _
     ByVal tblTest As ListObject, _
     ByRef dataCore As Variant, _
@@ -866,12 +796,7 @@ Private Sub BuildGanttTestCoreDataset( _
 
 End Sub
 
-
-
-'------------------------------------------------------------------------------
-' FR: Retourne les IDs non-summary dont les valeurs TEST changent reellement le rendu de base.
-' EN: Returns non-summary IDs whose TEST values actually change the base rendering.
-'------------------------------------------------------------------------------
+' Retient les identifiants non synthétiques dont les saisies Test présentent un écart significatif avec les dates ou l'avancement de base.
 Private Function GanttLive_BuildMeaningfulChangedTestIds(ByVal tblTest As ListObject) As Object
 
     Dim d As Object
@@ -930,12 +855,7 @@ NextRow:
 
 End Function
 
-
-
-'------------------------------------------------------------------------------
-' FR: Parcourt l'aval reseau depuis les TEST modifies pour detecter les taches avec Actual impactees.
-' EN: Walks downstream from changed TEST IDs to detect impacted tasks that already have Actuals.
-'------------------------------------------------------------------------------
+' Parcourt les successeurs des tâches modifiées pour relever celles qui possèdent des dates réelles ; inclut aussi la tâche modifiée elle-même lorsqu'elle a du réel.
 Private Function GanttLive_FindActualTasksImpactedByTestChanges( _
     ByVal tblTest As ListObject, _
     ByVal changedTestIds As Object, _
@@ -1034,12 +954,7 @@ Private Function GanttLive_FindActualTasksImpactedByTestChanges( _
 
 End Function
 
-
-
-'------------------------------------------------------------------------------
-' FR: Construit une adjacency pred -> succ a partir des liens Core pour les warnings d'impact Actual.
-' EN: Builds pred -> successor adjacency from Core links for Actual impact warnings.
-'------------------------------------------------------------------------------
+' Inverse les liens du moteur en listes de successeurs par prédécesseur pour le parcours d'impact des simulations.
 Private Function GanttLive_BuildChildrenByPred_FromLinks( _
     ByRef arr As Variant, _
     ByVal mapTest As Object, _
@@ -1082,12 +997,7 @@ Private Function GanttLive_BuildChildrenByPred_FromLinks( _
 
 End Function
 
-
-
-'------------------------------------------------------------------------------
-' FR: Inscrit les warnings de taches Actual impactees dans les tableaux de sortie TEST.
-' EN: Writes impacted-Actual warnings into TEST output arrays.
-'------------------------------------------------------------------------------
+' Inscrit dans les tableaux de sortie l'avertissement d'impact sur des dates réelles, en conservant les autres diagnostics et sans répéter le même texte.
 Private Sub GanttLive_ApplyActualImpactWarnings( _
     ByVal idToRowTest As Object, _
     ByVal warningActualIds As Object, _
@@ -1120,12 +1030,7 @@ Private Sub GanttLive_ApplyActualImpactWarnings( _
 
 End Sub
 
-
-
-'------------------------------------------------------------------------------
-' FR: Scanne tbl_CALC_GANTT_TEST pour savoir si au moins une ligne non-summary a un delta visible.
-' EN: Scans tbl_CALC_GANTT_TEST to see whether at least one non-summary row has a visible delta.
-'------------------------------------------------------------------------------
+' Compare les projections normale et Test des tâches non synthétiques pour savoir si la simulation contient au moins une différence à afficher.
 Private Function GanttLive_HasAnyRenderableTestDelta(ByVal tblTest As ListObject) As Boolean
 
     Dim baseById As Object

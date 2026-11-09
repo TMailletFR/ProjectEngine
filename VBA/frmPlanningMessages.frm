@@ -13,10 +13,17 @@ Attribute VB_PredeclaredId = True
 Attribute VB_Exposed = False
 
 Option Explicit
+
+' Nom et mission : frmPlanningMessages présente les diagnostics du planning dans une fenêtre parcourable message par message.
+' Responsabilité : gère le message sélectionné, sa présentation, les commandes de navigation et l'action d'acquittement des avertissements autorisés.
+' Entrées : collection de messages, titre éventuel, langue de l'historique et état des acquittements.
+' Sorties : fenêtre de consultation et demandes explicites d'acquittement ou d'effacement aux services de l'historique.
+' Interactions : MessageEngine prépare les messages affichables ; les services PlanningMessage et EventHistory gèrent leur état ; PEConsolePresentation adapte les boutons.
+' Limites : ne calcule pas le planning et ne journalise pas les diagnostics ; délègue bien le filtrage lors du chargement, contrairement à l'ancienne description du formulaire.
+
 Private mPE As PEConsolePresentation
 
 '===============================================================================
-' MODULE : frmPlanningMessages
 ' DOMAINE / DOMAIN : Planning Console UI
 '
 ' FR
@@ -36,11 +43,7 @@ Private mTitle As String
 Private mIndex As Long
 Private mLoadingMessage As Boolean
 
-'------------------------------------------------------------------------------
-' FR: Charge la collection Messages depuis sa source proprietaire sans appliquer de politique aval.
-' EN: Loads the Messages collection from its owning source without applying downstream policy.
-'------------------------------------------------------------------------------
-
+' Fait préparer les messages affichables par MessageEngine, choisit le titre et initialise la fenêtre sur le premier message.
 Public Sub LoadMessages( _
     ByVal messages As Collection, _
     Optional ByVal windowTitle As String = vbNullString)
@@ -60,21 +63,14 @@ Public Sub LoadMessages( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Force la creation/layout des controles avant que la fenetre devienne visible.
-' EN: Forces control creation/layout before the window becomes visible.
-'------------------------------------------------------------------------------
-
+' Force le rafraîchissement visuel du formulaire préparé juste avant son affichage.
 Public Sub PrepareForImmediateShow()
 
     Me.Repaint
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Traite le clic utilisateur cmd Previous Click dans planning message form.
-' EN: Handles the cmd Previous Click user click in planning message form.
-'------------------------------------------------------------------------------
+' Recule d'un message si la sélection n'est pas déjà au début de la collection.
 Private Sub cmdPrevious_Click()
 
     If mItems Is Nothing Then Exit Sub
@@ -87,10 +83,7 @@ Private Sub cmdPrevious_Click()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Traite le clic utilisateur cmd Next Click dans planning message form.
-' EN: Handles the cmd Next Click user click in planning message form.
-'------------------------------------------------------------------------------
+' Avance d'un message sans dépasser la fin de la collection.
 Private Sub cmdNext_Click()
 
     If mItems Is Nothing Then Exit Sub
@@ -103,10 +96,7 @@ Private Sub cmdNext_Click()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Traite le clic utilisateur cmd Close Click dans planning message form.
-' EN: Handles the cmd Close Click user click in planning message form.
-'------------------------------------------------------------------------------
+' Libère la présentation des boutons et masque la fenêtre sans décharger elle-même le formulaire.
 Private Sub cmdClose_Click()
 
     PEEnd
@@ -114,6 +104,8 @@ Private Sub cmdClose_Click()
 
 End Sub
 
+
+' Intercepte la croix pour masquer la fenêtre après nettoyage de la présentation, au lieu de laisser Excel la décharger directement.
 Private Sub UserForm_QueryClose(Cancel As Integer, CloseMode As Integer)
     If CloseMode <> vbFormControlMenu Then PEEnd
     If CloseMode = vbFormControlMenu Then
@@ -123,11 +115,7 @@ Private Sub UserForm_QueryClose(Cancel As Integer, CloseMode As Integer)
     End If
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Render Current Message sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Render Current Message without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Affiche le texte localisé du message sélectionné, sa gravité, son acquittement et les commandes disponibles ; prévoit aussi le cas d'une collection vide.
 Private Sub RenderCurrentMessage()
 
     Dim item As Object
@@ -171,11 +159,7 @@ Private Sub RenderCurrentMessage()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Apply Message Type Visual sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Apply Message Type Visual without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Choisit le libellé et les couleurs de gravité, avec une présentation atténuée pour un avertissement déjà acquitté.
 Private Sub ApplyMessageTypeVisual(ByVal msgType As String)
 
     Select Case UCase$(Trim$(msgType))
@@ -211,11 +195,7 @@ Private Sub ApplyMessageTypeVisual(ByVal msgType As String)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Current Message Acknowledged sans exposer de mutateur sur l'etat source.
-' EN: Returns the Current Message Acknowledged map without exposing a mutator for source state.
-'------------------------------------------------------------------------------
-
+' Lit l'état d'acquittement du message sélectionné et retourne faux si la sélection n'est pas exploitable.
 Private Function CurrentMessageAcknowledged() As Boolean
 
     Dim item As Object
@@ -232,22 +212,14 @@ Private Function CurrentMessageAcknowledged() As Boolean
 SafeExit:
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Message Is Warning sans modifier les donnees d'entree.
-' EN: Returns the Message Is Warning value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Réserve les comportements d'acquittement au type WARNING, en ignorant casse et espaces périphériques.
 Private Function MessageIsWarning(ByVal msgType As String) As Boolean
 
     MessageIsWarning = (UCase$(Trim$(msgType)) = "WARNING")
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Actualise Apply Ack Control Visual sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Apply Ack Control Visual without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' N'affiche la case d'acquittement que pour un avertissement autorisé et y reporte l'état détenu par le service commun.
 Private Sub ApplyAckControlVisual( _
     ByVal item As Object, _
     ByVal msgType As String)
@@ -263,10 +235,7 @@ Private Sub ApplyAckControlVisual( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Traite le clic utilisateur chk Warning Ack Click dans planning message form.
-' EN: Handles the chk Warning Ack Click user click in planning message form.
-'------------------------------------------------------------------------------
+' Transmet le choix d'acquittement au service dédié, relit l'état effectif et actualise le badge sans traiter les changements provoqués par le chargement.
 Private Sub chkWarningAck_Click()
 
     Dim item As Object
@@ -291,10 +260,7 @@ Private Sub chkWarningAck_Click()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Traite le clic utilisateur cmd Clear Ack Click dans planning message form.
-' EN: Handles the cmd Clear Ack Click user click in planning message form.
-'------------------------------------------------------------------------------
+' Efface les acquittements via leur service puis réaffiche le message courant ; ne vide pas la collection du formulaire.
 Private Sub cmdClearAck_Click()
 
     ClearPlanningWarningAcknowledgements
@@ -302,21 +268,15 @@ Private Sub cmdClearAck_Click()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Traite le clic utilisateur cmd Clear History Click dans planning message form.
-' EN: Handles the cmd Clear History Click user click in planning message form.
-'------------------------------------------------------------------------------
+' Demande l'effacement de l'historique puis réaffiche le message courant sans reconstruire la collection chargée.
 Private Sub cmdClearHistory_Click()
 
     ClearPlanningEventHistory
     RenderCurrentMessage
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Construit la valeur Category Progress Caption a partir des donnees fournies par l'appelant.
-' EN: Builds the Category Progress Caption value from data supplied by the caller.
-'------------------------------------------------------------------------------
 
+' Confie à MessageEngine le compteur par gravité dans la langue de l'historique.
 Private Function BuildCategoryProgressCaption(ByVal currentType As String) As String
 
     BuildCategoryProgressCaption = MessageEngine_BuildCategoryProgressCaption( _
@@ -326,11 +286,8 @@ Private Function BuildCategoryProgressCaption(ByVal currentType As String) As St
         EventHistory_CurrentLanguage())
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Actualise Apply Form Layout sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Apply Form Layout without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
 
+' Dimensionne la fenêtre selon les messages et place texte, badge, compteur et commandes avec les libellés localisés.
 Private Sub ApplyFormLayout()
 
     Dim formW As Single
@@ -460,25 +417,7 @@ Private Sub ApplyFormLayout()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Calc Dynamic Form Width sans modifier les donnees d'entree.
-' EN: Returns the Calc Dynamic Form Width map without mutating input data.
-'------------------------------------------------------------------------------
-
-
-
-'------------------------------------------------------------------------------
-' FR: Retourne la map Calc Dynamic Form Height sans modifier les donnees d'entree.
-' EN: Returns the Calc Dynamic Form Height map without mutating input data.
-'------------------------------------------------------------------------------
-
-
-
-'------------------------------------------------------------------------------
-' FR: Positionne la valeur Form On Excel relativement a la fenetre Excel active.
-' EN: Positions the Form On Excel value relative to the active Excel window.
-'------------------------------------------------------------------------------
-
+' Centre la fenêtre sur Excel et corrige une position négative pour éviter un affichage hors écran.
 Private Sub CenterFormOnExcel()
 
     On Error GoTo SafeExit
@@ -494,21 +433,14 @@ Private Sub CenterFormOnExcel()
 SafeExit:
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Initialise l'etat visuel du formulaire de messages planning.
-' EN: Initializes the planning message form visual state.
-'------------------------------------------------------------------------------
+' Prépare la taille et l'alignement du badge de gravité dès la création du formulaire.
 Private Sub UserForm_Initialize()
 
     ApplyMessageTypeBadgeLayout
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Apply Message Type Badge Layout sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Apply Message Type Badge Layout without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Donne au badge une hauteur fixe et un texte centré sans retour à la ligne, en conservant son centrage vertical si nécessaire.
 Private Sub ApplyMessageTypeBadgeLayout()
 
     Const BADGE_HEIGHT As Single = 20
@@ -552,9 +484,13 @@ End Sub
 
 
 
+
+' Rend aux boutons de référence leurs propriétés avant une modification de la présentation.
 Private Sub PEBegin()
     If Not mPE Is Nothing Then mPE.BeginUpdate
 End Sub
+
+' Installe au besoin la présentation commune, synchronise les boutons et actualise le thème ainsi que le badge.
 Private Sub PESync()
     If mPE Is Nothing Then
         Set mPE = New PEConsolePresentation
@@ -564,23 +500,35 @@ Private Sub PESync()
     mPE.Sync
     PEConsole_Badge Me
 End Sub
+
+' Détache la présentation et retire le badge ajouté au formulaire lors de sa fermeture.
 Private Sub PEEnd()
     If Not mPE Is Nothing Then mPE.Detach
     Set mPE = Nothing
     PEConsole_ClearBadge Me
 End Sub
+
+' Transmet le contrôle survolé au gestionnaire commun pour nettoyer les autres états de survol.
 Public Sub PEHover(ByVal name As String)
     If Not mPE Is Nothing Then mPE.Hover name
 End Sub
+
+' Efface les états de survol des boutons quand le pointeur revient sur le fond du formulaire.
 Private Sub UserForm_MouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
     PEHover ""
 End Sub
+
+' Relaie la commande clavier par défaut au bouton actif choisi par la présentation commune.
 Private Sub peDefault_Click()
     If Not mPE Is Nothing Then mPE.InvokeDefault
 End Sub
+
+' Relaie l'annulation clavier à la commande de fermeture retenue par la présentation.
 Private Sub peCancel_Click()
     If Not mPE Is Nothing Then mPE.InvokeCancel
 End Sub
+
+' Distribue une activation de bouton projeté vers l'action réelle de navigation, fermeture ou effacement correspondante.
 Public Sub PEInvoke(ByVal name As String)
     Select Case name
         Case "cmdPrevious": cmdPrevious_Click
@@ -591,44 +539,68 @@ Public Sub PEInvoke(ByVal name As String)
     End Select
 End Sub
 
+
+' Signale que le relais clavier du bouton précédent reçoit le focus pour actualiser son état visuel.
 Private Sub peFocus_cmdPrevious_Enter()
     If Not mPE Is Nothing Then mPE.FocusChanged "cmdPrevious", True
 End Sub
+
+' Retire l'état de focus visuel du bouton précédent lorsque son relais clavier est quitté.
 Private Sub peFocus_cmdPrevious_Exit(ByVal Cancel As MSForms.ReturnBoolean)
     If Not mPE Is Nothing Then mPE.FocusChanged "cmdPrevious", False
 End Sub
 
+
+' Met en évidence le bouton suivant quand son relais reçoit le focus clavier.
 Private Sub peFocus_cmdNext_Enter()
     If Not mPE Is Nothing Then mPE.FocusChanged "cmdNext", True
 End Sub
+
+' Informe la présentation que le bouton suivant n'a plus le focus clavier.
 Private Sub peFocus_cmdNext_Exit(ByVal Cancel As MSForms.ReturnBoolean)
     If Not mPE Is Nothing Then mPE.FocusChanged "cmdNext", False
 End Sub
 
+
+' Reporte sur le bouton fermer l'arrivée du focus dans son relais clavier.
 Private Sub peFocus_cmdClose_Enter()
     If Not mPE Is Nothing Then mPE.FocusChanged "cmdClose", True
 End Sub
+
+' Enlève la mise en évidence de focus du bouton fermer quand son relais est quitté.
 Private Sub peFocus_cmdClose_Exit(ByVal Cancel As MSForms.ReturnBoolean)
     If Not mPE Is Nothing Then mPE.FocusChanged "cmdClose", False
 End Sub
 
+
+' Signale le focus clavier de la commande d'effacement des acquittements à la présentation des boutons.
 Private Sub peFocus_cmdClearAck_Enter()
     If Not mPE Is Nothing Then mPE.FocusChanged "cmdClearAck", True
 End Sub
+
+' Signale la perte du focus clavier de la commande d'effacement des acquittements.
 Private Sub peFocus_cmdClearAck_Exit(ByVal Cancel As MSForms.ReturnBoolean)
     If Not mPE Is Nothing Then mPE.FocusChanged "cmdClearAck", False
 End Sub
 
+
+' Actualise le focus visuel de la commande d'effacement de l'historique depuis son relais clavier.
 Private Sub peFocus_cmdClearHistory_Enter()
     If Not mPE Is Nothing Then mPE.FocusChanged "cmdClearHistory", True
 End Sub
+
+' Retire le focus visuel de la commande d'effacement de l'historique lorsque son relais est quitté.
 Private Sub peFocus_cmdClearHistory_Exit(ByVal Cancel As MSForms.ReturnBoolean)
     If Not mPE Is Nothing Then mPE.FocusChanged "cmdClearHistory", False
 End Sub
 
+
+' Offre au code appelant le nettoyage explicite de la présentation et du badge du formulaire.
 Public Sub PERelease()
     PEEnd
 End Sub
+
+' Restaure puis resynchronise la présentation des boutons et du badge sans recharger les messages.
 Public Sub PERefresh()
     PEBegin
     PESync

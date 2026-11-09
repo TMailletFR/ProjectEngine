@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_WBSWriteGuard"
 Option Explicit
 
+' Nom et mission : mod_WBSWriteGuard décrit les autorisations temporaires d'écriture dans les colonnes de résultats WBS.
+' Responsabilité : empiler des autorisations identifiées par un jeton, une origine et une liste exacte de colonnes, puis contrôler leur fermeture dans l'ordre inverse.
+' Entrées : nom du producteur, noms physiques des colonnes autorisées et jeton de fermeture.
+' Sorties : jeton d'autorisation, état actif et réponses de contrôle utilisées par les événements WBS.
+' Interactions : les producteurs de sorties ouvrent et ferment leur autorisation ; mod_WBSEvents consulte uniquement l'autorisation au sommet de la pile.
+' Limites : n'écrit aucune cellule et ne protège pas les données si le contrôle d'événement n'est pas exécuté ; les autorisations imbriquées ne fusionnent pas leurs listes de colonnes.
+
+
 '===============================================================================
-' MODULE : mod_WBSWriteGuard
 ' DOMAINE / DOMAIN : WBS Mutation Guard
 '
 ' FR
@@ -21,10 +28,7 @@ Option Explicit
 Private gWBSWriteScopes As Collection
 Private gNextWBSWriteScopeToken As Long
 
-'------------------------------------------------------------------------------
-' FR: Ouvre un scope WBS possede par l'appelant et retourne son token unique.
-' EN: Opens a caller-owned WBS scope and returns its unique token.
-'------------------------------------------------------------------------------
+' Empile une autorisation limitée aux colonnes reçues et renvoie son jeton pour que le producteur ferme précisément cette autorisation.
 Public Function OpenAuthorizedWBSWriteScope( _
     ByVal sourceName As String, _
     ByVal allowedColumnNames As Variant) As Long
@@ -53,10 +57,7 @@ Public Function OpenAuthorizedWBSWriteScope( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Ferme uniquement le scope WBS identifie, dans l'ordre LIFO attendu.
-' EN: Closes only the identified WBS scope in the expected LIFO order.
-'------------------------------------------------------------------------------
+' Ferme uniquement l'autorisation située au sommet et portant le jeton fourni ; signale une pile vide ou une fermeture dans le mauvais ordre.
 Public Sub CloseAuthorizedWBSWriteScope(ByVal scopeToken As Long)
 
     Dim scopeFrame As Object
@@ -86,10 +87,7 @@ Public Sub CloseAuthorizedWBSWriteScope(ByVal scopeToken As Long)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ouvre le cycle historique Authorized WBSWrite sur la pile tokenisee.
-' EN: Opens the legacy Authorized WBSWrite cycle on the tokenized stack.
-'------------------------------------------------------------------------------
+' Conserve l'ancienne entrée sans retour de jeton en ouvrant la même autorisation ciblée que le service principal.
 Public Sub BeginAuthorizedWBSWrite( _
     ByVal sourceName As String, _
     ByVal allowedColumnNames As Variant)
@@ -100,10 +98,7 @@ Public Sub BeginAuthorizedWBSWrite( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ferme le scope historique courant pour compatibilite avec les appelants existants.
-' EN: Closes the current legacy scope for compatibility with existing callers.
-'------------------------------------------------------------------------------
+' Ferme l'autorisation actuellement au sommet pour les appelants de l'ancienne interface, sans rechercher d'autre autorisation dans la pile.
 Public Sub EndAuthorizedWBSWrite()
 
     Dim scopeFrame As Object
@@ -116,10 +111,7 @@ Public Sub EndAuthorizedWBSWrite()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Indique si Authorized WBSWrite Active est vrai pour le contexte courant.
-' EN: Returns whether Authorized WBSWrite Active is true for the current context.
-'------------------------------------------------------------------------------
+' Indique si au moins une autorisation temporaire d'écriture WBS est ouverte.
 Public Function IsAuthorizedWBSWriteActive() As Boolean
 
     EnsureWBSWriteGuardScopes
@@ -127,10 +119,7 @@ Public Function IsAuthorizedWBSWriteActive() As Boolean
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne Authorized WBSWrite Source depuis le contexte WBS write guard.
-' EN: Returns Authorized WBSWrite Source from the WBS write guard context.
-'------------------------------------------------------------------------------
+' Restitue l'origine de l'autorisation au sommet pour attribuer une écriture ou un refus au bon producteur.
 Public Function GetAuthorizedWBSWriteSource() As String
 
     Dim scopeFrame As Object
@@ -143,10 +132,7 @@ Public Function GetAuthorizedWBSWriteSource() As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si Authorized WBSColumn est vrai pour le contexte courant.
-' EN: Returns whether Authorized WBSColumn is true for the current context.
-'------------------------------------------------------------------------------
+' Vérifie si le nom physique de colonne appartient à l'autorisation actuellement au sommet, sans consulter les autorisations englobantes.
 Public Function IsAuthorizedWBSColumn(ByVal columnName As String) As Boolean
 
     Dim scopeFrame As Object
@@ -161,10 +147,7 @@ Public Function IsAuthorizedWBSColumn(ByVal columnName As String) As Boolean
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree la pile de scopes WBS tokenises.
-' EN: Ensures or creates the tokenized WBS scope stack.
-'------------------------------------------------------------------------------
+' Crée la pile d'autorisations à sa première utilisation, sans ouvrir d'autorisation par défaut.
 Private Sub EnsureWBSWriteGuardScopes()
 
     If gWBSWriteScopes Is Nothing Then Set gWBSWriteScopes = New Collection

@@ -1,28 +1,15 @@
 Attribute VB_Name = "mod_Utils"
 Option Explicit
 
-'===============================================================================
-' MODULE : mod_Utils
-' DOMAINE / DOMAIN : Shared Utilities
-'
-' FR
-' Fournit les primitives transversales de dates, WBS, valeurs et messages bilingues.
-' Ne possede aucun workflow metier ni table Excel.
-'
-' EN
-' Provides shared date, WBS, value and bilingual-message primitives.
-' Owns no business workflow or Excel table.
-'
-' CONTRATS / CONTRACTS : HasValue, GetCellValue, maxDate, GetParentWBS, BiMsg, NormalizePercentInput, ValuesDiffer, NormalizeWBS
-' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : Aucun / None
-'===============================================================================
+' Nom et mission : mod_Utils rassemble les règles communes de présence de valeur, de normalisation WBS et de lecture des prédécesseurs saisis.
+' Responsabilité : transforme les saisies élémentaires en valeurs comparables et décompose les prédécesseurs en liens structurés.
+' Entrées : valeurs de cellules, codes WBS, texte de prédécesseurs et correspondance WBS vers identifiant.
+' Sorties : valeurs nettoyées, booléens de comparaison, pourcentages normalisés, collections de liens et erreurs traduites.
+' Interactions : les synchronisations et moteurs utilisent ces fonctions ; TextCatalog fournit les diagnostics de saisie des prédécesseurs.
+' Limites : ne calcule ni réseau ni dates et ne vérifie pas ici l'existence de tous les prédécesseurs ; un WBS absent de la correspondance conserve un identifiant vide dans le lien produit.
 
 
-' Return True only when value is usable (not Error / Empty / blank).
-'------------------------------------------------------------------------------
-' FR: Indique si Value est vrai pour le contexte courant.
-' EN: Returns whether Value is true for the current context.
-'------------------------------------------------------------------------------
+' Distingue une valeur renseignée d'une erreur Excel, d'Empty ou d'un texte vide après retrait des espaces.
 Public Function HasValue(ByVal v As Variant) As Boolean
 
     If isError(v) Then
@@ -37,11 +24,7 @@ Public Function HasValue(ByVal v As Variant) As Boolean
 
 End Function
 
-' Return value if usable, otherwise return Empty.
-'------------------------------------------------------------------------------
-' FR: Retourne Cell Value depuis le contexte utilities.
-' EN: Returns Cell Value from the utilities context.
-'------------------------------------------------------------------------------
+' Conserve une valeur renseignée et remplace les valeurs jugées absentes par Empty pour les traitements en mémoire.
 Public Function GetCellValue(ByVal v As Variant) As Variant
 
     If HasValue(v) Then
@@ -52,12 +35,7 @@ Public Function GetCellValue(ByVal v As Variant) As Variant
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur max Date sans modifier les donnees d'entree.
-' EN: Returns the max Date value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Retient la plus tardive de deux dates ou valeurs déjà convertibles en nombres, sans traiter leur absence.
 Public Function maxDate(ByVal d1 As Variant, ByVal d2 As Variant) As Double
 
     If CDbl(d1) >= CDbl(d2) Then
@@ -68,12 +46,7 @@ Public Function maxDate(ByVal d1 As Variant, ByVal d2 As Variant) As Double
 
 End Function
 
-
-' Return parent WBS code from a given WBS string.
-'------------------------------------------------------------------------------
-' FR: Retourne Parent WBS depuis le contexte utilities.
-' EN: Returns Parent WBS from the utilities context.
-'------------------------------------------------------------------------------
+' Retrouve le code parent en retirant le dernier niveau d'un WBS, après normalisation des virgules en points.
 Public Function GetParentWBS(ByVal wbs As String) As String
 
     Dim lastDotPos As Long
@@ -89,12 +62,7 @@ Public Function GetParentWBS(ByVal wbs As String) As String
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Bi Msg sans modifier les donnees d'entree.
-' EN: Returns the Bi Msg value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Assemble les versions française et anglaise d'un message dans le format balisé attendu par les consommateurs bilingues.
 Public Function BiMsg(ByVal frText As String, ByVal enText As String) As String
 
     BiMsg = _
@@ -105,11 +73,7 @@ Public Function BiMsg(ByVal frText As String, ByVal enText As String) As String
 
 End Function
 
-' Normalize percent input (accept 0-1 or 0-100 scale).
-'------------------------------------------------------------------------------
-' FR: Normalise Percent Input dans un format exploitable.
-' EN: Normalizes Percent Input into a usable format.
-'------------------------------------------------------------------------------
+' Accepte un nombre positif exprimé en fraction ou en pourcentage et le ramène à une fraction. Ne borne pas à 100 % les nombres supérieurs à 100.
 Public Function NormalizePercentInput(ByVal v As Variant) As Variant
 
     Dim x As Double
@@ -136,11 +100,7 @@ Public Function NormalizePercentInput(ByVal v As Variant) As Variant
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Values Differ sans modifier les donnees d'entree.
-' EN: Returns the Values Differ value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Compare deux valeurs en distinguant les absences et en tolérant un très faible écart entre nombres.
 Public Function ValuesDiffer(ByVal v1 As Variant, ByVal v2 As Variant) As Boolean
 
     If Not HasValue(v1) And Not HasValue(v2) Then Exit Function
@@ -158,11 +118,7 @@ Public Function ValuesDiffer(ByVal v1 As Variant, ByVal v2 As Variant) As Boolea
 
 End Function
 
-' Normalize WBS string format (trim + replace comma with dot).
-'------------------------------------------------------------------------------
-' FR: Normalise WBS dans un format exploitable.
-' EN: Normalizes WBS into a usable format.
-'------------------------------------------------------------------------------
+' Uniformise les séparateurs et supprime espaces, points répétés et points aux extrémités d'un code WBS ; ne valide pas sa structure numérique.
 Public Function NormalizeWBS(ByVal rawValue As Variant) As String
 
     Dim s As String
@@ -203,31 +159,7 @@ Public Function NormalizeWBS(ByVal rawValue As Variant) As String
 
 End Function
 
-'=================================================
-' Parse a single predecessor token.
-'
-' INPUT
-' - tokenText examples:
-'   1
-'   1+3
-'   1FS+3
-'   1SS-2
-'   1FF
-'
-' OUTPUT
-' - predWBS  : predecessor WBS
-' - linkType : FS / SS / FF
-' - lagVal   : integer lag
-' - rawToken : normalized raw token
-'
-' RETURN
-' - True if token parsed successfully
-' - False if token is invalid
-'=================================================
-'------------------------------------------------------------------------------
-' FR: Analyse Predecessor Token et extrait les informations utiles.
-' EN: Parses Predecessor Token and extracts useful information.
-'------------------------------------------------------------------------------
+' Décompose un prédécesseur en WBS, type FS/SS/FF et décalage entier, puis produit son écriture normalisée. Refuse espaces interdits, WBS invalide et suffixe non reconnu.
 Public Function ParsePredecessorToken( _
     ByVal token As String, _
     ByRef predWbs As String, _
@@ -363,6 +295,12 @@ Public Function ParsePredecessorToken( _
             Exit Function
         End If
 
+        If CDbl(lagText) <> Fix(CDbl(lagText)) Then
+            PredecessorParser_SetError errText, errTextFrench, _
+                "DIAG.PARSER.PREDECESSOR.INVALID_LAG", _
+                TextCatalog_Arguments("Value", lagText)
+            Exit Function
+        End If
         lagVal = CLng(lagText)
     End If
 
@@ -377,6 +315,8 @@ Public Function ParsePredecessorToken( _
 
 End Function
 
+
+' Formate le diagnostic de lecture en anglais et, si demandé, en français à partir de la même clé de message.
 Private Sub PredecessorParser_SetError( _
     ByRef englishText As String, _
     ByRef frenchText As Variant, _
@@ -396,11 +336,7 @@ Private Sub PredecessorParser_SetError( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Contains Forbidden Whitespace sans modifier les donnees d'entree.
-' EN: Returns the Contains Forbidden Whitespace value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Repère les espaces ordinaires, tabulations et espaces insécables interdits à l'intérieur d'un prédécesseur.
 Private Function ContainsForbiddenWhitespace(ByVal textValue As String) As Boolean
 
     ContainsForbiddenWhitespace = _
@@ -409,10 +345,8 @@ Private Function ContainsForbiddenWhitespace(ByVal textValue As String) As Boole
         (InStr(1, textValue, Chr$(160), vbBinaryCompare) > 0)
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Indique si Valid Pure WBS est vrai pour le contexte courant.
-' EN: Returns whether Valid Pure WBS is true for the current context.
-'------------------------------------------------------------------------------
+
+' Vérifie qu'un code ne contient que des groupes de chiffres séparés par des points.
 Private Function IsValidPureWBS(ByVal wbsText As String) As Boolean
 
     Dim reWBS As Object
@@ -424,30 +358,7 @@ Private Function IsValidPureWBS(ByVal wbsText As String) As Boolean
 
 End Function
 
-'=================================================
-' Parse a full Predecessors WBS cell into a collection
-' of dictionaries ready for later use.
-'
-' EACH ITEM CONTAINS
-' - Succ ID
-' - Succ WBS
-' - Pred ID
-' - Pred WBS
-' - Link Type
-' - Lag
-' - Raw Token
-'
-' RETURN
-' - True if all tokens were parsed successfully
-' - False if at least one token failed
-'
-' NOTE
-' - empty cell = valid, zero link
-'=================================================
-'------------------------------------------------------------------------------
-' FR: Analyse Predecessors Text et extrait les informations utiles.
-' EN: Parses Predecessors Text and extracts useful information.
-'------------------------------------------------------------------------------
+' Découpe les prédécesseurs séparés par des points-virgules, les analyse et rapproche leurs WBS des identifiants connus. Arrête la lecture sur une syntaxe invalide avec le contexte du successeur.
 Public Function ParsePredecessorsText( _
     ByVal succId As String, _
     ByVal succWBS As String, _

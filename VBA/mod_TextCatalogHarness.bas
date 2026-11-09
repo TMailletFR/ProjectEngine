@@ -1,8 +1,18 @@
 Attribute VB_Name = "mod_TextCatalogHarness"
 Option Explicit
 
+' Nom et mission : mod_TextCatalogHarness est le banc d'essai explicite du catalogue commun de textes et de ses usages localisés.
+' Responsabilité : il vérifie résolution des langues, paramètres nommés, diagnostics, construction unique du catalogue et indépendance des langues de domaines.
+' Entrées : catalogue, textes historiques attendus, paramètres de langue WBS et Gantt, tables WBS et contraintes avec leurs validations de saisie.
+' Sorties : résultats textuels PASS ou FAIL et diagnostics de test ; certains contrôles changent temporairement les langues et les validations de la copie utilisée.
+' Interactions : TextCatalog fournit les textes et compteurs ; les services WBS et Constraints appliquent leurs langues et le parseur fournit les erreurs de prédécesseurs.
+' Limites : ce module n'est pas appelé pour traduire une commande utilisateur ; les contrôles touchant les feuilles sont à exécuter sur copies isolées et ne prouvent pas la justesse du planning.
+
+
 ' Reusable release gate for the localization foundation.
 
+
+' Réinitialise explicitement le catalogue puis teste les recherches bilingues, les paramètres, les diagnostics et dix mille lectures sans reconstruction ; ne contrôle pas de rendu Excel.
 Public Function TextCatalogHarness_RunPureGate() As String
 
     Dim i As Long
@@ -49,6 +59,8 @@ Failed:
 
 End Function
 
+
+' Vérifie que WBS peut demander ses textes en français pendant que Gantt les demande en anglais, puis tente de restaurer les langues initiales même après un échec.
 Public Function TextCatalogHarness_RunOwnerIsolationGate() As String
 
     Dim originalWBSLanguage As String
@@ -90,6 +102,8 @@ Failed:
 
 End Function
 
+
+' Contrôle les textes ajoutés à la localisation, les diagnostics bilingues du parseur et les erreurs d'initialisation du catalogue, puis vérifie les libellés historiques à conserver.
 Public Function TextCatalogHarness_RunMission54_6DeltaGate() As String
 
     Dim predecessorWbs As String
@@ -186,6 +200,8 @@ Failed:
 
 End Function
 
+
+' Vérifie que certains libellés de diagnostics et de contraintes restent exactement sous leur forme historique anglaise dans les deux langues pour préserver les contrats existants.
 Private Sub TextCatalogHarness_AssertHistoricalDiagnosticValues()
 
     Dim messageKeys As Variant
@@ -225,6 +241,8 @@ Private Sub TextCatalogHarness_AssertHistoricalDiagnosticValues()
 
 End Sub
 
+
+' Sur une copie avec des lignes de données, applique les langues anglaise et française puis contrôle les listes et messages de validation WBS et contraintes, avant restauration des langues initiales.
 Public Function TextCatalogHarness_RunLocalizedValidationGate() As String
 
     Dim wbsTable As ListObject
@@ -307,6 +325,8 @@ Failed:
 
 End Function
 
+
+' Compare la liste, les titres et les messages d'aide et d'erreur d'une validation Excel aux textes attendus du catalogue pour la langue testée.
 Private Sub TextCatalogHarness_AssertValidation( _
     ByVal listColumn As ListColumn, _
     ByVal keyPrefix As String, _
@@ -340,6 +360,8 @@ Private Sub TextCatalogHarness_AssertValidation( _
 
 End Sub
 
+
+' Fait échouer le contrôle courant avec un message explicite lorsqu'une propriété attendue de la localisation n'est pas respectée.
 Private Sub TextCatalogHarness_Assert(ByVal condition As Boolean, ByVal message As String)
     If Not condition Then Err.Raise vbObjectError + 5490, "mod_TextCatalogHarness", message
 End Sub

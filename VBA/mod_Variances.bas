@@ -1,91 +1,15 @@
 Attribute VB_Name = "mod_Variances"
 Option Explicit
 
-'===============================================================================
-' MODULE : mod_Variances
-' DOMAINE / DOMAIN : Shared Infrastructure
-'
-' FR
-' Calcule les references baseline, rollups parent et variances, puis ecrit leurs sorties WBS.
-' Ne doit pas contourner les contrats publics des autres domaines.
-'
-' EN
-' Calculates baseline references, parent rollups and variances, then writes their WBS outputs.
-' Must not bypass public contracts owned by other domains.
-'
-' CONTRATS / CONTRACTS : Compute_And_Push_Variances
-' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : Aucun / None
-'===============================================================================
+' Nom et mission : mod_Variances établit les écarts de début, de fin et de durée entre le planning calculé et une référence de base par tâche.
+' Responsabilité : retrouver les références des feuilles, compléter celles déductibles des prédécesseurs, les agréger aux parents et publier les trois écarts WBS.
+' Entrées : hiérarchie WBS, dates et durées de référence, prédécesseurs saisis, calendrier et dates calculées.
+' Sorties : colonnes d'écart de début, de fin et de durée ; une référence impossible à établir laisse l'écart correspondant vide.
+' Interactions : l'analyseur commun interprète les liens ; les fonctions de calendrier calculent les durées et décalages ; WBSWriteGuard encadre l'écriture des trois colonnes.
+' Limites : ne réécrit pas toute la WBS et ne modifie pas les codes WBS lus. Les écarts de dates sont des différences calendaires ; les durées sont évaluées selon le calendrier de tâche.
 
 
-' ============================================================
-' VARIANCE ENGINE – HYBRID BASELINE APPROACH
-'
-' Objectif :
-' Calculer les variances Start / Finish / Duration directement
-' en VBA, sans formule Excel, pour supporter :
-' - les tâches sans baseline complète ;
-' - les tâches dont la baseline peut être reconstruite par logique ;
-' - les tâches summary / parents.
-'
-' Principe :
-'
-' 1. Référence baseline des tâches feuille
-'
-'    - Si Baseline Start + Baseline Finish existent :
-'        on utilise ces dates saisies comme référence officielle PM.
-'
-'    - Sinon, si Baseline Duration existe et que les dépendances
-'      permettent de positionner la tâche :
-'        on reconstruit une baseline théorique à partir du réseau
-'        logique déjà développé dans tbl_LOGIC_LINKS.
-'
-'    - Sinon :
-'        la variance reste vide.
-'
-'
-' 2. Référence baseline des tâches summary
-'
-'    Les parents ne doivent pas être saisis comme input planning.
-'    Leur baseline de référence est donc calculée par roll-up :
-'
-'        Start    = min(Baseline Ref Start des enfants directs/indirects)
-'        Finish   = max(Baseline Ref Finish des enfants directs/indirects)
-'        Duration = Finish - Start + 1
-'
-'
-' 3. Calcul des variances
-'
-'        Start Variance    = Calculated Start    - Baseline Ref Start
-'        Finish Variance   = Calculated Finish   - Baseline Ref Finish
-'        Duration Variance = Calculated Duration - Baseline Ref Duration
-'
-'
-' 4. Sécurité WBS
-'
-'    Le WBS est considéré comme une table input PM.
-'    Ce module NE RÉÉCRIT JAMAIS toute la table WBS.
-'    Il écrit uniquement les trois colonnes autorisées :
-'
-'        - Start Variance
-'        - Finish Variance
-'        - Duration Variance
-'
-'    Le format de ces trois colonnes est forcé en numérique "0"
-'    afin d'éviter qu'Excel transforme les jours de variance en dates
-'    type 01/01/1900 ou 12:00:00 AM.
-'
-'    La colonne WBS est uniquement lue. Si nécessaire, elle est
-'    normalisée en mémoire uniquement ("," -> ".") pour fiabiliser
-'    les comparaisons parent/enfant.
-'
-' ============================================================
-
-
-'------------------------------------------------------------------------------
-' FR: Calcule And Push Variances pour le moteur variance calculation.
-' EN: Computes And Push Variances for the variance calculation engine.
-'------------------------------------------------------------------------------
+' Construit les références des tâches et synthèses puis prépare et publie les trois colonnes d'écarts WBS. Signale les erreurs de préparation à la console et les propage.
 Public Sub Compute_And_Push_Variances(Optional ByVal consoleMessages As Collection)
 
     Dim perfScope As clsPerfScope
@@ -180,12 +104,7 @@ ErrHandler:
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Construit la map Variance Build WBS Indexes a partir des donnees fournies par l'appelant.
-' EN: Builds the Variance Build WBS Indexes map from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Indexe les lignes par identifiant et code WBS, puis distingue parents, enfants directs et feuilles à partir de la hiérarchie présente.
 Private Sub Variance_BuildWbsIndexes( _
     ByVal tblWBS As ListObject, _
     ByVal mapWBS As Object, _
@@ -249,11 +168,7 @@ Private Sub Variance_BuildWbsIndexes( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Construit la collection Variance Build Leaf Baseline References a partir des donnees fournies par l'appelant.
-' EN: Builds the Variance Build Leaf Baseline References collection from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Retient les dates de référence saisies des feuilles ou reconstruit une référence lorsque durée et prédécesseurs feuilles résolus le permettent. Respecte les types de liens, décalages et calendriers sans forcer une référence manquante.
 Private Sub Variance_BuildLeafBaselineReferences( _
     ByVal tblWBS As ListObject, _
     ByVal mapWBS As Object, _
@@ -414,11 +329,7 @@ NextRemainingTask:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Propage ou agrege la map Variance Rollup Parent Baseline References selon les relations du reseau courant.
-' EN: Propagates or rolls up the Variance Rollup Parent Baseline References map through current network relations.
-'------------------------------------------------------------------------------
-
+' Remonte aux parents le début le plus tôt et la fin la plus tardive des enfants disposant d'une référence, puis calcule leur durée selon le calendrier.
 Private Sub Variance_RollupParentBaselineReferences( _
     ByVal tblWBS As ListObject, _
     ByVal mapWBS As Object, _
@@ -505,11 +416,7 @@ Private Sub Variance_RollupParentBaselineReferences( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Construit la map Variance Build Output Arrays a partir des donnees fournies par l'appelant.
-' EN: Builds the Variance Build Output Arrays map from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Prépare les écarts entre dates calculées et références disponibles : différences de dates pour début et fin, différence de durées de travail pour la durée.
 Private Sub Variance_BuildOutputArrays( _
     ByVal tblWBS As ListObject, _
     ByVal mapWBS As Object, _
@@ -559,13 +466,7 @@ Private Sub Variance_BuildOutputArrays( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ecrit ou synchronise Variance Write Output Arrays To WBS dans le stockage possede par le domaine.
-' EN: Writes or synchronizes Variance Write Output Arrays To WBS in the store owned by the domain.
-' FR - Effet de bord : ecrit dans une table Excel detenue par le workflow.
-' EN - Side effect: writes to an Excel table owned by the workflow.
-'------------------------------------------------------------------------------
-
+' Écrit uniquement les trois colonnes d'écarts au format entier dans une autorisation WBS ciblée, puis referme cette autorisation, y compris après une erreur d'écriture.
 Private Sub Variance_WriteOutputArraysToWBS( _
     ByVal tblWBS As ListObject, _
     ByRef outSV() As Variant, _
@@ -605,10 +506,7 @@ ErrHandler:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Normalise WBSCode dans un format exploitable.
-' EN: Normalizes WBSCode into a usable format.
-'------------------------------------------------------------------------------
+' Uniformise en mémoire les séparateurs d'un code WBS et retire ses espaces de bord sans modifier la cellule source.
 Private Function NormalizeWBSCode(ByVal value As String) As String
 
     value = Trim$(CStr(value))
@@ -617,10 +515,7 @@ Private Function NormalizeWBSCode(ByVal value As String) As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne Parent WBSCode depuis le contexte variance calculation.
-' EN: Returns Parent WBSCode from the variance calculation context.
-'------------------------------------------------------------------------------
+' Retrouve le niveau WBS immédiatement supérieur pour relier les lignes à leurs parents.
 Private Function GetParentWBSCode(ByVal wbsCode As String) As String
 
     Dim p As Long
@@ -636,10 +531,7 @@ Private Function GetParentWBSCode(ByVal wbsCode As String) As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Analyse Predecessor Wbs Tokens et extrait les informations utiles.
-' EN: Parses Predecessor Wbs Tokens and extracts useful information.
-'------------------------------------------------------------------------------
+' Sépare les prédécesseurs saisis par points-virgules et conserve les éléments non vides pour leur interprétation par l'analyseur commun.
 Private Function ParsePredecessorWbsTokens(ByVal predText As String) As Collection
 
     Dim result As Collection

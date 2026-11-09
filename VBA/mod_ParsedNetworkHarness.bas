@@ -1,28 +1,15 @@
 Attribute VB_Name = "mod_ParsedNetworkHarness"
 Option Explicit
 
-'===============================================================================
-' MODULE : mod_ParsedNetworkHarness
-' DOMAINE / DOMAIN : Validation Harnesses
-'
-' FR
-' Harnais de preuve du contrat Parsed Network sur des copies de test.
-' N'appartient a aucun workflow produit et ne doit pas etre appele en usage normal.
-'
-' EN
-' Proof harness for the Parsed Network contract on test copies.
-' Is not production workflow code and must not run during normal use.
-'
-' CONTRATS / CONTRACTS : ParsedPlanningNetworkHarness_Smoke
-' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : Aucun / None
-'===============================================================================
+' Nom et mission : mod_ParsedNetworkHarness contrôle explicitement la lecture structurée de la table des liens logiques.
+' Responsabilité : compare les liens analysés aux lignes physiques de tbl_LOGIC_LINKS et teste le refus d'ajout au réseau retourné.
+' Entrées : table des liens de CALC sur une copie de test et correspondance canonique de ses colonnes.
+' Sorties : verdict textuel PASS ou FAIL avec la première erreur rencontrée.
+' Interactions : ParsedPlanningNetwork_ParseTable produit les objets clsParsedPlanningNetwork et clsParsedPlanningLink ; CanonicalIdentity résout les colonnes sources.
+' Limites : outil hors workflow produit ; vérifie la fidélité de lecture, l'ordre et un contrat de non-mutation, pas la validité métier des dépendances ni leur absence de cycle.
 
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Parsed Planning Network Harness Smoke et signale toute divergence au harnais.
-' EN: Verifies the Parsed Planning Network Harness Smoke contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Compare chaque lien analysé à sa ligne source, y compris les valeurs par défaut de type et de décalage, puis exige que le réseau refuse Add sans changer sa taille.
 Public Function ParsedPlanningNetworkHarness_Smoke() As String
 
     Dim tblLinks As ListObject
@@ -86,11 +73,7 @@ Fail:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Parsed Planning Network Harness Assert et signale toute divergence au harnais.
-' EN: Verifies the Parsed Planning Network Harness Assert contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Lève une erreur identifiant le contrat de lecture non respecté pour faire échouer le harnais.
 Private Sub ParsedPlanningNetworkHarness_Assert(ByVal condition As Boolean, ByVal contractName As String)
     If Not condition Then Err.Raise vbObjectError + 3290, "ParsedPlanningNetworkHarness", contractName
 End Sub

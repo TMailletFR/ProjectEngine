@@ -9,8 +9,15 @@ Attribute VB_PredeclaredId = False
 Attribute VB_Exposed = False
 Option Explicit
 
+' Nom et mission : clsDashboardReadContext rassemble les sources déjà préparées pour une lecture Dashboard.
+' Responsabilité : conserver ensemble les références WBS et CALC, leurs correspondances de colonnes et la projection S-Curve d'un même contexte.
+' Entrées : objets préparés par mod_DashboardReadContext lors de la création du contexte.
+' Sorties : propriétés donnant accès aux mêmes tables, dictionnaires et projection, sans nouvelle recherche dans le classeur.
+' Interactions : le service de contexte initialise l'objet ; les lecteurs Dashboard réutilisent ses références pour accéder aux sources cohérentes fournies.
+' Limites : aucun calcul ni orchestration ; les propriétés sont sans setter public mais renvoient les objets d'origine, pas des copies immuables.
+
+
 '===============================================================================
-' MODULE : clsDashboardReadContext
 ' DOMAINE / DOMAIN : Dashboard
 '
 ' FR
@@ -32,11 +39,7 @@ Private mWbsColumns As Object
 Private mCalcColumns As Object
 Private mSCurveProjection As Object
 
-'------------------------------------------------------------------------------
-' FR: Initialise la map Dashboard Read Context et en prend une copie conforme au contrat du composant.
-' EN: Initializes the Dashboard Read Context map and takes a contract-compliant copy of its input.
-'------------------------------------------------------------------------------
-
+' Réunit les tables, cartes de colonnes et projection S-Curve reçues dans un contexte partagé de lecture, sans les copier ni les recalculer.
 Friend Sub InitializeDashboardReadContext( _
     ByVal wbsTable As ListObject, _
     ByVal calcTable As ListObject, _
@@ -52,47 +55,27 @@ Friend Sub InitializeDashboardReadContext( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la reference Wbs Table sans modifier les donnees d'entree.
-' EN: Returns the Wbs Table reference without mutating input data.
-'------------------------------------------------------------------------------
-
+' Fournit la table WBS déjà résolue pour ce contexte de lecture Dashboard.
 Public Property Get WbsTable() As ListObject
     Set WbsTable = mWbsTable
 End Property
 
-'------------------------------------------------------------------------------
-' FR: Retourne la reference Calc Table sans modifier les donnees d'entree.
-' EN: Returns the Calc Table reference without mutating input data.
-'------------------------------------------------------------------------------
-
+' Fournit la table CALC du contexte sans refaire sa recherche dans les feuilles.
 Public Property Get CalcTable() As ListObject
     Set CalcTable = mCalcTable
 End Property
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Wbs Columns sans modifier les donnees d'entree.
-' EN: Returns the Wbs Columns map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Expose la correspondance de colonnes WBS préparée lors de l'initialisation, par référence au même objet.
 Public Property Get WbsColumns() As Object
     Set WbsColumns = mWbsColumns
 End Property
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Calc Columns sans modifier les donnees d'entree.
-' EN: Returns the Calc Columns map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Expose la correspondance de colonnes CALC pour les lecteurs qui partagent ce contexte.
 Public Property Get CalcColumns() As Object
     Set CalcColumns = mCalcColumns
 End Property
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map S Curve Projection sans modifier les donnees d'entree.
-' EN: Returns the S Curve Projection map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Fournit la projection S-Curve déjà associée au contexte au lieu de demander une nouvelle préparation.
 Public Property Get SCurveProjection() As Object
     Set SCurveProjection = mSCurveProjection
 End Property

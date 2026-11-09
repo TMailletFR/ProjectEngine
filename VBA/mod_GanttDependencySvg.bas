@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_GanttDependencySvg"
 Option Explicit
 
+' Nom et mission : mod_GanttDependencySvg matérialise les dépendances du Gantt dans une image SVG unique.
+' Responsabilité : conserve les tracés logiques, suit les liens à reprendre et publie leur image avec ses signatures de géométrie et son cache persistant.
+' Entrées : tracés fournis par le moteur de dépendances, formes de tâches présentes sur GANTT, mode de vue et échelle temporelle.
+' Sorties : image des liens, cache dans __PE_SVG_CACHE, états de validité et exports de diagnostic.
+' Interactions : mod_GanttDependencyRenderer fournit les tracés communs aux rendus SVG et Excel ; clsGanttDependencyRoute porte les segments ; le profileur mesure les phases.
+' Limites : ne calcule ni les dates ni les règles de routage ; le rendu historique reste un recours explicite, et les contrôles de signatures ne remplacent pas une inspection visuelle complète.
+
+
 '===============================================================================
-' MODULE : mod_GanttDependencySvg
 ' DOMAIN : Gantt dependency projection
 '
 ' Owns the SVG materialization of canonical logical routes. The historical
@@ -21,7 +28,7 @@ Private Const SVG_LINE_WEIGHT As Double = 1#
 Private Const SVG_ARROW_LENGTH As Double = 8#
 Private Const SVG_ARROW_HALF_WIDTH As Double = 3.6
 Private Const SVG_CACHE_SHEET_NAME As String = "__PE_SVG_CACHE"
-Private Const SVG_CACHE_VERSION As String = "SVG_ROUTE_CACHE_V2"
+Private Const SVG_CACHE_VERSION As String = "SVG_ROUTE_CACHE_V3"
 Private Const SVG_CACHE_ALT_PREFIX As String = "ProjectEngineSvgCache|"
 Private Const SVG_CACHE_TAG_SIGNATURE As String = "PE_SVG_CACHE_SIGNATURE"
 
@@ -32,6 +39,8 @@ Private gRoutesById As Object
 Private gDirtyLinkIds As Object
 Private gFullModelDirty As Boolean
 Private gLastContentHash As String
+' Published viewport in the existing route cache; routes remain in worksheet points.
+Private gLayerCanvas As Variant
 Private gLastTaskGeometrySignature As String
 Private gLastTaskGeometryByShape As Object
 Private gLastFallbackReason As String
@@ -41,6 +50,8 @@ Private gInsertionCount As Long
 Private gFallbackCount As Long
 Private gLastDirtyLinkCount As Long
 
+
+' Reconnaît l'image définitive des dépendances et les images intermédiaires utilisées pendant son remplacement.
 Public Function GanttDependencySvg_IsLayerName(ByVal shapeName As String) As Boolean
 
     GanttDependencySvg_IsLayerName = _
@@ -49,6 +60,8 @@ Public Function GanttDependencySvg_IsLayerName(ByVal shapeName As String) As Boo
 
 End Function
 
+
+' Enregistre le mode de rendu demandé et refuse les valeurs inconnues. Le choix historique devient immédiatement actif et masque l'image SVG existante.
 Public Sub GanttDependencySvg_SetRenderMode(ByVal renderMode As String)
 
     Dim ws As Worksheet
@@ -73,6 +86,8 @@ Public Sub GanttDependencySvg_SetRenderMode(ByVal renderMode As String)
 
 End Sub
 
+
+' Indique si le prochain rendu doit privilégier SVG, indépendamment du mode actuellement matérialisé.
 Public Function GanttDependencySvg_IsRequested() As Boolean
 
     EnsureModeInitialized
@@ -80,6 +95,8 @@ Public Function GanttDependencySvg_IsRequested() As Boolean
 
 End Function
 
+
+' Indique si l'état de rendu actif est déclaré SVG, sans inspecter l'image de la feuille.
 Public Function GanttDependencySvg_IsActive() As Boolean
 
     EnsureModeInitialized
@@ -87,6 +104,8 @@ Public Function GanttDependencySvg_IsActive() As Boolean
 
 End Function
 
+
+' Vérifie la présence de la forme portant le nom de l'image SVG définitive sur la feuille fournie.
 Public Function GanttDependencySvg_HasLayer(ByVal ws As Worksheet) As Boolean
 
     Dim shp As Shape
@@ -96,6 +115,8 @@ Public Function GanttDependencySvg_HasLayer(ByVal ws As Worksheet) As Boolean
 
 End Function
 
+
+' Expose le mode actuellement retenu après initialisation, qui peut différer du mode demandé après un échec SVG.
 Public Function GanttDependencySvg_GetActiveMode() As String
 
     EnsureModeInitialized
@@ -103,10 +124,14 @@ Public Function GanttDependencySvg_GetActiveMode() As String
 
 End Function
 
+
+' Restitue le dernier motif mémorisé de refus, d'invalidation ou de recours au rendu historique.
 Public Function GanttDependencySvg_GetFallbackReason() As String
     GanttDependencySvg_GetFallbackReason = gLastFallbackReason
 End Function
 
+
+' Prépare une seule fois l'état de session : SVG demandé, rendu historique actif et modèle à reconstruire.
 Private Sub EnsureModeInitialized()
 
     If gModeInitialized Then Exit Sub
@@ -118,6 +143,8 @@ Private Sub EnsureModeInitialized()
 
 End Sub
 
+
+' Rend obsolètes les repères de géométrie et impose une reprise complète du modèle ; les tracés peuvent être conservés sur demande.
 Public Sub GanttDependencySvg_Invalidate( _
     Optional ByVal reason As String = "", _
     Optional ByVal discardRoutes As Boolean = True)
@@ -137,6 +164,8 @@ Public Sub GanttDependencySvg_Invalidate( _
 
 End Sub
 
+
+' Retire les signatures de l'image et remplace le contenu du cache persistant par un marqueur d'invalidation, puis invalide les tracés en mémoire.
 Public Sub GanttDependencySvg_InvalidatePersistentCache( _
     ByVal ws As Worksheet, _
     Optional ByVal reason As String = "")
@@ -172,6 +201,8 @@ Public Sub GanttDependencySvg_InvalidatePersistentCache( _
 
 End Sub
 
+
+' Vide le registre des tracés et les repères de géométrie pour recevoir une nouvelle construction complète des dépendances.
 Public Sub GanttDependencySvg_BeginFullModel()
 
     EnsureModeInitialized
@@ -184,6 +215,8 @@ Public Sub GanttDependencySvg_BeginFullModel()
 
 End Sub
 
+
+' Mémorise comme état attendu l'absence de liens visibles en échelle agrégée et enregistre l'échelle avec la géométrie courante ; les anciennes routes journalières peuvent rester stockées.
 Public Sub GanttDependencySvg_AcceptAggregatedScaleHidden(ByVal ws As Worksheet)
 
     Dim cacheWs As Worksheet, metadata(1 To 2, 1 To 2) As Variant
@@ -198,6 +231,8 @@ Public Sub GanttDependencySvg_AcceptAggregatedScaleHidden(ByVal ws As Worksheet)
     Profiler_RecordOperation "GanttDependencySvgAggregatedScaleHidden", 1, 0#
 End Sub
 
+
+' Installe en mémoire un modèle SVG vide et masqué associé à la géométrie fournie, sans modifier elle-même les formes Excel.
 Private Sub SetAggregatedHiddenState(ByVal ws As Worksheet, ByVal geometrySignature As String)
     EnsureModeInitialized
     Set gRoutesById = CreateObject("Scripting.Dictionary")
@@ -210,6 +245,8 @@ Private Sub SetAggregatedHiddenState(ByVal ws As Worksheet, ByVal geometrySignat
     gActiveMode = SVG_MODE
 End Sub
 
+
+' Remplace le tracé d'un lien dans le registre, ou le retire s'il ne contient aucun segment. Un tracé enregistré est retiré de la liste des liens à reprendre.
 Public Sub GanttDependencySvg_StoreRoute(ByVal route As clsGanttDependencyRoute)
 
     Dim perfScope As clsPerfScope
@@ -236,6 +273,8 @@ Public Sub GanttDependencySvg_StoreRoute(ByVal route As clsGanttDependencyRoute)
 
 End Sub
 
+
+' Indique si le registre en mémoire contient au moins un tracé de dépendance.
 Public Function GanttDependencySvg_HasRoutes() As Boolean
 
     GanttDependencySvg_HasRoutes = Not gRoutesById Is Nothing
@@ -243,6 +282,8 @@ Public Function GanttDependencySvg_HasRoutes() As Boolean
 
 End Function
 
+
+' Recherche un lien précis dans le registre des tracés déjà construits.
 Public Function GanttDependencySvg_HasRoute(ByVal linkId As String) As Boolean
 
     If gRoutesById Is Nothing Then Exit Function
@@ -250,6 +291,8 @@ Public Function GanttDependencySvg_HasRoute(ByVal linkId As String) As Boolean
 
 End Function
 
+
+' Demande la reconstruction si le registre est absent, si le modèle entier est invalidé ou si ce lien est marqué à reprendre.
 Public Function GanttDependencySvg_ShouldRebuildRoute(ByVal linkId As String) As Boolean
 
     If gRoutesById Is Nothing Then
@@ -264,6 +307,8 @@ Public Function GanttDependencySvg_ShouldRebuildRoute(ByVal linkId As String) As
 
 End Function
 
+
+' Supprime les tracés qui ne correspondent plus aux liens attendus et marque les liens modifiés pour leur reconstruction.
 Public Sub GanttDependencySvg_ReconcileRouteIds( _
     ByVal expectedRouteIds As Object, _
     ByVal changedRouteIds As Object)
@@ -293,6 +338,8 @@ Public Sub GanttDependencySvg_ReconcileRouteIds( _
 
 End Sub
 
+
+' Ajoute les identifiants fournis à l'ensemble des liens dont le tracé doit être recalculé.
 Public Sub GanttDependencySvg_MarkLinksDirty(ByVal linkIds As Object)
 
     Dim linkId As Variant
@@ -310,6 +357,8 @@ Public Sub GanttDependencySvg_MarkLinksDirty(ByVal linkIds As Object)
 
 End Sub
 
+
+' Autorise la réutilisation de l'image journalière seulement si les tracés, les flèches, la géométrie des tâches et les dimensions de l'image restent compatibles. Réaffiche alors cette image et active le mode SVG.
 Public Function GanttDependencySvg_CanReuseVisibleDayLayer(ByVal ws As Worksheet) As Boolean
 
     Dim shp As Shape
@@ -321,6 +370,7 @@ Public Function GanttDependencySvg_CanReuseVisibleDayLayer(ByVal ws As Worksheet
         If gDirtyLinkIds.Count > 0 Then Exit Function
     End If
     If Not GanttDependencySvg_HasRoutes() Then Exit Function
+    If Not IsArray(gLayerCanvas) Then Exit Function
     If Not GanttDependencySvg_IsTaskGeometryCurrent(ws) Then
         gFullModelDirty = True
         gLastFallbackReason = "TaskGeometryChangedRequiresRouteRebuild"
@@ -337,14 +387,15 @@ Public Function GanttDependencySvg_CanReuseVisibleDayLayer(ByVal ws As Worksheet
         Exit Function
     End If
 
-    If shp.Visible <> msoTrue Then shp.Visible = msoTrue
-    gLayerVisible = True
+    GanttDependencySvg_SetVisible ws, (GetGanttViewMode() <> "SUMMARY")
     gActiveMode = SVG_MODE
     Profiler_RecordOperation "GanttDependencySvgDayReuse", 1, 0#
     GanttDependencySvg_CanReuseVisibleDayLayer = True
 
 End Function
 
+
+' Expose la longueur et la demi-largeur utilisées pour dessiner les pointes de flèche SVG.
 Public Function GanttDependencySvg_ArrowheadDimensions() As Variant
 
     Dim outArr(1 To 1, 1 To 2) As Variant
@@ -355,6 +406,8 @@ Public Function GanttDependencySvg_ArrowheadDimensions() As Variant
 
 End Function
 
+
+' Place l'image SVG visible au premier plan si elle est recouverte par d'autres formes.
 Public Sub GanttDependencySvg_EnsureFrontLayer(ByVal ws As Worksheet)
 
     Dim shp As Shape
@@ -367,6 +420,8 @@ Public Sub GanttDependencySvg_EnsureFrontLayer(ByVal ws As Worksheet)
 
 End Sub
 
+
+' Enregistre un modèle sans dépendance en supprimant l'image et en marquant le cache vide. Une erreur laisse le modèle à reconstruire.
 Public Sub GanttDependencySvg_AcceptEmptyModel(ByVal ws As Worksheet)
 
     Dim layer As Shape
@@ -393,6 +448,7 @@ Public Sub GanttDependencySvg_AcceptEmptyModel(ByVal ws As Worksheet)
     End If
 
     gLastContentHash = vbNullString
+    gLayerCanvas = Empty
     gLastFallbackReason = vbNullString
     gLastDirtyLinkCount = 0
     gFullModelDirty = False
@@ -407,6 +463,8 @@ Failed:
 
 End Sub
 
+
+' Affiche ou masque l'image SVG existante et mémorise sa visibilité, sans la créer ni recalculer ses tracés.
 Public Sub GanttDependencySvg_SetVisible(ByVal ws As Worksheet, ByVal makeVisible As Boolean)
 
     Dim shp As Shape
@@ -421,6 +479,8 @@ Public Sub GanttDependencySvg_SetVisible(ByVal ws As Worksheet, ByVal makeVisibl
 
 End Sub
 
+
+' Recharge les tracés persistés après contrôle de version, d'échelle, de signatures et de structure. L'acceptation optionnelle d'une géométrie de tâches ancienne laisse le modèle à reconstruire.
 Public Function GanttDependencySvg_TryHydratePersistentCache( _
     ByVal ws As Worksheet, _
     Optional ByVal allowStaleTaskGeometry As Boolean = False) As Boolean
@@ -441,6 +501,7 @@ Public Function GanttDependencySvg_TryHydratePersistentCache( _
     Dim taskGeometrySignature As String
     Dim currentTaskGeometrySignature As String
     Dim staleTaskGeometry As Boolean
+    Dim canvas As Variant
 
     Set perfScope = Profiler_BeginScope("GanttDependencySvg_HydrateCache", "Dependency SVG")
     EnsureModeInitialized
@@ -536,7 +597,13 @@ Public Function GanttDependencySvg_TryHydratePersistentCache( _
     If routeById.Count = 0 Or segmentCount = 0 Then Exit Function
     If SvgCacheNumber(arr(2, 7)) <> routeById.Count Or SvgCacheNumber(arr(2, 8)) <> segmentCount Then Exit Function
     ' Validate with the same signature used when persisting routes, before publication.
-    If BuildRouteSnapshotSignature(contentHash, routeById) <> signature Then
+    If UBound(arr, 2) < 13 Then Exit Function
+    If Not IsNumeric(arr(2, 10)) Or Not IsNumeric(arr(2, 11)) Or _
+       Not IsNumeric(arr(2, 12)) Or Not IsNumeric(arr(2, 13)) Then Exit Function
+    canvas = Array(SvgCacheNumber(arr(2, 10)), SvgCacheNumber(arr(2, 11)), _
+        SvgCacheNumber(arr(2, 12)), SvgCacheNumber(arr(2, 13)))
+    If canvas(2) <= 0 Or canvas(3) <= 0 Then Exit Function
+    If BuildRouteSnapshotSignature(contentHash, routeById, canvas) <> signature Then
         gLastFallbackReason = "SvgCacheRouteSignatureMismatch"
         Exit Function
     End If
@@ -545,12 +612,12 @@ Public Function GanttDependencySvg_TryHydratePersistentCache( _
     Set gDirtyLinkIds = CreateObject("Scripting.Dictionary")
     gFullModelDirty = staleTaskGeometry
     gLastContentHash = contentHash
+    gLayerCanvas = canvas
     gLastTaskGeometrySignature = taskGeometrySignature
     Set gLastTaskGeometryByShape = GanttDependencySvg_BuildTaskGeometryMap(ws)
     gLastFallbackReason = ""
-    gLayerVisible = True
     gActiveMode = SVG_MODE
-    If layer.Visible <> msoTrue Then layer.Visible = msoTrue
+    GanttDependencySvg_SetVisible ws, (GetGanttViewMode() <> "SUMMARY")
 
     Profiler_RecordOperation "GanttDependencySvgCacheHydrated", routeById.Count, 0#
     Profiler_RecordOperation "GanttDependencySvgCacheHydratedSegments", segmentCount, 0#
@@ -562,6 +629,8 @@ Failed:
 
 End Function
 
+
+' Publie les tracés en réutilisant l'image inchangée ou en insérant une nouvelle image, puis persiste le cache. Bloque les reprises locales qui ne couvrent pas les changements de géométrie et mémorise tout échec de publication.
 Public Function GanttDependencySvg_TryCommit( _
     ByVal ws As Worksheet, _
     Optional ByVal affectedIds As Object = Nothing, _
@@ -588,6 +657,8 @@ Public Function GanttDependencySvg_TryCommit( _
     Dim taskGeometryByShape As Object
     Dim dirtyRouteCount As Long
     Dim cleanRouteCount As Long
+    Dim canvas As Variant, observedCanvas As Variant
+    Dim insertionAttempt As Long, stagedSvgText As String
 
     Set perfScope = Profiler_BeginScope("GanttDependencySvg_TryCommit", "Dependency SVG")
     EnsureModeInitialized
@@ -620,9 +691,6 @@ Public Function GanttDependencySvg_TryCommit( _
     Set stageScope = Profiler_BeginScope("DependencySvg_HashSvgText", "Dependency SVG")
     contentHash = StableTextHash(svgText)
     Set stageScope = Nothing
-    Set stageScope = Profiler_BeginScope("DependencySvg_BuildRouteSignature", "Dependency SVG")
-    cacheSignature = BuildRouteSnapshotSignature(contentHash)
-    Set stageScope = Nothing
     Set stageScope = Profiler_BeginScope("DependencySvg_TaskGeometrySignature", "Dependency SVG")
     taskGeometrySignature = GanttDependencySvg_CurrentTaskGeometrySnapshot(ws, taskGeometryByShape)
     Set stageScope = Nothing
@@ -640,7 +708,7 @@ Public Function GanttDependencySvg_TryCommit( _
     Set oldLayer = GetLayerShape(ws)
     Set stageScope = Nothing
     If Not oldLayer Is Nothing Then
-        If contentHash = gLastContentHash Then
+        If contentHash = gLastContentHash And IsArray(gLayerCanvas) Then
             If Len(gLastTaskGeometrySignature) > 0 Then
                 If gLastTaskGeometrySignature <> taskGeometrySignature Then
                     If Not GanttDependencySvg_IsRebuildCoverageComplete( _
@@ -653,16 +721,15 @@ Public Function GanttDependencySvg_TryCommit( _
                     Profiler_RecordOperation "GanttDependencySvgUnchangedRoutesGeometryCovered", 1, 0#
                 End If
             End If
-            Set stageScope = Profiler_BeginScope("DependencySvg_PositionPicture", "Dependency SVG")
-            ApplyLayerPhysicalState oldLayer, minX, minY, maxX - minX, maxY - minY
-            Set stageScope = Nothing
+            If Not GanttDependencySvg_IsLayerPhysicalStateCurrent(ws) Then GoTo StageNewLayer
             gFullModelDirty = False
             Set gDirtyLinkIds = CreateObject("Scripting.Dictionary")
             gLastDirtyLinkCount = 0
-            gLayerVisible = True
+            gLayerVisible = (GetGanttViewMode() <> "SUMMARY")
             gActiveMode = SVG_MODE
             gLastTaskGeometrySignature = taskGeometrySignature
             Set gLastTaskGeometryByShape = taskGeometryByShape
+            cacheSignature = BuildRouteSnapshotSignature(contentHash)
             ApplyLayerCacheSignature oldLayer, cacheSignature
             Set stageScope = Profiler_BeginScope("DependencySvg_PersistCache", "Dependency SVG")
             SavePersistentRouteCache ws, contentHash, cacheSignature
@@ -673,26 +740,43 @@ Public Function GanttDependencySvg_TryCommit( _
         End If
     End If
 
-    Set stageScope = Profiler_BeginScope("DependencySvg_WriteTempFile", "Dependency SVG")
-    tempPath = WriteSvgTempFile(svgText)
-    Set stageScope = Nothing
+StageNewLayer:
     layerWidth = maxX - minX
     layerHeight = maxY - minY
     If layerWidth < 1# Then layerWidth = 1#
     If layerHeight < 1# Then layerHeight = 1#
 
+    canvas = Array(minX, minY, layerWidth, layerHeight)
+    stagedSvgText = svgText
     stagingName = SVG_STAGING_PREFIX & CStr(gGenerationCount + 1)
-    Set stageScope = Profiler_BeginScope("DependencySvg_AddPicture", "Dependency SVG")
-    Set newLayer = ws.Shapes.AddPicture( _
-        tempPath, msoFalse, msoTrue, _
-        minX, minY, layerWidth, layerHeight)
-    Set stageScope = Nothing
-    Set stageScope = Profiler_BeginScope("DependencySvg_PositionPicture", "Dependency SVG")
-    newLayer.Name = stagingName
-    newLayer.LockAspectRatio = msoFalse
-    newLayer.Placement = xlFreeFloating
-    newLayer.Visible = msoFalse
-    Set stageScope = Nothing
+    ' Preserve absolute routes when Excel quantizes the image frame at the active DPI.
+    For insertionAttempt = 1 To 3
+        Set stageScope = Profiler_BeginScope("DependencySvg_WriteTempFile", "Dependency SVG")
+        tempPath = WriteSvgTempFile(stagedSvgText)
+        Set stageScope = Nothing
+        Set stageScope = Profiler_BeginScope("DependencySvg_AddPicture", "Dependency SVG")
+        Set newLayer = ws.Shapes.AddPicture( _
+            tempPath, msoFalse, msoTrue, _
+            minX, minY, layerWidth, layerHeight)
+        gInsertionCount = gInsertionCount + 1
+        Set stageScope = Nothing
+        Set stageScope = Profiler_BeginScope("DependencySvg_PositionPicture", "Dependency SVG")
+        newLayer.Name = stagingName
+        newLayer.LockAspectRatio = msoFalse
+        newLayer.Placement = xlFreeFloating
+        newLayer.Visible = msoFalse
+        Set stageScope = Nothing
+        observedCanvas = Array(CDbl(newLayer.Left), CDbl(newLayer.Top), _
+            CDbl(newLayer.Width), CDbl(newLayer.Height))
+        If CanvasBoundsMatch(observedCanvas, canvas) Then Exit For
+        newLayer.Delete
+        Set newLayer = Nothing
+        DeleteTempFile tempPath
+        canvas = observedCanvas
+        stagedSvgText = BuildCalibratedSvgDocument(svgText, minX, minY, canvas)
+    Next insertionAttempt
+    If newLayer Is Nothing Then Err.Raise 5, "GanttDependencySvg_TryCommit", "SvgCanvasUnstable"
+    cacheSignature = BuildRouteSnapshotSignature(contentHash, gRoutesById, canvas)
 
     Set stageScope = Profiler_BeginScope("DependencySvg_DeleteExistingPicture", "Dependency SVG")
     If Not oldLayer Is Nothing Then oldLayer.Delete
@@ -701,6 +785,7 @@ Public Function GanttDependencySvg_TryCommit( _
     newLayer.Name = SVG_LAYER_NAME
     ApplyLayerCacheSignature newLayer, cacheSignature
     newLayer.Visible = msoTrue
+    If GetGanttViewMode() = "SUMMARY" Then newLayer.Visible = msoFalse
     Set stageScope = Nothing
 
     Set stageScope = Profiler_BeginScope("DependencySvg_CleanupTempResources", "Dependency SVG")
@@ -708,15 +793,15 @@ Public Function GanttDependencySvg_TryCommit( _
     Set stageScope = Nothing
     Set stageScope = Profiler_BeginScope("DependencySvg_FinalizeState", "Dependency SVG")
     gGenerationCount = gGenerationCount + 1
-    gInsertionCount = gInsertionCount + 1
     gLastContentHash = contentHash
+    gLayerCanvas = canvas
     gLastTaskGeometrySignature = taskGeometrySignature
     Set gLastTaskGeometryByShape = taskGeometryByShape
     gLastFallbackReason = ""
     gFullModelDirty = False
     Set gDirtyLinkIds = CreateObject("Scripting.Dictionary")
     gLastDirtyLinkCount = 0
-    gLayerVisible = True
+    gLayerVisible = (newLayer.Visible = msoTrue)
     gActiveMode = SVG_MODE
     Set stageScope = Nothing
     Set stageScope = Profiler_BeginScope("DependencySvg_PersistCache", "Dependency SVG")
@@ -735,6 +820,7 @@ CleanExit:
     Exit Function
 
 Failed:
+    GanttDependencySvg_TryCommit = False
     gFallbackCount = gFallbackCount + 1
     gLastFallbackReason = "SvgCommitError_" & CStr(Err.Number)
     gActiveMode = HISTORICAL_MODE
@@ -747,6 +833,8 @@ Failed:
 
 End Function
 
+
+' Vérifie que chaque forme de tâche modifiée appartient au périmètre local et que tous les liens incidents conservés ont été reconstruits.
 Private Function GanttDependencySvg_IsRebuildCoverageComplete( _
     ByVal currentByShape As Object, ByVal affectedIds As Object, _
     ByVal rowById As Object, ByVal rebuiltLinks As Object) As Boolean
@@ -803,6 +891,8 @@ Private Function GanttDependencySvg_IsRebuildCoverageComplete( _
     GanttDependencySvg_IsRebuildCoverageComplete = True
 End Function
 
+
+' Masque SVG et déclare le rendu historique actif en conservant le motif fourni ; ne dessine pas les segments historiques.
 Public Sub GanttDependencySvg_ActivateHistorical(ByVal ws As Worksheet, Optional ByVal reason As String = "")
 
     EnsureModeInitialized
@@ -815,6 +905,8 @@ Public Sub GanttDependencySvg_ActivateHistorical(ByVal ws As Worksheet, Optional
 
 End Sub
 
+
+' Accepte la géométrie courante comme référence seulement si les segments historiques correspondent aux tracés en mémoire.
 Public Sub GanttDependencySvg_AcceptHistoricalProjection(ByVal ws As Worksheet)
     If gActiveMode <> HISTORICAL_MODE Then Exit Sub
     If Not GanttDependency_HistoricalRoutesAreCurrent(ws, gRoutesById, False) Then Exit Sub
@@ -823,10 +915,14 @@ Public Sub GanttDependencySvg_AcceptHistoricalProjection(ByVal ws As Worksheet)
     gFullModelDirty = False
 End Sub
 
+
+' Donne le nombre de liens représentés dans le registre en mémoire, sans compter les formes Excel.
 Public Function GanttDependencySvg_RouteCount() As Long
     If Not gRoutesById Is Nothing Then GanttDependencySvg_RouteCount = gRoutesById.Count
 End Function
 
+
+' Additionne les segments de tous les tracés enregistrés pour dimensionner les exports et le cache.
 Public Function GanttDependencySvg_SegmentCount() As Long
 
     Dim routeId As Variant
@@ -840,6 +936,8 @@ Public Function GanttDependencySvg_SegmentCount() As Long
 
 End Function
 
+
+' Calcule une empreinte de la géométrie et de la visibilité actuelles des formes de tâches, de synthèses et de jalons.
 Public Function GanttDependencySvg_CurrentTaskGeometrySignature(ByVal ws As Worksheet) As String
 
     Dim shapeValues As Object
@@ -848,6 +946,8 @@ Public Function GanttDependencySvg_CurrentTaskGeometrySignature(ByVal ws As Work
 
 End Function
 
+
+' Produit ensemble la carte des formes et son empreinte stable ; distingue une géométrie vide d'une lecture impossible.
 Private Function GanttDependencySvg_CurrentTaskGeometrySnapshot( _
     ByVal ws As Worksheet, _
     ByRef shapeValues As Object) As String
@@ -880,6 +980,8 @@ Failed:
 
 End Function
 
+
+' Relève par nom les positions, dimensions et visibilités des formes TASK_, SUM_ et MS_ ; renvoie Nothing si la lecture échoue.
 Private Function GanttDependencySvg_BuildTaskGeometryMap(ByVal ws As Worksheet) As Object
 
     Dim shapeValues As Object
@@ -912,6 +1014,8 @@ Failed:
 
 End Function
 
+
+' Détecte la disparition ou la modification d'une forme déjà connue dans la dernière géométrie acceptée ; ne signale pas une forme nouvellement apparue.
 Private Function GanttDependencySvg_ShapeGeometryChanged( _
     ByVal shapeName As String, _
     ByVal currentByShape As Object) As Boolean
@@ -931,6 +1035,8 @@ Private Function GanttDependencySvg_ShapeGeometryChanged( _
 
 End Function
 
+
+' Compare l'empreinte physique actuelle des tâches à celle du dernier état accepté, en refusant les signatures absentes.
 Public Function GanttDependencySvg_IsTaskGeometryCurrent(ByVal ws As Worksheet) As Boolean
 
     Dim currentSignature As String
@@ -942,6 +1048,8 @@ Public Function GanttDependencySvg_IsTaskGeometryCurrent(ByVal ws As Worksheet) 
 
 End Function
 
+
+' Contrôle la présence, la visibilité et les dimensions attendues de l'image selon les tracés, l'échelle et la vue de synthèse.
 Public Function GanttDependencySvg_IsLayerPhysicalStateCurrent(ByVal ws As Worksheet) As Boolean
 
     Dim layer As Shape
@@ -987,6 +1095,8 @@ Public Function GanttDependencySvg_IsLayerPhysicalStateCurrent(ByVal ws As Works
 
 End Function
 
+
+' Combine le contrôle de l'image avec celui des tâches ; en vue de synthèse, utilise le contrôle propre à cette projection.
 Public Function GanttDependencySvg_IsPhysicalStateCurrent(ByVal ws As Worksheet) As Boolean
 
     If GetGanttViewMode() = "SUMMARY" Then
@@ -1001,6 +1111,8 @@ Public Function GanttDependencySvg_IsPhysicalStateCurrent(ByVal ws As Worksheet)
 
 End Function
 
+
+' Associe les changements de formes déjà connues aux identifiants de tâches pour cibler une reprise locale. Renvoie Nothing si la comparaison de géométrie est impossible.
 Public Function GanttDependencySvg_GetPhysicallyDirtyTaskIds( _
     ByVal ws As Worksheet, _
     ByVal rowById As Object) As Object
@@ -1059,6 +1171,8 @@ Public Function GanttDependencySvg_GetPhysicallyDirtyTaskIds( _
 
 End Function
 
+
+' Vérifie que chaque tracé contient au moins un segment marqué avec une flèche ; ne contrôle pas sa position terminale effective.
 Public Function GanttDependencySvg_AllRoutesHaveTerminalArrow() As Boolean
 
     Dim routeId As Variant
@@ -1085,6 +1199,8 @@ Public Function GanttDependencySvg_AllRoutesHaveTerminalArrow() As Boolean
 
 End Function
 
+
+' Expose les modes de rendu, volumes de tracés, invalidations et compteurs de publication pour le diagnostic de session.
 Public Function GanttDependencySvg_GetDiagnostics() As Variant
 
     Dim result(1 To 1, 1 To 10) As Variant
@@ -1106,6 +1222,8 @@ Public Function GanttDependencySvg_GetDiagnostics() As Variant
 
 End Function
 
+
+' Rassemble les états du cache, de l'image, des tracés et de la géométrie ; en mode historique, contrôle les segments Excel plutôt que l'image.
 Public Function GanttDependencySvg_GetPersistentCacheDiagnostics(ByVal ws As Worksheet) As Variant
 
     Dim result(1 To 1, 1 To 13) As Variant
@@ -1138,6 +1256,8 @@ Public Function GanttDependencySvg_GetPersistentCacheDiagnostics(ByVal ws As Wor
 
 End Function
 
+
+' Écrit les coordonnées et attributs des segments dans un fichier tabulé pour permettre leur examen hors du Gantt.
 Public Function GanttDependencySvg_ExportRoutes(ByVal outputPath As String) As Boolean
 
     Dim fso As Object
@@ -1182,6 +1302,8 @@ Failed:
 
 End Function
 
+
+' Exporte un document SVG reconstruit depuis les tracés en mémoire, sans extraire ni modifier l'image Excel.
 Public Function GanttDependencySvg_ExportCurrentSvg(ByVal outputPath As String) As Boolean
 
     Dim svgText As String
@@ -1211,6 +1333,8 @@ Failed:
 
 End Function
 
+
+' Assemble les tracés visibles et leurs flèches dans un document SVG, en calculant une emprise commune avec marge.
 Private Function BuildSvgDocument( _
     ByRef minX As Double, _
     ByRef minY As Double, _
@@ -1304,6 +1428,8 @@ Private Function BuildSvgDocument( _
 
 End Function
 
+
+' Construit la pointe triangulaire orientée selon le dernier segment ; ignore une direction trop courte pour être exploitable.
 Private Function BuildArrowPolygon( _
     ByVal x1 As Double, _
     ByVal y1 As Double, _
@@ -1339,6 +1465,8 @@ Private Function BuildArrowPolygon( _
 
 End Function
 
+
+' Écrit le document dans un fichier temporaire afin qu'Excel puisse l'insérer comme image.
 Private Function WriteSvgTempFile(ByVal svgText As String) As String
 
     Dim perfScope As clsPerfScope
@@ -1361,16 +1489,40 @@ Private Function WriteSvgTempFile(ByVal svgText As String) As String
 
 End Function
 
+
+' Supprime le fichier SVG temporaire indiqué lorsqu'il existe, après son utilisation pour l'insertion.
 Private Sub DeleteTempFile(ByVal filePath As String)
 
     Dim fso As Object
+    Dim errorNumber As Long, errorSource As String, errorDescription As String
+    Dim stillExists As Boolean, verificationError As Long
 
     If Len(filePath) = 0 Then Exit Sub
+    On Error GoTo Failed
     Set fso = CreateObject("Scripting.FileSystemObject")
     If fso.FileExists(filePath) Then fso.DeleteFile filePath, True
+    Exit Sub
+
+Failed:
+    errorNumber = Err.Number
+    errorSource = Err.Source
+    errorDescription = Err.Description
+    If errorNumber = 53 Or errorNumber = 76 Then
+        ' Another process may have removed the file after FileExists succeeded.
+        On Error Resume Next
+        Err.Clear
+        stillExists = fso.FileExists(filePath)
+        verificationError = Err.Number
+        Err.Clear
+        On Error GoTo 0
+        If verificationError = 0 And Not stillExists Then Exit Sub
+    End If
+    Err.Raise errorNumber, errorSource, errorDescription
 
 End Sub
 
+
+' Supprime les formes DEP_ devenues redondantes après publication de l'image SVG.
 Private Sub DeleteHistoricalSegments(ByVal ws As Worksheet)
 
     Dim i As Long
@@ -1389,6 +1541,8 @@ Private Sub DeleteHistoricalSegments(ByVal ws As Worksheet)
 
 End Sub
 
+
+' Écrit en bloc les métadonnées et tous les segments dans la feuille de cache très masquée ; un échec est comptabilisé sans être propagé.
 Private Sub SavePersistentRouteCache( _
     ByVal ws As Worksheet, _
     ByVal contentHash As String, _
@@ -1408,6 +1562,7 @@ Private Sub SavePersistentRouteCache( _
     If gRoutesById Is Nothing Then Exit Sub
     If gRoutesById.Count = 0 Then Exit Sub
     If Len(cacheSignature) = 0 Then Exit Sub
+    If Not IsArray(gLayerCanvas) Then Exit Sub
 
     segmentCount = GanttDependencySvg_SegmentCount()
     If segmentCount = 0 Then Exit Sub
@@ -1439,6 +1594,10 @@ Private Sub SavePersistentRouteCache( _
     arr(2, 7) = gRoutesById.Count
     arr(2, 8) = segmentCount
     arr(2, 9) = gLastTaskGeometrySignature
+    arr(2, 10) = gLayerCanvas(0)
+    arr(2, 11) = gLayerCanvas(1)
+    arr(2, 12) = gLayerCanvas(2)
+    arr(2, 13) = gLayerCanvas(3)
 
     rowIndex = 3
     routeKeys = SortedDictionaryKeys(gRoutesById)
@@ -1478,7 +1637,9 @@ Failed:
 
 End Sub
 
-Private Function BuildRouteSnapshotSignature(ByVal contentHash As String, Optional ByVal routes As Object = Nothing) As String
+
+' Signe un ensemble de tracés dans un ordre stable en intégrant version, échelle, contenu SVG et coordonnées des segments.
+Private Function BuildRouteSnapshotSignature(ByVal contentHash As String, Optional ByVal routes As Object = Nothing, Optional ByVal canvas As Variant) As String
 
     Dim routeKeys As Variant
     Dim routeKey As Variant
@@ -1493,6 +1654,11 @@ Private Function BuildRouteSnapshotSignature(ByVal contentHash As String, Option
 
     textValue = SVG_CACHE_VERSION & "|" & GetGanttTimelineScaleMode() & "|" & _
         CStr(routes.Count) & "|" & contentHash
+    If IsMissing(canvas) Then canvas = gLayerCanvas
+    If IsArray(canvas) Then
+        textValue = textValue & "|CANVAS_V1|" & SvgNumber(canvas(0)) & "|" & SvgNumber(canvas(1)) & _
+            "|" & SvgNumber(canvas(2)) & "|" & SvgNumber(canvas(3))
+    End If
 
     routeKeys = SortedDictionaryKeys(routes)
     For Each routeKey In routeKeys
@@ -1515,6 +1681,8 @@ Private Function BuildRouteSnapshotSignature(ByVal contentHash As String, Option
 
 End Function
 
+
+' Attache la signature du cache à l'image dans ses balises et son texte alternatif pour permettre la reprise après réouverture.
 Private Sub ApplyLayerCacheSignature(ByVal shp As Shape, ByVal cacheSignature As String)
 
     If shp Is Nothing Then Exit Sub
@@ -1528,6 +1696,35 @@ Private Sub ApplyLayerCacheSignature(ByVal shp As Shape, ByVal cacheSignature As
 
 End Sub
 
+
+' Compare le cadre publié et le cadre observé sans changer la tolérance physique.
+Private Function CanvasBoundsMatch(ByVal observed As Variant, ByVal expected As Variant) As Boolean
+    Dim i As Long
+    For i = 0 To 3
+        If Abs(CDbl(observed(i)) - CDbl(expected(i))) > SVG_PHYSICAL_TOLERANCE Then Exit Function
+    Next i
+    CanvasBoundsMatch = True
+End Function
+
+' Adapte seulement le viewport ; les coordonnées absolues des routes restent inchangées.
+Private Function BuildCalibratedSvgDocument(ByVal source As String, ByVal originX As Double, ByVal originY As Double, ByVal canvas As Variant) As String
+    Dim document As Object
+    If canvas(2) <= 0 Or canvas(3) <= 0 Then Err.Raise 5, , "SvgCanvasInvalid"
+    Set document = CreateObject("MSXML2.DOMDocument.6.0")
+    document.async = False
+    document.resolveExternals = False
+    If Not document.LoadXML(source) Then Err.Raise 5, , "SvgCanvasDocumentInvalid"
+    With document.documentElement
+        .setAttribute "viewBox", SvgNumber(canvas(0) - originX) & " " & SvgNumber(canvas(1) - originY) & _
+            " " & SvgNumber(canvas(2)) & " " & SvgNumber(canvas(3))
+        .setAttribute "width", SvgNumber(canvas(2)) & "pt"
+        .setAttribute "height", SvgNumber(canvas(3)) & "pt"
+        .setAttribute "preserveAspectRatio", "none"
+    End With
+    BuildCalibratedSvgDocument = document.XML
+End Function
+
+' Rétablit les dimensions, la position, la visibilité et le placement libre attendus d'une image réutilisée, sans réécrire les coordonnées déjà conformes.
 Private Sub ApplyLayerPhysicalState( _
     ByVal shp As Shape, _
     ByVal layerLeft As Double, _
@@ -1549,6 +1746,8 @@ Private Sub ApplyLayerPhysicalState( _
 
 End Sub
 
+
+' Déduit l'emprise de l'image des tracés visibles avec la même marge que le document SVG.
 Private Function GanttDependencySvg_TryGetExpectedLayerBounds( _
     ByRef layerLeft As Double, _
     ByRef layerTop As Double, _
@@ -1560,6 +1759,13 @@ Private Function GanttDependencySvg_TryGetExpectedLayerBounds( _
     Dim firstBounds As Boolean
     Dim maxX As Double
     Dim maxY As Double
+
+    If IsArray(gLayerCanvas) Then
+        layerLeft = gLayerCanvas(0): layerTop = gLayerCanvas(1)
+        layerWidth = gLayerCanvas(2): layerHeight = gLayerCanvas(3)
+        GanttDependencySvg_TryGetExpectedLayerBounds = True
+        Exit Function
+    End If
 
     If gRoutesById Is Nothing Then Exit Function
     If gRoutesById.Count = 0 Then Exit Function
@@ -1596,6 +1802,8 @@ Private Function GanttDependencySvg_TryGetExpectedLayerBounds( _
 
 End Function
 
+
+' Lit la signature portée par l'image, en utilisant le texte alternatif lorsque la balise dédiée est absente.
 Private Function GetLayerCacheSignature(ByVal shp As Shape) As String
 
     Dim rawValue As String
@@ -1617,6 +1825,8 @@ Private Function GetLayerCacheSignature(ByVal shp As Shape) As String
 
 End Function
 
+
+' Retrouve la feuille de cache du classeur et, sur demande explicite, la crée en visibilité très masquée.
 Private Function GetSvgCacheSheet(ByVal createIfMissing As Boolean) As Worksheet
 
     On Error Resume Next
@@ -1631,6 +1841,8 @@ Private Function GetSvgCacheSheet(ByVal createIfMissing As Boolean) As Worksheet
 
 End Function
 
+
+' Recherche uniquement la forme nommée comme image SVG définitive et laisse le résultat vide si elle manque.
 Private Function GetLayerShape(ByVal ws As Worksheet) As Shape
 
     On Error Resume Next
@@ -1639,6 +1851,8 @@ Private Function GetLayerShape(ByVal ws As Worksheet) As Shape
 
 End Function
 
+
+' Condense un texte en empreinte numérique reproductible pour comparer les contenus et géométries ; ce n'est pas une signature de sécurité.
 Private Function StableTextHash(ByVal textValue As String) As String
 
     Dim hashValue As Double
@@ -1653,6 +1867,8 @@ Private Function StableTextHash(ByVal textValue As String) As String
 
 End Function
 
+
+' Relit les coordonnées du cache selon qu'Excel les a conservées en texte à point décimal ou en valeurs numériques, sans conversion dépendante de la langue.
 Private Function SvgCacheNumber(ByVal value As Variant) As Double
     ' Excel can persist the canonical numeric strings as numeric cells.
     ' Do not round-trip a Double through locale-dependent CStr and invariant Val.
@@ -1663,6 +1879,8 @@ Private Function SvgCacheNumber(ByVal value As Variant) As Double
     End If
 End Function
 
+
+' Formate les coordonnées avec un point décimal et au plus trois décimales pour produire un SVG stable entre paramètres régionaux.
 Private Function SvgNumber(ByVal value As Double) As String
 
     SvgNumber = Replace$(Format$(value, "0.###"), ",", ".")
@@ -1671,6 +1889,8 @@ Private Function SvgNumber(ByVal value As Double) As String
 
 End Function
 
+
+' Sérialise un booléen sous une forme textuelle stable pour les signatures et exports du cache.
 Private Function SvgBoolToken(ByVal value As Boolean) As String
 
     If value Then
@@ -1681,6 +1901,8 @@ Private Function SvgBoolToken(ByVal value As Boolean) As String
 
 End Function
 
+
+' Reconnaît les valeurs vraies textuelles ou numériques admises dans les données de cache, y compris leurs variantes françaises.
 Private Function SvgParseBoolean(ByVal value As Variant) As Boolean
 
     Dim rawValue As String
@@ -1693,6 +1915,8 @@ Private Function SvgParseBoolean(ByVal value As Variant) As Boolean
 
 End Function
 
+
+' Sélectionne les formes de tâches, de jalons et de synthèses à inclure dans le contrôle de géométrie.
 Private Function IsTaskGeometrySignatureShape(ByVal shapeName As String) As Boolean
 
     IsTaskGeometrySignatureShape = _
@@ -1702,6 +1926,8 @@ Private Function IsTaskGeometrySignatureShape(ByVal shapeName As String) As Bool
 
 End Function
 
+
+' Protège les caractères réservés avant d'insérer un identifiant de lien dans un attribut XML.
 Private Function XmlEscape(ByVal value As String) As String
 
     value = Replace$(value, "&", "&amp;")
@@ -1712,6 +1938,8 @@ Private Function XmlEscape(ByVal value As String) As String
 
 End Function
 
+
+' Fournit les clés du registre dans un ordre déterministe pour stabiliser les exports et signatures.
 Private Function SortedDictionaryKeys(ByVal source As Object) As Variant
 
     Dim values As Variant
@@ -1722,6 +1950,8 @@ Private Function SortedDictionaryKeys(ByVal source As Object) As Variant
 
 End Function
 
+
+' Trie les identifiants selon leur valeur binaire afin que l'ordre d'insertion du dictionnaire n'influence pas les signatures.
 Private Sub QuickSortStrings(ByRef values As Variant, ByVal first As Long, ByVal last As Long)
 
     Dim low As Long

@@ -1,6 +1,14 @@
 Attribute VB_Name = "mod_GanttNavigation"
 Option Explicit
 
+' Nom et mission : mod_GanttNavigation cadre le Gantt complet ou une tâche sélectionnée dans la fenêtre Excel demandée.
+' Responsabilité : vérifie le contexte et l'identité de la cible, puis règle sélection, défilement et zoom avec les volets figés.
+' Entrées : fenêtre propriétaire active, commande de cadrage, sélection WBS ou Gantt et état du planning déjà calculé.
+' Sorties : vue repositionnée, résultat de navigation et diagnostic détaillé en cas de cible indisponible.
+' Interactions : utilise les identités canoniques et les contrats communs de préparation et de validation Gantt, puis transmet les avertissements à la console.
+' Limites : ne recalcule pas le planning et ne possède pas de rendu parallèle ; n'active pas les événements à la place de l'appelant et peut n'afficher qu'une partie du projet au zoom minimum de 10 %.
+
+
 ' Navigation owns the viewport, never scheduling or a second render lifecycle.
 Public Const GANTT_NAV_FULL As String = "FULL_TIMELINE"
 Public Const GANTT_NAV_TASK As String = "SELECTED_TASK"
@@ -17,6 +25,8 @@ Private mLastDiagnostic As String
 Private mLastTaskId As String
 Private mLastSourceMode As String
 
+
+' Exécute le cadrage demandé et présente un avertissement identifié si la cible est indisponible, sans afficher de message pour un contexte de fenêtre invalide.
 Public Sub GanttNavigation_Run(ByVal contextWindow As Excel.Window, ByVal command As String)
     Dim result As String
     Dim messages As Collection
@@ -50,6 +60,8 @@ PresentationFailed:
     Debug.Print "GanttNavigation:" & mLastDiagnostic
 End Sub
 
+
+' Résout sans ambiguïté la tâche sélectionnée ou l'étendue rendue, refuse une tâche masquée avant réparation, prépare le Gantt par son contrat commun si nécessaire puis cadre la vue ; conserve un diagnostic si le zoom minimum ne suffit pas.
 Public Function GanttNavigation_Execute(ByVal contextWindow As Excel.Window, ByVal command As String) As String
     Dim ws As Worksheet, source As Worksheet, selected As Range, tbl As ListObject
     Dim data As Variant, columns As Object, taskId As String, wbsKey As String
@@ -237,14 +249,20 @@ Failed:
     Resume Finished
 End Function
 
+
+' Expose le détail technique de la dernière navigation, notamment un cadrage complet limité par le zoom minimum.
 Public Function GanttNavigation_LastDiagnostic() As String
     GanttNavigation_LastDiagnostic = mLastDiagnostic
 End Function
 
+
+' Fournit le dernier résultat de navigation sans relancer de déplacement ni de préparation Gantt.
 Public Function GanttNavigation_LastResult() As String
     GanttNavigation_LastResult = mLastResult
 End Function
 
+
+' Vérifie la fenêtre active, la feuille et l'identité complète du classeur pour empêcher une navigation dans un autre contexte Excel.
 Private Function Navigation_ContextValid(ByVal wnd As Excel.Window) As Boolean
     Dim active As Excel.Window, book As Workbook
     On Error GoTo Invalid
@@ -260,6 +278,8 @@ Private Function Navigation_ContextValid(ByVal wnd As Excel.Window) As Boolean
 Invalid:
 End Function
 
+
+' Cherche une forme visible de tâche, jalon ou récapitulatif par au plus trois noms canoniques, sans parcourir la collection des formes.
 Private Function Navigation_TaskShape(ByVal ws As Worksheet, ByVal rowIndex As Long) As Shape
     Dim prefix As Variant, shp As Shape
     ' At most three canonical lookups, never a Shapes collection scan.
@@ -279,6 +299,8 @@ Private Function Navigation_TaskShape(ByVal ws As Worksheet, ByVal rowIndex As L
     Next prefix
 End Function
 
+
+' Adapte le zoom et le défilement à la tâche rendue en tenant compte des volets figés, du mode récapitulatif et du contexte nécessaire autour d'un jalon.
 Private Sub Navigation_FrameTask( _
     ByVal wnd As Excel.Window, ByVal shp As Shape, ByVal taskRow As Long, _
     ByRef wbsData As Variant, ByVal summaryColumn As Long, ByVal taskIndex As Long)
@@ -329,6 +351,8 @@ Private Sub Navigation_FrameTask( _
     shp.TopLeftCell.Select
 End Sub
 
+
+' Calcule un zoom qui donne à la tâche une largeur lisible tout en limitant la place des colonnes figées et en respectant les bornes Excel de 10 à 400 %.
 Private Function Navigation_TaskZoom(ByVal readableWidth As Double, ByVal frozenWidth As Double, _
     ByVal usableWidth As Double) As Long
     Dim requestedZoom As Double
@@ -345,6 +369,8 @@ Private Function Navigation_TaskZoom(ByVal readableWidth As Double, ByVal frozen
     Navigation_TaskZoom = CLng(requestedZoom)
 End Function
 
+
+' Cherche un zoom pour cadrer l'étendue rendue dans le volet défilant puis vérifie les cellules effectivement visibles ; retourne faux si le minimum ou le cadrage ne le permet pas.
 Private Function Navigation_FitTimeline( _
     ByVal wnd As Excel.Window, ByVal target As Range, _
     ByVal firstScrollableColumn As Long) As Boolean
@@ -387,6 +413,8 @@ Private Function Navigation_FitTimeline( _
         (visible.Column + visible.Columns.Count - 1 >= target.Column + target.Columns.Count - 1)
 End Function
 
+
+' Vérifie par accès indexé aux volets que les cellules de la cible sont couvertes par une zone visible ; ne prouve pas l'absence de rognage à l'intérieur d'une cellule.
 Private Function Navigation_IsVisible(ByVal wnd As Excel.Window, ByVal target As Range) As Boolean
     Dim pane As Excel.Pane, visible As Range, hit As Range
     Dim operation As String, paneIndex As Long

@@ -9,8 +9,15 @@ Attribute VB_PredeclaredId = False
 Attribute VB_Exposed = False
 Option Explicit
 
+' Nom et mission : clsCompiledExecutionNetwork transporte la structure de dépendances préparée pour une exécution du planning et des analyses.
+' Responsabilité : conserver les index de tâches, relations hiérarchiques, liens, ordre de calcul et composantes de réseau fournis par le compilateur.
+' Entrées : dictionnaires, collections et tableaux préparés par mod_CompiledExecutionNetwork pour le jeu de données courant.
+' Sorties : accès aux relations par identifiant ou indice entier, compteurs du réseau et indicateur de couverture topologique.
+' Interactions : le calcul des tâches et les analyses partagent ces structures pour éviter de reconstruire chacun les mêmes relations.
+' Limites : ne lit ni n'écrit Excel et ne calcule pas les dates ; les références de dictionnaires et collections sont prêtées en lecture seule par convention, sans immutabilité imposée par VBA.
+
+
 '===============================================================================
-' MODULE : clsCompiledExecutionNetwork
 ' DOMAINE / DOMAIN : Core Calculation / Analytics
 '
 ' FR
@@ -63,8 +70,7 @@ Private mEdgeCount As Long
 Private mComponentCount As Long
 Private mIsValid As Boolean
 
-' FR: Initialise une fois le snapshot compile; l'appelant conserve le dataset.
-' EN: Initializes the compiled snapshot once; the caller retains the dataset.
+' Attache au réseau les index et relations construits par le compilateur afin qu'ils soient partagés entre calcul planning et analyses, sans les reconstruire.
 Friend Sub InitializeStructures( _
     ByVal rowById As Object, _
     ByVal parentIds As Object, _
@@ -96,8 +102,7 @@ Friend Sub InitializeStructures( _
 
 End Sub
 
-' FR: Initialise les aretes Core completes, y compris diagnostics et expansion parent.
-' EN: Initializes complete Core edges, including diagnostics and parent expansion.
+' Conserve la représentation complète des prédécesseurs destinée au calcul des tâches, avec les identifiants nécessaires aux diagnostics et l'origine des liens issus d'un parent.
 Friend Sub InitializeCoreIndexedArrays( _
     ByRef predOffsets As Variant, _
     ByRef predNodes As Variant, _
@@ -115,8 +120,7 @@ Friend Sub InitializeCoreIndexedArrays( _
 
 End Sub
 
-' FR: Initialise les arrays plats et compteurs de la representation compilee.
-' EN: Initializes the compiled representation's flat arrays and counters.
+' Conserve les tableaux indexés du réseau, son ordre de calcul et ses composantes, puis mémorise les compteurs et la validité fournis par le compilateur.
 Friend Sub InitializeIndexedArrays( _
     ByRef nodeIds As Variant, _
     ByRef rowsByNode As Variant, _
@@ -149,203 +153,167 @@ Friend Sub InitializeIndexedArrays( _
 
 End Sub
 
-' Borrowed read-only views: dictionaries/collections below remain owned by this
-' compiled network. Consumers must copy before mutation; VBA does not enforce
-' immutability. Returning references avoids cloning indexes in hot paths.
-' FR: Expose l'index ID -> ligne compile sans le reconstruire.
-' EN: Exposes the compiled ID-to-row index without rebuilding it.
+' Prête l'index reliant un identifiant de tâche à sa ligne de données ; le consommateur doit le copier avant toute modification.
 Public Property Get RowById() As Object
     Set RowById = mRowById
 End Property
 
-' FR: Expose l'ensemble des IDs parents compile.
-' EN: Exposes the compiled parent-ID set.
+' Prête l'ensemble des identifiants de tâches parentes pour distinguer les synthèses des feuilles du planning.
 Public Property Get ParentIds() As Object
     Set ParentIds = mParentIds
 End Property
 
-' FR: Expose la parenté directe compilee.
-' EN: Exposes compiled direct parentage.
+' Prête les listes d'enfants directs par tâche parente afin de parcourir la hiérarchie déjà compilée.
 Public Property Get DirectChildrenById() As Object
     Set DirectChildrenById = mDirectChildrenById
 End Property
 
-' FR: Expose l'adjacence successeurs utilisee par le Core.
-' EN: Exposes the successor adjacency used by Core.
+' Prête les successeurs associés à chaque prédécesseur pour les parcours du moteur de calcul.
 Public Property Get ChildrenByPred() As Object
     Set ChildrenByPred = mChildrenByPred
 End Property
 
-' FR: Expose les feuilles non-LOE participant au reseau.
-' EN: Exposes non-LOE leaves participating in the network.
+' Prête l'ensemble des tâches feuilles participant au réseau standard, hors tâches d'effort continu.
 Public Property Get ValidLeafIds() As Object
     Set ValidLeafIds = mValidLeafIds
 End Property
 
-' FR: Expose les IDs LOE exclus de la topologie standard.
-' EN: Exposes LOE IDs excluded from standard topology.
+' Prête l'ensemble des tâches d'effort continu afin de les traiter séparément du réseau standard.
 Public Property Get LoeIds() As Object
     Set LoeIds = mLoeIds
 End Property
 
-' FR: Expose l'ordre topologique canonique unique.
-' EN: Exposes the single canonical topological order.
+' Prête l'ordre de traitement des feuilles préparé selon leurs dépendances, sans refaire le tri du réseau.
 Public Property Get TopoOrder() As Collection
     Set TopoOrder = mTopoOrder
 End Property
 
-' FR: Expose les predecesseurs analytics compiles.
-' EN: Exposes compiled analytics predecessors.
+' Prête les prédécesseurs retenus pour les analyses afin qu'elles utilisent les relations compilées communes.
 Public Property Get AnalyticsPredsById() As Object
     Set AnalyticsPredsById = mAnalyticsPredsById
 End Property
 
-' FR: Expose les successeurs analytics compiles.
-' EN: Exposes compiled analytics successors.
+' Prête les successeurs retenus pour les analyses et leurs parcours du réseau.
 Public Property Get AnalyticsChildrenById() As Object
     Set AnalyticsChildrenById = mAnalyticsChildrenById
 End Property
 
-' FR: Expose les lags des aretes compilees.
-' EN: Exposes compiled edge lags.
+' Prête les décalages des liens repérés par couple successeur-prédécesseur pour les calculs analytiques.
 Public Property Get PredLagBySuccPred() As Object
     Set PredLagBySuccPred = mPredLagBySuccPred
 End Property
 
-' FR: Expose les types FS/SS/FF des aretes compilees.
-' EN: Exposes compiled FS/SS/FF edge types.
+' Prête les types de liens associés aux couples de tâches pour appliquer les relations de début et de fin appropriées.
 Public Property Get PredTypeBySuccPred() As Object
     Set PredTypeBySuccPred = mPredTypeBySuccPred
 End Property
 
-' FR: Expose l'index ID -> WBS compile pour les diagnostics.
-' EN: Exposes the compiled ID-to-WBS diagnostic index.
+' Prête la correspondance entre identifiant de tâche et code WBS, notamment pour restituer des diagnostics lisibles.
 Public Property Get IdToWbs() As Object
     Set IdToWbs = mIdToWbs
 End Property
 
-' FR: Expose l'index entier d'un ID a la frontiere du chemin chaud.
-' EN: Exposes an ID integer index at the hot-path boundary.
+' Prête la correspondance entre identifiant métier et indice entier utilisé dans les tableaux du réseau.
 Public Property Get NodeIndexById() As Object
     Set NodeIndexById = mNodeIndexById
 End Property
 
-' FR: Retourne les IDs ordonnes par index entier.
-' EN: Returns IDs ordered by integer index.
+' Restitue les identifiants rangés par indice de nœud pour relier les calculs sur tableaux aux tâches métier.
 Public Property Get NodeIds() As Variant
     NodeIds = mNodeIds
 End Property
 
-' FR: Retourne les lignes CALC ordonnees par index entier.
-' EN: Returns CALC rows ordered by integer index.
+' Restitue la ligne de données associée à chaque nœud afin de retrouver ses entrées et sorties dans le tableau de calcul.
 Public Property Get RowsByNode() As Variant
     RowsByNode = mRowsByNode
 End Property
 
-' FR: Retourne les parents indexes par noeud.
-' EN: Returns parent indexes by node.
+' Restitue l'indice du parent de chaque nœud pour les parcours hiérarchiques sans recherche par texte.
 Public Property Get ParentByNode() As Variant
     ParentByNode = mParentByNode
 End Property
 
-' FR: Retourne les offsets des predecesseurs dans les arrays plats.
-' EN: Returns predecessor offsets into flat arrays.
+' Restitue les bornes des prédécesseurs de chaque nœud dans les tableaux de liens utilisés par les analyses.
 Public Property Get PredOffsets() As Variant
     PredOffsets = mPredOffsets
 End Property
 
-' FR: Retourne les indices predecesseurs plats.
-' EN: Returns flat predecessor indexes.
+' Restitue la suite des indices de prédécesseurs à parcourir entre les bornes de chaque nœud.
 Public Property Get PredNodes() As Variant
     PredNodes = mPredNodes
 End Property
 
-' FR: Retourne les types d'aretes plats.
-' EN: Returns flat edge types.
+' Restitue les types de dépendance dans le même ordre que les prédécesseurs indexés.
 Public Property Get PredTypes() As Variant
     PredTypes = mPredTypes
 End Property
 
-' FR: Retourne les lags plats.
-' EN: Returns flat edge lags.
+' Restitue les décalages alignés sur les liens indexés pour éviter une recherche par couple d'identifiants.
 Public Property Get PredLags() As Variant
     PredLags = mPredLags
 End Property
 
-' FR: Retourne les offsets des liens complets consommes par le Core.
-' EN: Returns complete-link offsets consumed by Core.
+' Restitue les bornes des liens complets de chaque tâche dans les tableaux propres au calcul planning.
 Public Property Get CorePredOffsets() As Variant
     CorePredOffsets = mCorePredOffsets
 End Property
 
-' FR: Retourne les indices predecesseurs Core; zero signale un ID absent.
-' EN: Returns Core predecessor indices; zero identifies a missing ID.
+' Restitue les indices des prédécesseurs du calcul planning ; un indice nul conserve le cas d'un identifiant absent à diagnostiquer.
 Public Property Get CorePredNodes() As Variant
     CorePredNodes = mCorePredNodes
 End Property
 
-' FR: Retourne les IDs predecesseurs Core pour diagnostics et frontieres.
-' EN: Returns Core predecessor IDs for diagnostics and boundaries.
+' Restitue les identifiants de prédécesseurs du calcul planning, y compris ceux nécessaires aux messages lorsqu'aucun nœud n'est résolu.
 Public Property Get CorePredIds() As Variant
     CorePredIds = mCorePredIds
 End Property
 
-' FR: Retourne les types de liens Core sans normalisation supplementaire.
-' EN: Returns Core link types without additional normalization.
+' Restitue les types de liens complets à appliquer par le calcul des tâches, sans nouvelle interprétation du texte saisi.
 Public Property Get CorePredTypes() As Variant
     CorePredTypes = mCorePredTypes
 End Property
 
-' FR: Retourne les lags Core.
-' EN: Returns Core lags.
+' Restitue les décalages correspondant aux liens complets du calcul planning.
 Public Property Get CorePredLags() As Variant
     CorePredLags = mCorePredLags
 End Property
 
-' FR: Retourne la source summary de chaque arete issue d'une expansion parent.
-' EN: Returns each parent-expanded edge's summary source.
+' Restitue la tâche parente à l'origine de chaque lien développé afin de conserver cette provenance dans les diagnostics.
 Public Property Get CorePredSummarySourceIds() As Variant
     CorePredSummarySourceIds = mCorePredSummarySourceIds
 End Property
 
-' FR: Retourne l'ordre topologique sous forme d'indices entiers.
-' EN: Returns topological order as integer indexes.
+' Restitue l'ordre de calcul des feuilles sous forme d'indices entiers directement utilisables avec les tableaux du réseau.
 Public Property Get TopoNodes() As Variant
     TopoNodes = mTopoNodes
 End Property
 
-' FR: Retourne la composante reseau de chaque noeud.
-' EN: Returns the network component of each node.
+' Restitue le numéro de composante attribué à chaque feuille pour distinguer les réseaux indépendants.
 Public Property Get ComponentByNode() As Variant
     ComponentByNode = mComponentByNode
 End Property
 
-' FR: Retourne le nombre de noeuds compiles.
-' EN: Returns the compiled node count.
+' Donne le nombre de tâches indexées dans la structure compilée.
 Public Property Get NodeCount() As Long
     NodeCount = mNodeCount
 End Property
 
-' FR: Retourne le nombre de feuilles du reseau.
-' EN: Returns the network leaf count.
+' Donne le nombre de feuilles retenues pour le réseau standard et son contrôle de couverture.
 Public Property Get LeafCount() As Long
     LeafCount = mLeafCount
 End Property
 
-' FR: Retourne le nombre d'aretes atomiques compilees.
-' EN: Returns the compiled atomic edge count.
+' Donne le nombre de liens atomiques des tableaux analytiques, distinct de la représentation complète des liens du calcul planning.
 Public Property Get EdgeCount() As Long
     EdgeCount = mEdgeCount
 End Property
 
-' FR: Retourne le nombre de composantes feuille compilees.
-' EN: Returns the compiled leaf-component count.
+' Donne le nombre de réseaux de feuilles indépendants déterminé pendant la compilation.
 Public Property Get ComponentCount() As Long
     ComponentCount = mComponentCount
 End Property
 
-' FR: Indique si la topologie compilee couvre toutes les feuilles.
-' EN: Indicates whether compiled topology covers every leaf.
+' Restitue l'indicateur transmis par le compilateur lorsque l'ordre topologique couvre les feuilles ; ne constitue pas une validation des dates calculées.
 Public Property Get IsValid() As Boolean
     IsValid = mIsValid
 End Property

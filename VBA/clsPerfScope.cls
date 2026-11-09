@@ -9,8 +9,15 @@ Attribute VB_PredeclaredId = False
 Attribute VB_Exposed = False
 Option Explicit
 
+' Nom et mission : clsPerfScope termine automatiquement une mesure de performance quand l'objet de mesure est libéré.
+' Responsabilité : conserve le jeton d'une mesure ouverte et le remet au profileur lors de sa terminaison.
+' Entrées : jeton attribué par le service de profilage.
+' Sorties : appel à Profiler_EndScope pour le jeton non nul détenu.
+' Interactions : les procédures gardent cet objet pendant la phase mesurée ; mod_PerfProfiler centralise les mesures.
+' Limites : ne choisit pas les phases ni leur durée et ne possède aucune logique de planning ; la fin dépend de la libération effective de l'objet.
+
+
 '===============================================================================
-' MODULE : clsPerfScope
 ' DOMAINE / DOMAIN : Performance / Profiler
 '
 ' FR
@@ -28,19 +35,12 @@ Option Explicit
 
 Private mToken As Long
 
-'------------------------------------------------------------------------------
-' FR: Initialise la valeur Init et en prend une copie conforme au contrat du composant.
-' EN: Initializes the Init value and takes a contract-compliant copy of its input.
-'------------------------------------------------------------------------------
-
+' Associe à l'objet le jeton de la mesure de performance à clôturer.
 Public Sub Init(ByVal token As Long)
     mToken = token
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Libere automatiquement un scope de profiling a la destruction de l'objet.
-' EN: Automatically closes a profiling scope when the object is destroyed.
-'------------------------------------------------------------------------------
+' Clôt la mesure encore associée à l'objet lors de sa libération puis efface le jeton.
 Private Sub Class_Terminate()
     If mToken <> 0 Then Profiler_EndScope mToken
     mToken = 0

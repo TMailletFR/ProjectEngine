@@ -1,6 +1,14 @@
 Attribute VB_Name = "mod_ProjectTutorial"
 Option Explicit
 
+' Nom et mission : mod_ProjectTutorial pilote le parcours guidé de découverte ou de pratique de ProjectEngine.
+' Responsabilité : possède la session, les étapes, la progression, les surbrillances temporaires et la fenêtre Excel dans laquelle le tutoriel a été ouvert.
+' Entrées : mode choisi, étapes et textes du catalogue, progression enregistrée, contexte de fenêtre et résultats des commandes produit.
+' Sorties : pages du formulaire, zones mises en évidence, présentation ciblée du Ribbon et progression enregistrée.
+' Interactions : délègue les actions réelles au Ribbon et aux workflows existants ; demande aux domaines leurs cibles visibles et aux paramètres la persistance.
+' Limites : une navigation pédagogique ne doit pas devenir un calcul métier ; ne supprime que ses surbrillances identifiées et ne restaure la vue que dans sa fenêtre propriétaire.
+
+
 Private Const version As String = "5"
 Private Const HIGHLIGHT_NAME As String = "PE_TUTORIAL_HIGHLIGHT"
 Private Const HIGHLIGHT_MARKER As String = "ProjectEngine.TutorialHighlight.v1"
@@ -24,14 +32,20 @@ Private mMode As String
 Private mExpectedRun As Long
 Private mBusinessAction As Boolean
 
+
+' Signale une présentation de page sans action métier afin que les événements distinguent le déplacement pédagogique d'une commande produit.
 Public Function ProjectTutorial_IsPassiveNavigation() As Boolean
     ProjectTutorial_IsPassiveNavigation = mPresenting And Not mBusinessAction
 End Function
 
+
+' Expose le parcours actuellement sélectionné, découverte ou pratique, aux autres éléments du tutoriel.
 Public Function ProjectTutorial_Mode() As String
     ProjectTutorial_Mode = mMode
 End Function
 
+
+' Indique les étapes de pratique où l'utilisateur doit pouvoir modifier la zone montrée, plutôt que recevoir une surbrillance de simple découverte.
 Public Function ProjectTutorial_IsEditableStep(ByVal stepNumber As Long) As Boolean
     If mMode <> "PRACTICE" Then Exit Function
     Select Case ProjectTutorial_StepKey(stepNumber)
@@ -42,6 +56,8 @@ Public Function ProjectTutorial_IsEditableStep(ByVal stepNumber As Long) As Bool
     End Select
 End Function
 
+
+' Détermine les commandes Ribbon à mettre en évidence pour l'étape courante du parcours.
 Private Function ProjectTutorial_RibbonCommands(ByVal stepNumber As Long) As String
     Select Case ProjectTutorial_StepKey(stepNumber)
         Case "CALCULATION": ProjectTutorial_RibbonCommands = "pePlanning|peForced"
@@ -58,6 +74,8 @@ Private Function ProjectTutorial_RibbonCommands(ByVal stepNumber As Long) As Str
     End Select
 End Function
 
+
+' Retire les surbrillances et revient à l'accueil du tutoriel sans mode ni étape sélectionnés.
 Public Sub ProjectTutorial_Home()
     ProjectTutorial_Cleanup
     mStep = 0
@@ -65,12 +83,16 @@ Public Sub ProjectTutorial_Home()
     Ribbon_SetTutorialPresentation vbNullString, True
 End Sub
 
+
+' Valide le choix découverte ou pratique puis redémarre le parcours depuis son accueil.
 Public Sub ProjectTutorial_SelectMode(ByVal mode As String)
     If mode <> "DISCOVERY" And mode <> "PRACTICE" Then Err.Raise 5
     ProjectTutorial_Home
     mMode = mode
 End Sub
 
+
+' Retrouve l'étape enregistrée et propose un retour à la préparation lorsque les données ou le calcul attendu pour reprendre la pratique ne sont plus disponibles.
 Public Function ProjectTutorial_ResumeStep() As Long
     Dim progress As Variant, keys As Variant, i As Long, preparation As Long
     progress = Settings_GetTutorialProgress(mMode)
@@ -88,10 +110,12 @@ Public Function ProjectTutorial_ResumeStep() As Long
             Exit Function
         End If
     Next i
-    ' Unknown versions/removed steps explicitly return to the first preparation page.
+    ' Une clé d'étape inconnue ramène à la première étape ; la version du parcours n'est pas vérifiée ici.
     If Len(CStr(progress(1))) > 0 Then ProjectTutorial_ResumeStep = 1
 End Function
 
+
+' Détermine si une reprise de pratique nécessite d'abord une WBS renseignée ou une mise à jour du planning confirmée par un résultat de commande.
 Private Function ProjectTutorial_ResumePreparationStep(ByVal stepNumber As Long) As Long
     Dim result As Variant
     If mMode <> "PRACTICE" Or stepNumber < 9 Then Exit Function
@@ -106,6 +130,8 @@ Private Function ProjectTutorial_ResumePreparationStep(ByVal stepNumber As Long)
     End If
 End Function
 
+
+' Associe aux étapes de pratique nécessitant un calcul la commande produit à confirmer avant de poursuivre.
 Public Function ProjectTutorial_Operation(ByVal stepNumber As Long) As String
     If mMode <> "PRACTICE" Then Exit Function
     Select Case ProjectTutorial_StepKey(stepNumber)
@@ -116,6 +142,8 @@ Public Function ProjectTutorial_Operation(ByVal stepNumber As Long) As String
     End Select
 End Function
 
+
+' Autorise l'étape suivante après une commande récente réussie ou non bloquante ; à défaut, propose puis exécute l'action via le Ribbon et vérifie son résultat.
 Public Function ProjectTutorial_TryNext(ByVal stepNumber As Long) As Boolean
     Dim commandId As String, entry As String, result As Variant, equivalent As String
     If Not mActive Or mClosing Or Not ProjectTutorial_IsOwnerWindowActive() Then Exit Function
@@ -140,6 +168,8 @@ Public Function ProjectTutorial_TryNext(ByVal stepNumber As Long) As Boolean
     ProjectTutorial_TryNext = (result(2) = "SUCCESS" Or result(2) = "WARNING_NONBLOCKING")
 End Function
 
+
+' Suspend la présentation passive et retire la surbrillance avant une véritable commande produit, puis réconcilie la surveillance du Gantt.
 Public Sub ProjectTutorial_BeginBusinessAction()
     If Not mActive Then Exit Sub
     mBusinessAction = True
@@ -147,6 +177,8 @@ Public Sub ProjectTutorial_BeginBusinessAction()
     GanttDrag_ReconcileWatchState
 End Sub
 
+
+' Rétablit la page et les commandes pédagogiques après l'action, ou demande la fermeture si la fenêtre propriétaire n'est plus active.
 Public Sub ProjectTutorial_EndBusinessAction()
     mBusinessAction = False
     If Not mActive Or mClosing Then Exit Sub
@@ -158,10 +190,14 @@ Public Sub ProjectTutorial_EndBusinessAction()
     frmProjectTutorial.RefreshCurrentPage
 End Sub
 
+
+' Indique si une session de tutoriel est actuellement ouverte.
 Public Function ProjectTutorial_IsActive() As Boolean
     ProjectTutorial_IsActive = mActive
 End Function
 
+
+' Vérifie que la fenêtre active est celle capturée par le tutoriel et qu'elle appartient toujours à ce classeur.
 Public Function ProjectTutorial_IsOwnerWindowActive() As Boolean
     On Error GoTo NotOwner
     If mWindow Is Nothing Or Application.activeWindow Is Nothing Then Exit Function
@@ -171,6 +207,8 @@ NotOwner:
 End Function
 
 ' Hide in the form event; unload once its event stack has returned to Excel.
+
+' Masque le formulaire et retire les surbrillances et la présentation Ribbon. Programme sa libération différée dans ce classeur pour attendre la fin de l'événement du formulaire.
 Public Sub ProjectTutorial_RequestClose()
     On Error GoTo Failed
     If Not mActive Or mClosing Then Exit Sub
@@ -191,6 +229,8 @@ Failed:
     ProjectTutorial_RestoreView
 End Sub
 
+
+' Annule la fermeture différée encore programmée ; signale l'échec pour éviter de poursuivre avec un rappel non maîtrisé.
 Private Function ProjectTutorial_CancelClose() As Boolean
     ProjectTutorial_CancelClose = True
     If mClosing Then
@@ -207,6 +247,8 @@ Private Function ProjectTutorial_CancelClose() As Boolean
     mClosing = False
 End Function
 
+
+' Libère le formulaire après la demande différée, termine la session et réaffiche éventuellement l'accueil dans la fenêtre propriétaire.
 Public Sub ProjectTutorial_FinishClose()
     Dim returnWelcome As Boolean
     If Not mClosing Then Exit Sub
@@ -226,6 +268,8 @@ Public Sub ProjectTutorial_FinishClose()
     If returnWelcome Then ProjectWelcome_ShowIfNeeded
 End Sub
 
+
+' Retire les éléments pédagogiques lorsque le classeur perd le focus ; ferme la session sauf si une action métier est en cours.
 Public Sub ProjectTutorial_WorkbookDeactivated()
     If mBusinessAction Then
         ProjectTutorial_Cleanup
@@ -239,10 +283,14 @@ Public Sub ProjectTutorial_WorkbookDeactivated()
     End If
 End Sub
 
+
+' Fournit le dernier motif d'échec de présentation ou de nettoyage pour expliquer une cible non affichée.
 Public Function ProjectTutorial_LastDiagnostic() As String
     ProjectTutorial_LastDiagnostic = mLastDiagnostic
 End Function
 
+
+' Expose les identifiants stables des étapes dans l'ordre du parcours pour retrouver la progression enregistrée.
 Public Function ProjectTutorial_StepKeys() As Variant
     Dim definitions As Variant
     Dim keys() As Variant
@@ -255,12 +303,16 @@ Public Function ProjectTutorial_StepKeys() As Variant
     ProjectTutorial_StepKeys = keys
 End Function
 
+
+' Fournit le nombre d'étapes défini par le parcours, notamment pour sa navigation et sa clôture.
 Public Function ProjectTutorial_StepCount() As Long
     Dim definitions As Variant
     definitions = ProjectTutorial_StepDefinitions()
     ProjectTutorial_StepCount = UBound(definitions) + 1
 End Function
 
+
+' Décrit l'ordre des étapes, leur sujet pédagogique et leur feuille de contexte, de la WBS jusqu'aux dépenses financières.
 Public Function ProjectTutorial_StepDefinitions() As Variant
     Dim definitions(0 To 32) As Variant
     ' StepKey, semantic target, sheet context: no image dependency.
@@ -300,6 +352,8 @@ Public Function ProjectTutorial_StepDefinitions() As Variant
     ProjectTutorial_StepDefinitions = definitions
 End Function
 
+
+' Résout un numéro de page vers son identifiant d'étape et refuse les numéros hors du parcours.
 Public Function ProjectTutorial_StepKey(ByVal stepNumber As Long) As String
     Dim keys As Variant
     keys = ProjectTutorial_StepKeys()
@@ -307,6 +361,8 @@ Public Function ProjectTutorial_StepKey(ByVal stepNumber As Long) As String
     ProjectTutorial_StepKey = CStr(keys(stepNumber - 1))
 End Function
 
+
+' Compose un texte pédagogique traduit en y insérant les véritables libellés des commandes et colonnes visibles du produit.
 Public Function ProjectTutorial_Text(ByVal key As String, Optional ByVal language As String = "") As String
     Dim template As String
     Dim arguments As Object
@@ -332,10 +388,14 @@ Public Function ProjectTutorial_Text(ByVal key As String, Optional ByVal languag
     ProjectTutorial_Text = Replace$(TextCatalog_Format("TUTORIAL." & key, language, arguments), "\n", vbCrLf)
 End Function
 
+
+' Distingue les références à des boutons dans les textes afin de les présenter en majuscules, contrairement aux noms de colonnes.
 Private Function ProjectTutorial_ButtonBinding(ByVal binding As Variant) As Boolean
     ProjectTutorial_ButtonBinding = (CStr(binding(1)) = "RIBBON" Or InStr("|NewSnapshot|Compare|Next|Previous|HomeButton|FinishButton|Confirm|Cancel|AddExpense|SaveExpense|DeleteExpense|AddFinancialProject|BulkExpenses|", "|" & CStr(binding(0)) & "|") > 0)
 End Function
 
+
+' Rassemble les libellés traduits des commandes reconnues pour leur mise en évidence dans le formulaire.
 Public Function ProjectTutorial_ButtonLabels() As Object
     Dim labels As Object, bindings As Collection, binding As Variant, value As String, language As String
     Set labels = CreateObject("Scripting.Dictionary")
@@ -355,6 +415,8 @@ Public Function ProjectTutorial_ButtonLabels() As Object
     Set ProjectTutorial_ButtonLabels = labels
 End Function
 
+
+' Relie les références utilisées par les textes pédagogiques aux commandes Ribbon, colonnes métier et entrées du catalogue qui détiennent leurs libellés.
 Private Function ProjectTutorial_LabelBindings() As Collection
     Dim bindings As New Collection
     bindings.Add Array("UpdatePlanning", "RIBBON", "pePlanning")
@@ -429,6 +491,8 @@ Private Function ProjectTutorial_LabelBindings() As Collection
     Set ProjectTutorial_LabelBindings = bindings
 End Function
 
+
+' Ouvre une session non modale dans la fenêtre du classeur, en capturant la vue initiale et en nettoyant la session si le formulaire ne peut pas être présenté.
 Public Sub ProjectTutorial_Show(Optional ByVal returnWelcome As Boolean = False)
     Dim progress As Variant
     Dim keys As Variant
@@ -478,6 +542,8 @@ Failed:
     Resume CleanExit
 End Sub
 
+
+' Demande la cible visible propre à chaque domaine ou résout les colonnes canoniques à montrer ; limite la pratique aux premières lignes disponibles.
 Public Function ProjectTutorial_ResolveTarget(ByVal stepNumber As Long) As Range
     Dim ws As Worksheet
     Dim tbl As ListObject
@@ -563,6 +629,8 @@ Public Function ProjectTutorial_ResolveTarget(ByVal stepNumber As Long) As Range
 missing:
 End Function
 
+
+' Présente une étape dans la fenêtre propriétaire, enregistre éventuellement la progression et crée une surbrillance identifiée seulement si la cible est entièrement visible et accessible.
 Public Function ProjectTutorial_ShowPage(ByVal stepNumber As Long, Optional ByVal persistProgress As Boolean = True, _
                                         Optional ByVal navigate As Boolean = True) As Boolean
     Dim target As Range
@@ -733,10 +801,14 @@ Failed:
     mPresenting = False
 End Function
 
+
+' Enregistre le parcours courant comme terminé sur sa dernière étape.
 Public Sub ProjectTutorial_Complete()
     Settings_SetTutorialProgress version, ProjectTutorial_StepKey(ProjectTutorial_StepCount()), "COMPLETED", mMode
 End Sub
 
+
+' Supprime uniquement les surbrillances portant le marqueur du tutoriel et conserve un diagnostic si l'une d'elles ne peut pas être retirée.
 Public Function ProjectTutorial_Cleanup() As Boolean
     Dim ws As Worksheet
     Dim remainingSheet As Worksheet
@@ -764,6 +836,8 @@ Public Function ProjectTutorial_Cleanup() As Boolean
     Set mHighlightSheet = remainingSheet
 End Function
 
+
+' Retire les éléments temporaires avant sauvegarde et termine d'abord une fermeture différée en attente si elle peut être annulée.
 Public Function ProjectTutorial_BeforeSave() As Boolean
     If mClosing Then
         If Not ProjectTutorial_CancelClose() Then Exit Function
@@ -774,6 +848,8 @@ Public Function ProjectTutorial_BeforeSave() As Boolean
     ProjectTutorial_BeforeSave = ProjectTutorial_Cleanup()
 End Function
 
+
+' Rétablit la surbrillance de la page après sauvegarde sans naviguer ni enregistrer une progression supplémentaire, en préservant l'état sauvegardé s'il était acquis.
 Public Sub ProjectTutorial_AfterSave(ByVal Success As Boolean)
     Dim committedBeforeRedraw As Boolean
     If Not mActive Or mClosing Or mStep <= 0 Then Exit Sub
@@ -784,6 +860,8 @@ Public Sub ProjectTutorial_AfterSave(ByVal Success As Boolean)
     If committedBeforeRedraw Then ThisWorkbook.Saved = True
 End Sub
 
+
+' Annule les rappels et nettoie la session avant fermeture du classeur ; refuse la clôture pédagogique si le nettoyage n'est pas assuré.
 Public Function ProjectTutorial_BeforeClose() As Boolean
     If Not ProjectTutorial_CancelClose() Then Exit Function
     If Not ProjectTutorial_Cleanup() Then Exit Function
@@ -800,6 +878,8 @@ Public Function ProjectTutorial_BeforeClose() As Boolean
     ProjectTutorial_BeforeClose = True
 End Function
 
+
+' Arrête proprement le tutoriel puis décharge son formulaire avant une remise à zéro du projet.
 Public Function ProjectTutorial_StopForReset() As Boolean
     If Not ProjectTutorial_BeforeClose() Then Exit Function
     On Error GoTo Failed
@@ -808,6 +888,8 @@ Public Function ProjectTutorial_StopForReset() As Boolean
 Failed:
 End Function
 
+
+' Restaure feuille, sélection, zoom et défilement capturés uniquement si la fenêtre propriétaire est active, puis rétablit les adaptations du Ribbon et du Gantt.
 Private Sub ProjectTutorial_RestoreView()
     Dim oldEvents As Boolean
     oldEvents = Application.EnableEvents

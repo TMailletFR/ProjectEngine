@@ -1,27 +1,15 @@
 Attribute VB_Name = "mod_ConstrDiagService"
 Option Explicit
 
-'===============================================================================
-' MODULE : mod_ConstrDiagService
-' DOMAINE / DOMAIN : Shared Infrastructure
-'
-' FR
-' Possede le workflow specialise indique par son nom et expose ses contrats stables.
-' Ne possede pas les domaines appeles en dependance.
-'
-' EN
-' Owns the named specialized workflow and exposes its stable contracts.
-' Does not own the domains it calls as dependencies.
-'
-' CONTRATS / CONTRACTS : BuildConstraintValidationMessage, AddConstraintWarning
-' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : Aucun / None
-'===============================================================================
+' Nom et mission : mod_ConstrDiagService prépare les messages de validation des contraintes de planning.
+' Responsabilité : enrichit un diagnostic avec l'identité de la tâche et transmet les avertissements au flux console commun.
+' Entrées : ligne de contraintes chargée en mémoire, clés du message et de son explication, références éventuelles d'historique.
+' Sorties : texte bilingue contextualisé et avertissement ajouté à la collection de l'appelant.
+' Interactions : utilise le catalogue de textes, BiMsg et CalcBridge pour conserver le format et les références du système de messages.
+' Limites : ne valide pas lui-même les types ou dates de contraintes et ne modifie pas le planning ; reçoit le diagnostic déjà décidé par son propriétaire métier.
 
 
-'------------------------------------------------------------------------------
-' FR: Construit le message bilingue d'un diagnostic Constraints pour une ligne source.
-' EN: Builds the bilingual Constraints diagnostic message for a source row.
-'------------------------------------------------------------------------------
+' Compose les versions française et anglaise d'un diagnostic de contrainte avec explication facultative et contexte ID, WBS et nom de tâche.
 Public Function BuildConstraintValidationMessage( _
     ByRef arrConstraints As Variant, _
     ByVal rowIdx As Long, _
@@ -71,10 +59,7 @@ Public Function BuildConstraintValidationMessage( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Ajoute un warning Constraints au flux console sans relire les regles metier.
-' EN: Adds a Constraints warning to the console stream without re-reading business rules.
-'------------------------------------------------------------------------------
+' Ajoute un avertissement de contrainte au flux console en conservant ses informations d'historique et son reçu éventuel, sans réévaluer la règle métier.
 Public Sub AddConstraintWarning( _
     ByVal consoleMessages As Collection, _
     ByVal messageText As String, _

@@ -1,9 +1,16 @@
 Attribute VB_Name = "mod_EventHistory"
 Option Explicit
 
+' Nom et mission : mod_EventHistory conserve les événements du planning et prépare leur historique lisible.
+' Responsabilité : gérer le journal CALC_ALARM, sa projection EVENT_HISTORY, les acquittements EVENT_ACK et leurs identités.
+' Entrées : messages bilingues, gravité, contexte des tâches, reçus de persistance et réglages du domaine EVENT.
+' Sorties : lignes journalisées, états d'acquittement, historique traduit et commandes de nettoyage.
+' Interactions : les réglages fournissent langue et visibilité des informations ; le pont de calcul et le moteur de messages alimentent la console ; le workflow diffère les projections intermédiaires.
+' Limites : ne calcule ni dates ni rendu Gantt ; un acquittement exige une identité explicite et ne doit pas être déduit du seul texte du message.
+
+
 
 '===============================================================================
-' MODULE : mod_EventHistory
 ' DOMAINE / DOMAIN : Event History / ACK
 '
 ' FR
@@ -47,10 +54,7 @@ Private gEventHistoryShowInfoInitialized As Boolean
 Private gPlanningLanguage As String
 Private gEventHistoryInternalWriteDepth As Long
 
-'------------------------------------------------------------------------------
-' FR: Ouvre le cycle de traitement Planning Event Run.
-' EN: Begins the Planning Event Run processing cycle.
-'------------------------------------------------------------------------------
+' Ouvre un regroupement d'événements identifié par l'heure et la procédure d'origine pour rattacher les prochains messages à la même exécution.
 Public Sub BeginPlanningEventRun(Optional ByVal sourceProcedure As String = "")
 
     gPlanningEventRunId = BuildPlanningEventRunId(sourceProcedure)
@@ -58,10 +62,7 @@ Public Sub BeginPlanningEventRun(Optional ByVal sourceProcedure As String = "")
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ferme le cycle de traitement Planning Event Run.
-' EN: Ends the Planning Event Run processing cycle.
-'------------------------------------------------------------------------------
+' Termine le regroupement courant et retire son identifiant afin qu'une exécution ultérieure en reçoive un nouveau.
 Public Sub EndPlanningEventRun()
 
     gPlanningEventRunActive = False
@@ -69,11 +70,7 @@ Public Sub EndPlanningEventRun()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Active ou initialise Set Language dans l'etat runtime du composant.
-' EN: Activates or initializes Set Language in the component runtime state.
-'------------------------------------------------------------------------------
-
+' Fixe la langue en mémoire pour les messages et l'historique ; tout code autre que FR ou EN revient au français.
 Public Sub EventHistory_SetLanguage(ByVal languageCode As String)
 
     EnsureEventHistoryState
@@ -89,11 +86,7 @@ Public Sub EventHistory_SetLanguage(ByVal languageCode As String)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Apply Language sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Apply Language without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Applique éventuellement une nouvelle langue puis reprojette l'historique sans relire le réglage persistant ; les erreurs de projection remontent à l'appelant.
 Public Sub EventHistory_ApplyLanguage(Optional ByVal languageCode As String = "")
 
     If Trim$(languageCode) <> "" Then EventHistory_SetLanguage languageCode
@@ -101,11 +94,7 @@ Public Sub EventHistory_ApplyLanguage(Optional ByVal languageCode As String = ""
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Language sans exposer de mutateur sur l'etat source.
-' EN: Returns the Language value without exposing a mutator for source state.
-'------------------------------------------------------------------------------
-
+' Fournit la langue du domaine EVENT après initialisation des réglages encore absents de la mémoire.
 Public Function EventHistory_CurrentLanguage() As String
 
     EnsureEventHistoryState
@@ -113,20 +102,14 @@ Public Function EventHistory_CurrentLanguage() As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne Planning Console Language depuis le contexte event history and acknowledgements.
-' EN: Returns Planning Console Language from the event history and acknowledgements context.
-'------------------------------------------------------------------------------
+' Donne à la console la même langue que celle utilisée par l'historique des événements.
 Private Function GetPlanningConsoleLanguage() As String
 
     GetPlanningConsoleLanguage = EventHistory_CurrentLanguage()
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si Should Show Info Only Planning Console est vrai pour le contexte courant.
-' EN: Returns whether Should Show Info Only Planning Console is true for the current context.
-'------------------------------------------------------------------------------
+' Expose le réglage qui autorise les messages d'information dans la console, en le chargeant des options au premier accès.
 Public Function ShouldShowInfoOnlyPlanningConsole() As Boolean
 
     EnsureEventHistoryState
@@ -134,11 +117,7 @@ Public Function ShouldShowInfoOnlyPlanningConsole() As Boolean
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Active ou initialise Set Show Info dans l'etat runtime du composant.
-' EN: Activates or initializes Set Show Info in the component runtime state.
-'------------------------------------------------------------------------------
-
+' Actualise en mémoire l'autorisation d'afficher les informations, sans enregistrer elle-même une option ni refaire la vue.
 Public Sub EventHistory_SetShowInfo(ByVal showInfo As Boolean)
 
     EnsureEventHistoryState
@@ -146,39 +125,26 @@ Public Sub EventHistory_SetShowInfo(ByVal showInfo As Boolean)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Show Info sans exposer de mutateur sur l'etat source.
-' EN: Returns the Show Info value without exposing a mutator for source state.
-'------------------------------------------------------------------------------
-
+' Renvoie l'autorisation courante d'afficher les messages d'information en passant par son accès initialisé.
 Public Function EventHistory_CurrentShowInfo() As Boolean
 
     EventHistory_CurrentShowInfo = ShouldShowInfoOnlyPlanningConsole()
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Bascule l'etat Event History Info et met a jour les sorties associees.
-' EN: Toggles Event History Info state and updates related outputs.
-'------------------------------------------------------------------------------
+' Confie aux options le changement de visibilité des informations, pour conserver leur circuit normal de mise à jour.
 Public Sub Toggle_EventHistory_Info()
     Settings_ToggleInfoMessages
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Bascule l'etat Event History Language et met a jour les sorties associees.
-' EN: Toggles Event History Language state and updates related outputs.
-'------------------------------------------------------------------------------
+' Demande aux options de basculer la langue du domaine EVENT plutôt que de modifier directement l'affichage.
 Public Sub Toggle_EventHistory_Language()
     Settings_ToggleEventHistoryLanguage
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Traite un changement ou evenement pour Event History Change.
-' EN: Handles a change or event for Event History Change.
-'------------------------------------------------------------------------------
+' Accepte les modifications manuelles reconnues dans la table d'acquittement, les normalise et actualise l'historique ; les autres changements sont annulés. Ignore les écritures internes et ne réactive pas les événements si un arrêt de macro est demandé.
 Public Sub Handle_EventHistory_Change(ByVal ws As Worksheet, ByVal Target As Range)
 
     On Error GoTo SafeExit
@@ -206,10 +172,7 @@ SafeExit:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Indique si Allowed Manual Event Ack Change est vrai pour le contexte courant.
-' EN: Returns whether Allowed Manual Event Ack Change is true for the current context.
-'------------------------------------------------------------------------------
+' Reconnaît une sélection touchant les données d'acquittement, ou leur première ligne d'insertion si la table est vide, à condition de ne pas toucher l'en-tête.
 Private Function IsAllowedManualEventAckChange(ByVal ws As Worksheet, ByVal Target As Range) As Boolean
 
     Dim tblAck As ListObject
@@ -235,10 +198,7 @@ Private Function IsAllowedManualEventAckChange(ByVal ws As Worksheet, ByVal Targ
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Normalise Manual Event Ack Rows dans un format exploitable.
-' EN: Normalizes Manual Event Ack Rows into a usable format.
-'------------------------------------------------------------------------------
+' Sur les lignes d'acquittement touchées, remplace un état vide par vrai et met la gravité en majuscules avant de reconstruire la vue.
 Private Sub NormalizeManualEventAckRows(ByVal ws As Worksheet, ByVal Target As Range)
 
     Dim tblAck As ListObject
@@ -274,11 +234,7 @@ Private Sub NormalizeManualEventAckRows(ByVal ws As Worksheet, ByVal Target As R
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Rafraichit Event History View a partir de l'etat courant.
-' EN: Refreshes Event History View from the current state.
-'------------------------------------------------------------------------------
+' Reconstruit en bloc l'historique du plus récent au plus ancien avec les textes de la langue choisie et les acquittements correspondants. Pendant un workflow non final, mémorise la demande pour éviter les projections intermédiaires.
 Public Sub Refresh_EventHistory_View( _
     Optional ByVal hydratePersistedLanguage As Boolean = True, _
     Optional ByVal propagateErrors As Boolean = False)
@@ -393,14 +349,13 @@ CleanFail:
 
 End Sub
 
+
+' Exécute la projection d'historique restée en attente avec les options de langue et de remontée d'erreurs accumulées.
 Public Sub EventHistory_FlushPendingProjection()
     If mProjectionPending Then Refresh_EventHistory_View mProjectionHydrate, mProjectionPropagate
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Formate Planning Console Message For Current Language pour l'affichage ou l'ecriture.
-' EN: Formats Planning Console Message For Current Language for display or writing.
-'------------------------------------------------------------------------------
+' Extrait la partie française ou anglaise d'un message balisé FR/EN ; laisse inchangé un texte dont cette structure n'est pas reconnue.
 Public Function FormatPlanningConsoleMessageForCurrentLanguage(ByVal rawMessage As String) As String
 
     Dim txt As String
@@ -442,11 +397,7 @@ Public Function FormatPlanningConsoleMessageForCurrentLanguage(ByVal rawMessage 
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit la valeur Planning Warning Ack Token a partir des donnees fournies par l'appelant.
-' EN: Builds the Planning Warning Ack Token value from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Associe le type d'événement et son empreinte dans un jeton d'acquittement ; refuse une identité incomplète.
 Public Function BuildPlanningWarningAckToken( _
     ByVal eventType As String, _
     ByVal eventHash As String) As String
@@ -458,11 +409,7 @@ Public Function BuildPlanningWarningAckToken( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Planning Message Is Acknowledged sans modifier les donnees d'entree.
-' EN: Returns the Planning Message Is Acknowledged map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Vérifie que tous les jetons d'un message acquittable figurent dans la table d'acquittement. Peut préparer l'infrastructure manquante, mais ne recherche pas d'équivalence par le texte.
 Public Function PlanningMessage_IsAcknowledged(ByVal item As Variant, Optional ByVal ensureInfrastructure As Boolean = True) As Boolean
 
     Dim msgType As String
@@ -495,11 +442,7 @@ Public Function PlanningMessage_IsAcknowledged(ByVal item As Variant, Optional B
 SafeExit:
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Planning Message Can Acknowledge sans modifier les donnees d'entree.
-' EN: Returns the Planning Message Can Acknowledge value without mutating input data.
-'------------------------------------------------------------------------------
-
+' N'autorise l'acquittement que pour un message admissible portant au moins un jeton d'identité exploitable.
 Public Function PlanningMessage_CanAcknowledge(ByVal item As Variant) As Boolean
 
     On Error GoTo SafeExit
@@ -510,6 +453,8 @@ Public Function PlanningMessage_CanAcknowledge(ByVal item As Variant) As Boolean
 SafeExit:
 End Function
 
+
+' Réserve l'acquittement aux avertissements et aux informations explicitement marquées comme devant être acquittées.
 Private Function PlanningMessage_SupportsAcknowledgement(ByVal item As Variant) As Boolean
     Dim severity As String
     On Error GoTo NotSupported
@@ -524,10 +469,7 @@ Private Function PlanningMessage_SupportsAcknowledgement(ByVal item As Variant) 
 NotSupported:
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Planning Warning Ack State dans le contexte event history and acknowledgements.
-' EN: Updates Planning Warning Ack State in the event history and acknowledgements context.
-'------------------------------------------------------------------------------
+' Ajoute ou retire les acquittements d'un message puis actualise son état et l'historique. Sauvegarde les lignes précédentes pour tenter leur restauration si l'opération échoue.
 Public Sub SetPlanningWarningAckState( _
     ByVal item As Variant, _
     ByVal acknowledged As Boolean, _
@@ -597,6 +539,8 @@ Failed:
     Resume SafeExit
 End Sub
 
+
+' Rétablit les formules et le nombre exact de lignes d'acquittement sauvegardées, puis relit leur contenu pour contrôler la restauration.
 Private Sub RestorePlanningAckRows(ByVal tbl As ListObject, ByRef previousValues As Variant, ByVal previousCount As Long)
     Dim actual As Variant, r As Long, c As Long
     ClearPlanningEventTableRows tbl
@@ -616,10 +560,7 @@ Private Sub RestorePlanningAckRows(ByVal tbl As ListObject, ByRef previousValues
     End If
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Vide ou reinitialise Planning Warning Acknowledgements.
-' EN: Clears or resets Planning Warning Acknowledgements.
-'------------------------------------------------------------------------------
+' Efface les acquittements après autorisation du schéma du classeur, puis reprojette l'historique sans supprimer ses événements.
 Public Sub ClearPlanningWarningAcknowledgements()
     If Not WorkbookSchema_UserActionAllowed() Then Exit Sub
 
@@ -649,10 +590,7 @@ CleanFail:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Vide ou reinitialise Planning Event History.
-' EN: Clears or resets Planning Event History.
-'------------------------------------------------------------------------------
+' Vide le journal source et sa vue après autorisation de l'action utilisateur ; conserve la liste des acquittements.
 Public Sub ClearPlanningEventHistory()
     If Not WorkbookSchema_UserActionAllowed() Then Exit Sub
 
@@ -685,11 +623,7 @@ CleanFail:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Construit la valeur Planning Message Build Ack Tokens a partir des donnees fournies par l'appelant.
-' EN: Builds the Planning Message Build Ack Tokens value from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Prend les jetons explicites d'un message, ou les forme depuis son type et son empreinte. Un message sans ces métadonnées reste sans acquittement, même s'il a déjà été journalisé.
 Private Function PlanningMessage_BuildAckTokens(ByVal item As Variant) As String
 
     Dim eventType As String
@@ -713,10 +647,7 @@ Private Function PlanningMessage_BuildAckTokens(ByVal item As Variant) As String
 SafeExit:
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit une identite evenementielle semantique, versionnee et independante de la langue.
-' EN: Builds a versioned, language-independent semantic event identity.
-'------------------------------------------------------------------------------
+' Construit une identité SHA-256 à partir de la gravité, du type, du périmètre, du sujet et des arguments métier canonisés, indépendamment des traductions affichées.
 Public Function BuildPlanningEventIdentityV2( _
     ByVal severity As String, _
     ByVal eventType As String, _
@@ -741,10 +672,7 @@ Public Function BuildPlanningEventIdentityV2( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Canonicalise les arguments semantiques par cle triee et valeur typee.
-' EN: Canonicalizes semantic arguments by sorted key and typed value.
-'------------------------------------------------------------------------------
+' Ordonne les clés des arguments et encode leurs valeurs avec leurs types pour stabiliser l'identité d'un événement.
 Private Function PlanningEventIdentity_CanonicalArguments(ByVal arguments As Object) As String
 
     Dim keys As Variant
@@ -780,6 +708,8 @@ Private Function PlanningEventIdentity_CanonicalArguments(ByVal arguments As Obj
 
 End Function
 
+
+' Distingue dans l'identité les textes, nombres, dates, booléens et valeurs absentes ; rejette les valeurs d'erreur plutôt que de les assimiler à du texte.
 Private Function PlanningEventIdentity_CanonicalValue(ByVal value As Variant) As String
 
     If IsObject(value) Then
@@ -807,6 +737,8 @@ Private Function PlanningEventIdentity_CanonicalValue(ByVal value As Variant) As
 
 End Function
 
+
+' Encode les dictionnaires par clés triées et les collections par éléments canonisés triés, afin que leur ordre d'insertion ne change pas l'identité. Rejette les autres types d'objets.
 Private Function PlanningEventIdentity_CanonicalObject(ByVal value As Object) As String
 
     Dim keys As Variant
@@ -872,6 +804,8 @@ Private Function PlanningEventIdentity_CanonicalObject(ByVal value As Object) As
 
 End Function
 
+
+' Encode un tableau à une dimension en conservant l'ordre de ses éléments ; signale les tableaux qui ne respectent pas ce contrat.
 Private Function PlanningEventIdentity_CanonicalArray(ByVal value As Variant) As String
 
     Dim i As Long
@@ -893,12 +827,16 @@ UnsupportedArray:
 
 End Function
 
+
+' Écrit un nombre avec une représentation indépendante du séparateur décimal régional pour stabiliser les empreintes.
 Private Function PlanningEventIdentity_InvariantNumber(ByVal value As Double) As String
 
     PlanningEventIdentity_InvariantNumber = Trim$(Str$(value))
 
 End Function
 
+
+' Préfixe le nom et la valeur d'un champ par leurs longueurs pour éviter les ambiguïtés lors de la concaténation d'une identité.
 Private Function PlanningEventIdentity_Field(ByVal fieldName As String, ByVal fieldValue As String) As String
 
     PlanningEventIdentity_Field = CStr(Len(fieldName)) & ":" & fieldName & _
@@ -906,6 +844,8 @@ Private Function PlanningEventIdentity_Field(ByVal fieldName As String, ByVal fi
 
 End Function
 
+
+' Impose un ordre binaire aux chaînes utilisées dans les identités, sans dépendre des règles locales de tri.
 Private Sub PlanningEventIdentity_SortStrings(ByRef values As Variant)
 
     Dim i As Long
@@ -924,10 +864,7 @@ Private Sub PlanningEventIdentity_SortStrings(ByRef values As Variant)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree Planning Event History Infrastructure si necessaire.
-' EN: Ensures or creates Planning Event History Infrastructure when needed.
-'------------------------------------------------------------------------------
+' Prépare les trois feuilles et tables d'événements, leurs formats et leurs commandes sous un garde d'écriture interne ; remet ce garde à son niveau précédent en sortie.
 Public Sub EnsurePlanningEventHistoryInfrastructure()
 
     Dim wsAlarm As Worksheet
@@ -970,10 +907,7 @@ CleanFail:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Journalise Planning Event dans l'historique planning.
-' EN: Logs Planning Event into the planning history.
-'------------------------------------------------------------------------------
+' Ajoute au journal une ligne bilingue horodatée et renvoie un reçu avec son identité, après projection éventuelle. En cas d'échec, tente de supprimer uniquement la dernière ligne qu'elle vient de créer.
 Public Function LogPlanningEvent( _
     ByVal severity As String, _
     ByVal eventType As String, _
@@ -1095,6 +1029,8 @@ CleanFail:
 
 End Function
 
+
+' Supprime une ligne de fin de journal seulement après contrôle du classeur, de sa position et de son identité ; n'efface pas arbitrairement un événement voisin.
 Private Sub DeleteOwnedPlanningEventTail(ByVal tbl As ListObject, ByVal ownedRowIndex As Long, _
     ByVal eventId As String, ByVal eventHash As String, Optional ByVal allowIncomplete As Boolean = False)
     Dim last As Range, actualId As String, actualHash As String
@@ -1110,6 +1046,8 @@ End Sub
 
 ' The migration owns the following workbook save; only its unsaved tail event
 ' can be cancelled. Existing ledger rows and ACK records are never rewritten.
+
+' Retire le dernier événement d'import non encore enregistré uniquement si la migration active et le reçu prouvent qu'il lui appartient, puis actualise l'historique.
 Public Sub PlanningEvents_DiscardUncommittedMigrationReceipt(ByVal receipt As Object)
     Dim wsAlarm As Worksheet, wsHistory As Worksheet, wsAck As Worksheet
     Dim tbl As ListObject, last As Range, internalWriteStarted As Boolean
@@ -1139,11 +1077,7 @@ Failed:
     Resume Cleanup
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ecrit ou synchronise Planning Events Log Console Messages Safe dans le stockage possede par le domaine.
-' EN: Writes or synchronizes Planning Events Log Console Messages Safe in the store owned by the domain.
-'------------------------------------------------------------------------------
-
+' Journalise une collection dans un contexte de workflow et convertit un échec en résultat faux accompagné d'un message, sans laisser ouvert le workflow temporaire qu'elle a créé.
 Public Function PlanningEvents_LogConsoleMessagesSafe( _
     ByVal consoleMessages As Collection, _
     ByVal sourceProcedure As String, _
@@ -1182,10 +1116,8 @@ Fail:
     Resume CleanExit
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Journalise Planning Console Messages dans l'historique planning.
-' EN: Logs Planning Console Messages into the planning history.
-'------------------------------------------------------------------------------
+
+' Enregistre les messages non encore persistés et attache leurs reçus ; vérifie les reçus déjà présents pour ne pas journaliser deux fois les mêmes éléments. Termine par une demande de projection commune.
 Private Sub LogPlanningConsoleMessages( _
     ByVal consoleMessages As Collection, _
     Optional ByVal sourceProcedure As String = "CalcBridge_ShowPlanningConsole")
@@ -1279,11 +1211,7 @@ CleanFail:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Construit la valeur Planning Event Hash a partir des donnees fournies par l'appelant.
-' EN: Builds the Planning Event Hash value from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Produit l'empreinte historique d'un message depuis sa signature normalisée ; la procédure d'origine et les détails séparés ne sont pas retenus dans cette signature.
 Public Function BuildPlanningEventHash( _
     ByVal severity As String, _
     ByVal eventType As String, _
@@ -1308,11 +1236,7 @@ Public Function BuildPlanningEventHash( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit la valeur Planning Event Signature a partir des donnees fournies par l'appelant.
-' EN: Builds the Planning Event Signature value from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Assemble le contexte de tâche, la première ligne utile et les lignes ID, IDS, WBS et TASK des deux langues pour identifier un événement selon le format historique.
 Private Function BuildPlanningEventSignature( _
     ByVal severity As String, _
     ByVal eventType As String, _
@@ -1347,10 +1271,7 @@ Private Function BuildPlanningEventSignature( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si Hash Planning Event Signature est vrai pour le contexte courant.
-' EN: Returns whether Hash Planning Event Signature is true for the current context.
-'------------------------------------------------------------------------------
+' Réduit la signature historique en un identifiant EVH numérique ; ce format est distinct de l'identité sémantique SHA-256.
 Private Function HashPlanningEventSignature(ByVal rawText As String) As String
 
     Dim i As Long
@@ -1367,11 +1288,7 @@ Private Function HashPlanningEventSignature(ByVal rawText As String) As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur First Planning Event Message Line sans modifier les donnees d'entree.
-' EN: Returns the First Planning Event Message Line value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Retient la première ligne non vide qui n'est pas une ligne de détail préfixée par une flèche, pour constituer la signature historique.
 Private Function FirstPlanningEventMessageLine(ByVal value As String) As String
 
     Dim lines() As String
@@ -1391,11 +1308,7 @@ Private Function FirstPlanningEventMessageLine(ByVal value As String) As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Extract Planning Event Context Line sans modifier les donnees d'entree.
-' EN: Returns the Extract Planning Event Context Line value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Retrouve la valeur d'une ligne de contexte nommée, en acceptant un espace avant les deux-points.
 Private Function ExtractPlanningEventContextLine( _
     ByVal value As String, _
     ByVal labelName As String) As String
@@ -1425,10 +1338,7 @@ Private Function ExtractPlanningEventContextLine( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Normalise Planning Event Signature Text dans un format exploitable.
-' EN: Normalizes Planning Event Signature Text into a usable format.
-'------------------------------------------------------------------------------
+' Uniformise casse, tabulations et espaces répétés des fragments de signature afin de neutraliser leurs différences de présentation.
 Private Function NormalizePlanningEventSignatureText(ByVal value As String) As String
 
     Dim txt As String
@@ -1444,15 +1354,7 @@ Private Function NormalizePlanningEventSignatureText(ByVal value As String) As S
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Console Message History Handled sans modifier les donnees d'entree.
-' EN: Returns the Console Message History Handled value without mutating input data.
-'------------------------------------------------------------------------------
-
-'------------------------------------------------------------------------------
-' FR: Normalise Console Event Severity dans un format exploitable.
-' EN: Normalizes Console Event Severity into a usable format.
-'------------------------------------------------------------------------------
+' Ramène ERROR et STOP à la gravité STOP, conserve WARNING et INFO et écarte les types inconnus de la journalisation console.
 Private Function NormalizeConsoleEventSeverity(ByVal msgType As String) As String
 
     Select Case UCase$(Trim$(msgType))
@@ -1468,11 +1370,7 @@ Private Function NormalizeConsoleEventSeverity(ByVal msgType As String) As Strin
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Transforme la valeur Split Console Message For History sans modifier la semantique du message source.
-' EN: Transforms the Split Console Message For History value without changing source-message semantics.
-'------------------------------------------------------------------------------
-
+' Sépare un texte balisé FR/EN en deux messages pour le journal ; sans structure reconnue, réutilise le même texte dans les deux langues et laisse les détails vides.
 Private Sub SplitConsoleMessageForHistory( _
     ByVal rawMessage As String, _
     ByRef frMessage As String, _
@@ -1514,11 +1412,7 @@ Private Sub SplitConsoleMessageForHistory( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Trim Planning Message Line Edges sans modifier les donnees d'entree.
-' EN: Returns the Trim Planning Message Line Edges value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Retire uniquement les sauts de ligne au début et à la fin d'un message, sans modifier les espaces ou les lignes de son contenu.
 Private Function TrimPlanningMessageLineEdges(ByVal value As String) As String
 
     Dim txt As String
@@ -1537,15 +1431,7 @@ Private Function TrimPlanningMessageLineEdges(ByVal value As String) As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit la valeur Console Local Dedup Key a partir des donnees fournies par l'appelant.
-' EN: Builds the Console Local Dedup Key value from data supplied by the caller.
-'------------------------------------------------------------------------------
-
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree Planning Event Run Id si necessaire.
-' EN: Ensures or creates Planning Event Run Id when needed.
-'------------------------------------------------------------------------------
+' Réutilise le regroupement d'événements actif ou en ouvre un lorsque son identifiant manque ou qu'il a été terminé.
 Private Sub EnsurePlanningEventRunId(ByVal sourceProcedure As String)
 
     If Trim$(gPlanningEventRunId) = "" Or Not gPlanningEventRunActive Then
@@ -1555,11 +1441,7 @@ Private Sub EnsurePlanningEventRunId(ByVal sourceProcedure As String)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Construit la valeur Planning Event Run ID a partir des donnees fournies par l'appelant.
-' EN: Builds the Planning Event Run ID value from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Compose l'identifiant de regroupement depuis l'heure courante et, si elle est fournie, la procédure d'origine.
 Private Function BuildPlanningEventRunId(ByVal sourceProcedure As String) As String
 
     BuildPlanningEventRunId = _
@@ -1568,11 +1450,7 @@ Private Function BuildPlanningEventRunId(ByVal sourceProcedure As String) As Str
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit la valeur Planning Event ID a partir des donnees fournies par l'appelant.
-' EN: Builds the Planning Event ID value from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Associe l'horodatage et le rang de la ligne pour nommer un événement du journal.
 Private Function BuildPlanningEventId(ByVal rowCount As Long, ByVal eventTs As Date) As String
 
     BuildPlanningEventId = _
@@ -1580,10 +1458,7 @@ Private Function BuildPlanningEventId(ByVal rowCount As Long, ByVal eventTs As D
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree Planning Event Sheet si necessaire.
-' EN: Ensures or creates Planning Event Sheet when needed.
-'------------------------------------------------------------------------------
+' Retrouve une feuille d'événements dans le classeur porteur ou la crée en fin de classeur si elle manque.
 Private Function EnsurePlanningEventSheet(ByVal sheetName As String) As Worksheet
 
     On Error Resume Next
@@ -1597,10 +1472,7 @@ Private Function EnsurePlanningEventSheet(ByVal sheetName As String) As Workshee
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree Planning Event Table si necessaire.
-' EN: Ensures or creates Planning Event Table when needed.
-'------------------------------------------------------------------------------
+' Crée une table d'événements avec ses en-têtes ou complète une table existante ; traite aussi l'ancien intitulé de la colonne d'heure de l'historique.
 Private Sub EnsurePlanningEventTable( _
     ByVal ws As Worksheet, _
     ByVal tableName As String, _
@@ -1629,15 +1501,7 @@ Private Sub EnsurePlanningEventTable( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Traite la reference Migrate Event History Hour Header sans modifier les donnees d'entree.
-' EN: Handles the Migrate Event History Hour Header reference without mutating input data.
-' FR - Effet de bord : ecrit dans une table Excel detenue par le workflow.
-' FR - Effet de bord : efface uniquement les donnees ou objets cibles du contrat.
-' EN - Side effect: writes to an Excel table owned by the workflow.
-' EN - Side effect: clears only data or objects targeted by the contract.
-'------------------------------------------------------------------------------
-
+' Remplace l'ancienne colonne Heure par la colonne reconnue du schéma ; si les deux existent, complète les heures manquantes avant de supprimer l'ancienne colonne.
 Private Sub MigrateEventHistoryHourHeader(ByVal tbl As ListObject)
 
     Dim legacyColumn As ListColumn
@@ -1673,10 +1537,7 @@ Private Sub MigrateEventHistoryHourHeader(ByVal tbl As ListObject)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree Event History State si necessaire.
-' EN: Ensures or creates Event History State when needed.
-'------------------------------------------------------------------------------
+' Charge une seule fois l'option d'affichage des informations et initialise la langue EVENT lorsqu'elle n'est pas encore connue.
 Private Sub EnsureEventHistoryState()
 
     If Not gEventHistoryShowInfoInitialized Then
@@ -1689,11 +1550,7 @@ Private Sub EnsureEventHistoryState()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Construit la valeur Event History Display Message a partir des donnees fournies par l'appelant.
-' EN: Builds the Event History Display Message value from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Choisit le message et ses détails dans la langue EVENT, puis les assemble avec une ligne de détail lisible.
 Private Function BuildEventHistoryDisplayMessage( _
     ByVal frMessage As String, _
     ByVal enMessage As String, _
@@ -1725,11 +1582,7 @@ Private Function BuildEventHistoryDisplayMessage( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit la map Event Ack Lookup a partir des donnees fournies par l'appelant.
-' EN: Builds the Event Ack Lookup map from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Indexe les acquittements vrais des gravités WARNING et INFO par gravité, type et empreinte pour les réutiliser pendant la projection.
 Private Function BuildEventAckLookup(ByVal tblAck As ListObject) As Object
 
     Dim lookup As Object
@@ -1766,10 +1619,7 @@ Private Function BuildEventAckLookup(ByVal tblAck As ListObject) As Object
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si Event Acknowledged est vrai pour le contexte courant.
-' EN: Returns whether Event Acknowledged is true for the current context.
-'------------------------------------------------------------------------------
+' Recherche l'identité complète d'un avertissement ou d'une information dans l'index d'acquittement ; les erreurs bloquantes ne sont pas acquittables.
 Private Function IsEventAcknowledged( _
     ByVal ackLookup As Object, _
     ByVal severity As String, _
@@ -1785,11 +1635,7 @@ Private Function IsEventAcknowledged( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit la valeur Event Ack Key a partir des donnees fournies par l'appelant.
-' EN: Builds the Event Ack Key value from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Forme la clé d'acquittement avec gravité et type uniformisés, tout en conservant la casse de l'empreinte.
 Private Function BuildEventAckKey( _
     ByVal severity As String, _
     ByVal eventType As String, _
@@ -1802,11 +1648,7 @@ Private Function BuildEventAckKey( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Are Planning Warning Ack Tokens Acknowledged sans modifier les donnees d'entree.
-' EN: Returns the Are Planning Warning Ack Tokens Acknowledged map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Considère un groupe comme acquitté seulement s'il contient au moins un jeton valide et si chacun de ses jetons est retrouvé dans la gravité demandée.
 Private Function ArePlanningWarningAckTokensAcknowledged( _
     ByVal ackLookup As Object, _
     ByVal ackTokens As String, _
@@ -1844,13 +1686,7 @@ Private Function ArePlanningWarningAckTokensAcknowledged( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Traite la reference Upsert Planning Warning Ack Token sans modifier les donnees d'entree.
-' EN: Handles the Upsert Planning Warning Ack Token reference without mutating input data.
-' FR - Effet de bord : ecrit dans une table Excel detenue par le workflow.
-' EN - Side effect: writes to an Excel table owned by the workflow.
-'------------------------------------------------------------------------------
-
+' Crée ou actualise la ligne d'acquittement d'un jeton avec utilisateur, date et messages bilingues ; complète si possible le contexte de tâche depuis le journal.
 Private Sub UpsertPlanningWarningAckToken( _
     ByVal ackToken As String, _
     ByVal item As Variant)
@@ -1918,11 +1754,7 @@ Private Sub UpsertPlanningWarningAckToken( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la reference Event Task Name From Alarm sans exposer de mutateur sur l'etat source.
-' EN: Returns the Event Task Name From Alarm reference without exposing a mutator for source state.
-'------------------------------------------------------------------------------
-
+' Recherche à rebours le nom de tâche du dernier avertissement portant le type et l'empreinte demandés.
 Private Function FindEventTaskNameFromAlarm( _
     ByVal eventType As String, _
     ByVal eventHash As String) As String
@@ -1948,11 +1780,7 @@ Private Function FindEventTaskNameFromAlarm( _
 SafeExit:
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la reference Event WBS From Alarm sans exposer de mutateur sur l'etat source.
-' EN: Returns the Event WBS From Alarm reference without exposing a mutator for source state.
-'------------------------------------------------------------------------------
-
+' Recherche à rebours la WBS du dernier avertissement correspondant pour compléter une ligne d'acquittement.
 Private Function FindEventWbsFromAlarm( _
     ByVal eventType As String, _
     ByVal eventHash As String) As String
@@ -1978,10 +1806,7 @@ Private Function FindEventWbsFromAlarm( _
 SafeExit:
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Supprime Planning Warning Ack Token du contexte event history and acknowledgements.
-' EN: Removes Planning Warning Ack Token from the event history and acknowledgements context.
-'------------------------------------------------------------------------------
+' Supprime toutes les lignes d'acquittement correspondant au jeton et à la gravité fournis, en parcourant la table depuis la fin.
 Private Sub RemovePlanningWarningAckToken(ByVal ackToken As String, Optional ByVal severity As String = "WARNING")
 
     Dim tblAck As ListObject
@@ -2011,11 +1836,7 @@ Private Sub RemovePlanningWarningAckToken(ByVal ackToken As String, Optional ByV
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Planning Message Get Optional Text sans modifier les donnees d'entree.
-' EN: Returns the Planning Message Get Optional Text value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Lit un champ facultatif du message comme texte nettoyé ; une clé absente ou illisible donne une chaîne vide.
 Private Function PlanningMessage_GetOptionalText( _
     ByVal item As Variant, _
     ByVal keyName As String) As String
@@ -2026,10 +1847,7 @@ Private Function PlanningMessage_GetOptionalText( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si Truthy est vrai pour le contexte courant.
-' EN: Returns whether Truthy is true for the current context.
-'------------------------------------------------------------------------------
+' Interprète un booléen ou les saisies TRUE, YES, OUI et 1 comme un acquittement vrai.
 Private Function IsTruthy(ByVal value As Variant) As Boolean
 
     Dim txt As String
@@ -2044,10 +1862,7 @@ Private Function IsTruthy(ByVal value As Variant) As Boolean
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree Planning Event Table Headers si necessaire.
-' EN: Ensures or creates Planning Event Table Headers when needed.
-'------------------------------------------------------------------------------
+' Ajoute les colonnes requises qui manquent à une table d'événements sans réordonner ses colonnes existantes.
 Private Sub EnsurePlanningEventTableHeaders(ByVal tbl As ListObject, ByVal headers As Variant)
 
     Dim i As Long
@@ -2060,11 +1875,7 @@ Private Sub EnsurePlanningEventTableHeaders(ByVal tbl As ListObject, ByVal heade
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la reference Table Has Column sans modifier les donnees d'entree.
-' EN: Returns the Table Has Column reference without mutating input data.
-'------------------------------------------------------------------------------
-
+' Teste la présence d'une colonne nommée sans faire remonter l'erreur Excel lorsqu'elle manque.
 Private Function TableHasColumn(ByVal tbl As ListObject, ByVal columnName As String) As Boolean
 
     On Error Resume Next
@@ -2073,11 +1884,7 @@ Private Function TableHasColumn(ByVal tbl As ListObject, ByVal columnName As Str
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Actualise Apply Planning Event Formats sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Apply Planning Event Formats without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Applique formats de texte, dates et heures aux trois tables et colore l'historique par groupes de gravité. Ajuste les largeurs tout en réservant une colonne large aux messages.
 Private Sub ApplyPlanningEventFormats( _
     ByVal tblAlarm As ListObject, _
     ByVal tblHistory As ListObject, _
@@ -2181,10 +1988,7 @@ Private Sub ApplyPlanningEventFormats( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree Event History Toggle Shapes si necessaire.
-' EN: Ensures or creates Event History Toggle Shapes when needed.
-'------------------------------------------------------------------------------
+' Supprime les six formes des anciens interrupteurs d'information et de langue ; cette procédure ne recrée pas de commandes.
 Private Sub EnsureEventHistoryToggleShapes(ByVal ws As Worksheet)
 
     On Error Resume Next
@@ -2197,10 +2001,8 @@ Private Sub EnsureEventHistoryToggleShapes(ByVal ws As Worksheet)
     On Error GoTo 0
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree Event History Command Buttons si necessaire.
-' EN: Ensures or creates Event History Command Buttons when needed.
-'------------------------------------------------------------------------------
+
+' Installe les commandes de nettoyage de l'historique et des acquittements avec leurs libellés localisés et leurs macros respectives.
 Private Sub EnsureEventHistoryCommandButtons( _
     ByVal wsHistory As Worksheet, _
     ByVal wsAck As Worksheet)
@@ -2219,10 +2021,7 @@ Private Sub EnsureEventHistoryCommandButtons( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute Event History Command Button a la structure cible.
-' EN: Adds Event History Command Button to the target structure.
-'------------------------------------------------------------------------------
+' Crée ou remet en place un bouton de commande, son texte, son apparence et sa liaison à la macro fournie.
 Private Sub AddEventHistoryCommandButton( _
     ByVal ws As Worksheet, _
     ByVal shapeName As String, _
@@ -2266,10 +2065,7 @@ Private Sub AddEventHistoryCommandButton( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Rafraichit Event History Toggle Visuals a partir de l'etat courant.
-' EN: Refreshes Event History Toggle Visuals from the current state.
-'------------------------------------------------------------------------------
+' Synchronise les anciens interrupteurs encore présents avec les états d'information et de langue ; n'en crée aucun s'ils ont été retirés.
 Private Sub RefreshEventHistoryToggleVisuals(ByVal ws As Worksheet)
 
     Dim shpInfoBg As Shape
@@ -2302,10 +2098,7 @@ Private Sub RefreshEventHistoryToggleVisuals(ByVal ws As Worksheet)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute Event History Toggle Label a la structure cible.
-' EN: Adds Event History Toggle Label to the target structure.
-'------------------------------------------------------------------------------
+' Crée ou repositionne un libellé cliquable d'interrupteur et lui applique la présentation commune.
 Private Sub AddEventHistoryToggleLabel( _
     ByVal ws As Worksheet, _
     ByVal shapeName As String, _
@@ -2338,10 +2131,7 @@ Private Sub AddEventHistoryToggleLabel( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute Event History Toggle Track a la structure cible.
-' EN: Adds Event History Toggle Track to the target structure.
-'------------------------------------------------------------------------------
+' Crée ou repositionne la piste arrondie d'un interrupteur et la rattache à la macro demandée.
 Private Sub AddEventHistoryToggleTrack( _
     ByVal ws As Worksheet, _
     ByVal shapeName As String, _
@@ -2372,10 +2162,7 @@ Private Sub AddEventHistoryToggleTrack( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute Event History Toggle Knob a la structure cible.
-' EN: Adds Event History Toggle Knob to the target structure.
-'------------------------------------------------------------------------------
+' Prépare le curseur circulaire d'un interrupteur avec sa taille et son action ; sa position horizontale est ensuite réglée selon l'état.
 Private Sub AddEventHistoryToggleKnob( _
     ByVal ws As Worksheet, _
     ByVal shapeName As String, _
@@ -2408,10 +2195,7 @@ Private Sub AddEventHistoryToggleKnob( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Formate Event History Toggle Track pour l'affichage ou l'ecriture.
-' EN: Formats Event History Toggle Track for display or writing.
-'------------------------------------------------------------------------------
+' Colore la piste en bleu lorsqu'elle est active et en gris sinon, avec un contour cohérent.
 Private Sub FormatEventHistoryToggleTrack(ByVal shp As Shape, ByVal isOn As Boolean)
 
     shp.Line.Weight = 1
@@ -2427,10 +2211,7 @@ Private Sub FormatEventHistoryToggleTrack(ByVal shp As Shape, ByVal isOn As Bool
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Formate Event History Toggle Label pour l'affichage ou l'ecriture.
-' EN: Formats Event History Toggle Label for display or writing.
-'------------------------------------------------------------------------------
+' Présente le libellé sans fond ni bordure et adapte sa couleur à l'état d'activation.
 Private Sub FormatEventHistoryToggleLabel(ByVal shp As Shape, ByVal isOn As Boolean)
 
     shp.Line.Visible = msoFalse
@@ -2450,11 +2231,7 @@ Private Sub FormatEventHistoryToggleLabel(ByVal shp As Shape, ByVal isOn As Bool
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Traite la reference Position Event History Toggle Knob sans modifier les donnees d'entree.
-' EN: Handles the Position Event History Toggle Knob reference without mutating input data.
-'------------------------------------------------------------------------------
-
+' Centre le curseur dans la hauteur de sa piste et le place à droite ou à gauche selon l'état.
 Private Sub PositionEventHistoryToggleKnob(ByVal knob As Shape, ByVal track As Shape, ByVal isOn As Boolean)
 
     If track Is Nothing Then Exit Sub
@@ -2468,10 +2245,7 @@ Private Sub PositionEventHistoryToggleKnob(ByVal knob As Shape, ByVal track As S
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Supprime Event History Shape If Exists du contexte event history and acknowledgements.
-' EN: Removes Event History Shape If Exists from the event history and acknowledgements context.
-'------------------------------------------------------------------------------
+' Retire la forme nommée de la feuille sans signaler d'erreur si elle est déjà absente.
 Private Sub DeleteEventHistoryShapeIfExists(ByVal ws As Worksheet, ByVal shapeName As String)
 
     On Error Resume Next
@@ -2480,10 +2254,7 @@ Private Sub DeleteEventHistoryShapeIfExists(ByVal ws As Worksheet, ByVal shapeNa
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Vide ou reinitialise Planning Event Table Rows.
-' EN: Clears or resets Planning Event Table Rows.
-'------------------------------------------------------------------------------
+' Supprime les lignes de données d'une table d'événements tout en gardant sa structure et ses en-têtes.
 Private Sub ClearPlanningEventTableRows(ByVal tbl As ListObject)
 
     If tbl Is Nothing Then Exit Sub
@@ -2493,20 +2264,14 @@ Private Sub ClearPlanningEventTableRows(ByVal tbl As ListObject)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Indique si Planning Event Internal Write Active est vrai pour le contexte courant.
-' EN: Returns whether Planning Event Internal Write Active is true for the current context.
-'------------------------------------------------------------------------------
+' Indique si une écriture interne imbriquée est en cours, afin que les événements de feuille ne l'annulent pas comme une saisie utilisateur.
 Public Function IsPlanningEventInternalWriteActive() As Boolean
 
     IsPlanningEventInternalWriteActive = (gEventHistoryInternalWriteDepth > 0)
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Ouvre le cycle de traitement Planning Event Internal Write.
-' EN: Begins the Planning Event Internal Write processing cycle.
-'------------------------------------------------------------------------------
+' Entre dans une écriture interne et fournit les trois feuilles après préparation éventuelle de leur infrastructure ; annule son incrément de garde si l'accès échoue.
 Private Sub BeginPlanningEventInternalWrite( _
     ByRef wsAlarm As Worksheet, _
     ByRef wsHistory As Worksheet, _
@@ -2537,10 +2302,7 @@ Failed:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ferme le cycle de traitement Planning Event Internal Write.
-' EN: Ends the Planning Event Internal Write processing cycle.
-'------------------------------------------------------------------------------
+' Relâche un niveau du garde d'écriture interne sans laisser son compteur devenir négatif.
 Private Sub EndPlanningEventInternalWrite( _
     ByVal wsAlarm As Worksheet, _
     ByVal wsHistory As Worksheet, _
@@ -2555,10 +2317,7 @@ Private Sub EndPlanningEventInternalWrite( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Indique si Planning Event Infrastructure Ready est vrai pour le contexte courant.
-' EN: Returns whether Planning Event Infrastructure Ready is true for the current context.
-'------------------------------------------------------------------------------
+' Contrôle la présence des trois tables et de quelques colonnes repères avant d'éviter une nouvelle préparation ; ce contrôle n'est pas une validation exhaustive du schéma.
 Private Function IsPlanningEventInfrastructureReady() As Boolean
 
     Dim wsAlarm As Worksheet
@@ -2591,11 +2350,7 @@ Private Function IsPlanningEventInfrastructureReady() As Boolean
 SafeExit:
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Calc Alarm Headers sans modifier les donnees d'entree.
-' EN: Returns the Calc Alarm Headers value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Définit l'ordre des dix-neuf colonnes techniques du journal, dont les textes bilingues et la procédure d'origine.
 Private Function CalcAlarmHeaders() As Variant
 
     CalcAlarmHeaders = Array( _
@@ -2621,11 +2376,7 @@ Private Function CalcAlarmHeaders() As Variant
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Event History Headers sans modifier les donnees d'entree.
-' EN: Returns the Event History Headers value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Fournit les cinq titres visibles de l'historique dans la langue physique reconnue par le schéma.
 Private Function EventHistoryHeaders() As Variant
 
     EventHistoryHeaders = Array( _
@@ -2637,11 +2388,7 @@ Private Function EventHistoryHeaders() As Variant
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Event Ack Headers sans modifier les donnees d'entree.
-' EN: Returns the Event Ack Headers value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Fournit les titres localisés de la liste d'acquittements, y compris identité, auteur, contexte et messages bilingues.
 Private Function EventAckHeaders() As Variant
 
     EventAckHeaders = Array( _
@@ -2659,10 +2406,7 @@ Private Function EventAckHeaders() As Variant
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Vide les stockages runtime Alarm, EventHistory et ACK sans recreer l'infrastructure.
-' EN: Clears Alarm, EventHistory, and ACK runtime storage without rebuilding infrastructure.
-'------------------------------------------------------------------------------
+' Vide les données des tables d'événements présentes sans créer l'infrastructure manquante ; efface aussi les acquittements.
 Public Sub EventHistory_ResetRuntimeStorage()
 
     Dim wsAlarm As Worksheet
@@ -2687,6 +2431,8 @@ Public Sub EventHistory_ResetRuntimeStorage()
 
 End Sub
 
+
+' Désigne pour le tutoriel les colonnes de gravité à acquittement et au plus cinq événements, seulement si l'historique contient des données.
 Public Function EventHistory_TutorialMessagesTarget() As Range
     Dim tbl As ListObject
     Dim firstColumn As Range

@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_CalcIncremental"
 Option Explicit
 
+' Nom et mission : mod_CalcIncremental détermine quelles tâches et quels récapitulatifs nécessitent une nouvelle projection du calcul.
+' Responsabilité : compare les signatures CALC à l'état précédent et étend les changements aux successeurs puis aux parents à récapituler.
+' Entrées : CALC courant, signatures et ancienne hiérarchie lues auprès de CalcState, relations de dépendances et hiérarchie courantes.
+' Sorties : ensembles d'identifiants changés ou impactés et demande explicite de recalcul complet si le contexte précédent n'est pas fiable.
+' Interactions : confie la sérialisation des entrées à IncrementalSignature et l'état de référence à CalcState ; fournit le périmètre aux consommateurs du calcul incrémental.
+' Limites : ne calcule ni les dates ni le rendu Gantt ; les parcours de parents supposent une hiérarchie valide et les anciens helpers locaux ne sont pas l'autorité de signature courante.
+
+
 '===============================================================================
-' MODULE : mod_CalcIncremental
 ' DOMAINE / DOMAIN : Calculation / Data Sync
 '
 ' FR
@@ -21,11 +28,7 @@ Option Explicit
 Private Const CALC_SHEET_NAME_INC As String = "CALC"
 Private Const CALC_TABLE_NAME_INC As String = "tbl_CALC"
 
-
-'------------------------------------------------------------------------------
-' FR: Retourne Changed Task Ids depuis le contexte incremental calculation.
-' EN: Returns Changed Task Ids from the incremental calculation context.
-'------------------------------------------------------------------------------
+' Compare les entrées CALC à leurs signatures précédentes et inclut les tâches supprimées avec leur premier ancêtre survivant ; demande un recalcul complet si l'état antérieur ou la lecture n'est pas fiable.
 Public Function Get_Changed_TaskIds(ByRef forceFullRecalc As Boolean) As Object
 
     Dim perfScope As clsPerfScope
@@ -115,10 +118,8 @@ ForceFull:
     Set Get_Changed_TaskIds = changedIds
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Valide Incremental Calc Columns et signale les incoherences detectees.
-' EN: Validates Incremental Calc Columns and reports detected inconsistencies.
-'------------------------------------------------------------------------------
+
+' Vérifie toutes les colonnes du contrat de signature partagé avant la détection des changements.
 Private Sub ValidateIncrementalCalcColumns(ByVal mapCalc As Object)
 
     Dim requiredCols As Variant
@@ -138,14 +139,7 @@ Private Sub ValidateIncrementalCalcColumns(ByVal mapCalc As Object)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Construit Calc Current Row Signature pour le traitement incremental calculation.
-' EN: Builds Calc Current Row Signature for incremental calculation processing.
-
-'------------------------------------------------------------------------------
-' FR: Retourne Arr Val Incremental depuis le contexte incremental calculation.
-' EN: Returns Arr Val Incremental from the incremental calculation context.
-'------------------------------------------------------------------------------
+' Lit un champ facultatif dans un tableau déjà chargé et renvoie une valeur vide si sa colonne manque.
 Private Function GetArrVal_Incremental( _
     ByRef arr As Variant, _
     ByVal rowIdx As Long, _
@@ -161,10 +155,7 @@ Private Function GetArrVal_Incremental( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Normalise Signature Token Incremental dans un format exploitable.
-' EN: Normalizes Signature Token Incremental into a usable format.
-'------------------------------------------------------------------------------
+' Prépare localement un ancien format de comparaison des valeurs, avec marqueur d'erreur et dates uniformisées ; la comparaison courante utilise IncrementalSignature_BuildRow.
 Private Function NormalizeSignatureToken_Incremental(ByVal v As Variant) As String
 
     If isError(v) Then
@@ -195,30 +186,7 @@ Private Function NormalizeSignatureToken_Incremental(ByVal v As Variant) As Stri
 
 End Function
 
-
-'=====================================================
-' Build_Impacted_TaskIds
-'=====================================================
-' Entrée :
-' - changedIds (Dictionary of String -> True)
-' - childrenByPred (predId -> children list)
-' - parentById (id -> parentId)
-'
-' Sortie :
-' - impactedIds (Dictionary)
-'
-' Règles :
-' - inclut changed
-' - inclut tous les descendants
-' - inclut tous les parents (rollup)
-'=====================================================
-
-
-'------------------------------------------------------------------------------
-' FR: Construit la collection Impacted Task IDs a partir des donnees fournies par l'appelant.
-' EN: Builds the Impacted Task IDs collection from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Inclut les tâches modifiées, tous leurs successeurs accessibles et les parents des tâches retenues pour assurer le rafraîchissement des récapitulatifs.
 Public Function Build_Impacted_TaskIds( _
     ByVal changedIds As Object, _
     ByVal childrenByPred As Object, _
@@ -263,11 +231,7 @@ Public Function Build_Impacted_TaskIds( _
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Ajoute Descendants a la structure cible.
-' EN: Adds Descendants to the target structure.
-'------------------------------------------------------------------------------
+' Ajoute les successeurs accessibles par une pile en mémoire sans revisiter les identifiants déjà impactés ; ce helper attend un index de dépendances fourni.
 Private Sub AddDescendants( _
     ByVal rootId As String, _
     ByVal childrenByPred As Object, _
@@ -300,11 +264,7 @@ Private Sub AddDescendants( _
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Ajoute Parents a la structure cible.
-' EN: Adds Parents to the target structure.
-'------------------------------------------------------------------------------
+' Remonte les parents d'une tâche dans la hiérarchie fournie pour les inclure dans les récapitulations à actualiser.
 Private Sub AddParents( _
     ByVal startId As String, _
     ByVal parentById As Object, _
@@ -330,10 +290,7 @@ Private Sub AddParents( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute Descendants Incremental a la structure cible.
-' EN: Adds Descendants Incremental to the target structure.
-'------------------------------------------------------------------------------
+' Étend le périmètre aux successeurs par une file de travail, en évitant les doublons et en acceptant un index absent.
 Private Sub AddDescendants_Incremental( _
     ByVal rootId As String, _
     ByVal childrenByPred As Object, _
@@ -368,10 +325,7 @@ Private Sub AddDescendants_Incremental( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute Parents Incremental a la structure cible.
-' EN: Adds Parents Incremental to the target structure.
-'------------------------------------------------------------------------------
+' Ajoute les ancêtres d'une tâche aux identifiants impactés et s'arrête sur un parent vide ; ne détecte pas les cycles hiérarchiques.
 Private Sub AddParents_Incremental( _
     ByVal startId As String, _
     ByVal parentById As Object, _

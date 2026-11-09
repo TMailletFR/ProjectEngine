@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_GanttTimelineGeometry"
 Option Explicit
 
+' Nom et mission : mod_GanttTimelineGeometry convertit les dates du planning en périodes et coordonnées horizontales du Gantt.
+' Responsabilité : il définit les bornes des jours, semaines et mois, la position des dates dans ces périodes et la projection géométrique conservée pour une session de rendu.
+' Entrées : dates du projet et des tâches, échelle courante, positions et largeurs des colonnes de la feuille Gantt.
+' Sorties : bornes de périodes, nombres de colonnes temporelles, libellés localisés et coordonnées ou largeurs exprimées en points Excel.
+' Interactions : l'état de vue fournit l'échelle, le catalogue fournit les libellés et les moteurs de rendu consomment les coordonnées calculées.
+' Limites : il ne dessine aucune forme et ne modifie pas les dates métier ; certaines fonctions lisent la feuille, la projection en mémoire devant être ouverte puis libérée par le rendu.
+
+
 '===============================================================================
-' MODULE : mod_GanttTimelineGeometry
 ' DOMAINE / DOMAIN : Gantt
 '
 ' FR
@@ -33,60 +40,42 @@ Private gTimelineSlotCount As Long
 Private gTimelineSlotLeft() As Double
 Private gTimelineSlotWidth() As Double
 
-'------------------------------------------------------------------------------
-' FR: Retourne une decision de rendu ou d'etat utilisee par le workflow GANTT.
-' EN: Returns a rendering or state decision used by the GANTT workflow.
-'------------------------------------------------------------------------------
+' Indique si une colonne temporelle représente actuellement une semaine, pour choisir les règles de positionnement correspondantes.
 Private Function IsWeekScaleMode() As Boolean
 
     IsWeekScaleMode = (GetGanttTimelineScaleMode() = GANTT_SCALE_WEEK)
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne une decision de rendu ou d'etat utilisee par le workflow GANTT.
-' EN: Returns a rendering or state decision used by the GANTT workflow.
-'------------------------------------------------------------------------------
+' Indique si l'échelle active regroupe les dates par mois.
 Private Function IsMonthScaleMode() As Boolean
 
     IsMonthScaleMode = (GetGanttTimelineScaleMode() = GANTT_SCALE_MONTH)
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne une decision de rendu ou d'etat utilisee par le workflow GANTT.
-' EN: Returns a rendering or state decision used by the GANTT workflow.
-'------------------------------------------------------------------------------
+' Distingue les vues semaine ou mois de la vue journalière pour adapter bornes et interpolation des dates.
 Public Function IsAggregatedScaleMode() As Boolean
 
     IsAggregatedScaleMode = (GetGanttTimelineScaleMode() = GANTT_SCALE_WEEK Or GetGanttTimelineScaleMode() = GANTT_SCALE_MONTH)
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Iso Week Monday dans le workflow de rendu GANTT.
-' EN: Runs the Get Iso Week Monday helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Ramène une date au lundi de sa semaine, y compris lorsque ce lundi appartient au mois ou à l'année précédente.
 Public Function GetIsoWeekMonday(ByVal anyDate As Date) As Date
 
     GetIsoWeekMonday = CDate(anyDate - Weekday(anyDate, vbMonday) + 1)
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Iso Week Label dans le workflow de rendu GANTT.
-' EN: Runs the Get Iso Week Label helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Fournit le libellé localisé de la semaine ISO à afficher dans la chronologie.
 Public Function GetIsoWeekLabel(ByVal anyDate As Date) As String
 
     GetIsoWeekLabel = Gantt_FormatWeekLabel(anyDate)
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Gantt  Format Week Label dans le workflow de rendu GANTT.
-' EN: Runs the Gantt  Format Week Label helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Compose le préfixe de semaine dans la langue Gantt et le numéro ISO sur deux chiffres.
 Private Function Gantt_FormatWeekLabel(ByVal anyDate As Date) As String
 
     Gantt_FormatWeekLabel = _
@@ -95,10 +84,7 @@ Private Function Gantt_FormatWeekLabel(ByVal anyDate As Date) As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Gantt  Format Month Short dans le workflow de rendu GANTT.
-' EN: Runs the Gantt  Format Month Short helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Choisit l'abréviation du mois dans le catalogue de la langue Gantt, sans dépendre de la langue d'Excel.
 Public Function Gantt_FormatMonthShort(ByVal anyDate As Date) As String
 
     Select Case Month(anyDate)
@@ -118,20 +104,14 @@ Public Function Gantt_FormatMonthShort(ByVal anyDate As Date) As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Gantt  Format Month Year dans le workflow de rendu GANTT.
-' EN: Runs the Gantt  Format Month Year helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Associe l'abréviation localisée du mois à son année pour les en-têtes temporels.
 Public Function Gantt_FormatMonthYear(ByVal anyDate As Date) As String
 
     Gantt_FormatMonthYear = Gantt_FormatMonthShort(anyDate) & " " & CStr(Year(anyDate))
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Iso Week Year dans le workflow de rendu GANTT.
-' EN: Runs the Get Iso Week Year helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Détermine l'année ISO d'une semaine à partir de son jeudi, afin de traiter correctement les semaines à cheval sur deux années.
 Public Function GetIsoWeekYear(ByVal anyDate As Date) As Long
 
     Dim thursdayDate As Date
@@ -141,30 +121,21 @@ Public Function GetIsoWeekYear(ByVal anyDate As Date) As Long
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Month Start dans le workflow de rendu GANTT.
-' EN: Runs the Get Month Start helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Retrouve le premier jour du mois contenant la date fournie.
 Private Function GetMonthStart(ByVal anyDate As Date) As Date
 
     GetMonthStart = DateSerial(Year(anyDate), Month(anyDate), 1)
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Month Finish dans le workflow de rendu GANTT.
-' EN: Runs the Get Month Finish helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Retrouve le dernier jour du mois contenant la date, quelle que soit la longueur de ce mois.
 Private Function GetMonthFinish(ByVal anyDate As Date) As Date
 
     GetMonthFinish = DateSerial(Year(anyDate), Month(anyDate) + 1, 0)
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Scale Period Start dans le workflow de rendu GANTT.
-' EN: Runs the Get Scale Period Start helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Choisit le début de la période visible contenant une date : le jour lui-même, le lundi ou le premier du mois.
 Public Function GetScalePeriodStart(ByVal anyDate As Date) As Date
 
     If IsWeekScaleMode() Then
@@ -177,10 +148,7 @@ Public Function GetScalePeriodStart(ByVal anyDate As Date) As Date
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Scale Period Finish dans le workflow de rendu GANTT.
-' EN: Runs the Get Scale Period Finish helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Choisit la fin de la période visible contenant une date : le jour lui-même, le dimanche ou le dernier du mois.
 Public Function GetScalePeriodFinish(ByVal anyDate As Date) As Date
 
     If IsWeekScaleMode() Then
@@ -193,10 +161,7 @@ Public Function GetScalePeriodFinish(ByVal anyDate As Date) As Date
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Week Scale Project Start dans le workflow de rendu GANTT.
-' EN: Runs the Get Week Scale Project Start helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Étend un début de projet renseigné au lundi de sa semaine pour couvrir la première période entière.
 Private Function GetWeekScaleProjectStart(ByVal rawProjectStart As Variant) As Variant
 
     If Not HasValue(rawProjectStart) Then Exit Function
@@ -204,10 +169,7 @@ Private Function GetWeekScaleProjectStart(ByVal rawProjectStart As Variant) As V
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Week Scale Project Finish dans le workflow de rendu GANTT.
-' EN: Runs the Get Week Scale Project Finish helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Étend une fin de projet renseignée au dimanche de sa semaine.
 Private Function GetWeekScaleProjectFinish(ByVal rawProjectFinish As Variant) As Variant
 
     If Not HasValue(rawProjectFinish) Then Exit Function
@@ -215,10 +177,7 @@ Private Function GetWeekScaleProjectFinish(ByVal rawProjectFinish As Variant) As
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Scale Project Start dans le workflow de rendu GANTT.
-' EN: Runs the Get Scale Project Start helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Aligne le début affiché du projet sur la première borne de l'échelle courante, sans inventer de date lorsqu'elle manque.
 Public Function GetScaleProjectStart(ByVal rawProjectStart As Variant) As Variant
 
     If Not HasValue(rawProjectStart) Then Exit Function
@@ -226,10 +185,7 @@ Public Function GetScaleProjectStart(ByVal rawProjectStart As Variant) As Varian
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Scale Project Finish dans le workflow de rendu GANTT.
-' EN: Runs the Get Scale Project Finish helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Aligne la fin affichée du projet sur la dernière borne de la période courante.
 Public Function GetScaleProjectFinish(ByVal rawProjectFinish As Variant) As Variant
 
     If Not HasValue(rawProjectFinish) Then Exit Function
@@ -237,10 +193,7 @@ Public Function GetScaleProjectFinish(ByVal rawProjectFinish As Variant) As Vari
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Scale Project Finish From Slots dans le workflow de rendu GANTT.
-' EN: Runs the Get Scale Project Finish From Slots helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Déduit la dernière date couverte à partir du début et du nombre de colonnes temporelles, selon l'échelle jour, semaine ou mois.
 Public Function GetScaleProjectFinishFromSlots(ByVal projectStart As Variant, ByVal slotCount As Long) As Date
 
     If IsWeekScaleMode() Then
@@ -253,10 +206,7 @@ Public Function GetScaleProjectFinishFromSlots(ByVal projectStart As Variant, By
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne une decision de rendu ou d'etat utilisee par le workflow GANTT.
-' EN: Returns a rendering or state decision used by the GANTT workflow.
-'------------------------------------------------------------------------------
+' Détermine si les deux dates d'une tâche restent dans une même semaine ou un même mois ; ne traite pas la vue journalière comme un regroupement.
 Private Function IsTaskContainedInSingleScalePeriod(ByVal startVal As Variant, ByVal finishVal As Variant) As Boolean
 
     If Not HasValue(startVal) Then Exit Function
@@ -270,11 +220,7 @@ Private Function IsTaskContainedInSingleScalePeriod(ByVal startVal As Variant, B
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Timeline Slot Count sans exposer de mutateur sur l'etat source.
-' EN: Returns the Timeline Slot Count value without exposing a mutator for source state.
-'------------------------------------------------------------------------------
-
+' Compte les périodes à afficher entre les bornes du projet, bornes incluses ; rend zéro pour des dates absentes ou inversées.
 Public Function GetTimelineSlotCount(ByVal projectStart As Variant, ByVal projectFinish As Variant) As Long
 
     Dim startVal As Date
@@ -298,11 +244,7 @@ Public Function GetTimelineSlotCount(ByVal projectStart As Variant, ByVal projec
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Timeline Slot Index sans exposer de mutateur sur l'etat source.
-' EN: Returns the Timeline Slot Index value without exposing a mutator for source state.
-'------------------------------------------------------------------------------
-
+' Calcule le décalage de période d'une date par rapport au début du projet, avec un index partant de zéro et une valeur négative pour une date antérieure.
 Private Function GetTimelineSlotIndex(ByVal projectStart As Variant, ByVal anyDate As Variant) As Long
 
     Dim startVal As Date
@@ -331,10 +273,7 @@ Private Function GetTimelineSlotIndex(ByVal projectStart As Variant, ByVal anyDa
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Render Start For Current Scale dans le workflow de rendu GANTT.
-' EN: Runs the Get Render Start For Current Scale helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Ramène un début de tâche au début de sa période pour les vues regroupées, en conservant la date originale en vue jour.
 Public Function GetRenderStartForCurrentScale(ByVal startVal As Variant) As Variant
 
     If Not HasValue(startVal) Then Exit Function
@@ -347,10 +286,7 @@ Public Function GetRenderStartForCurrentScale(ByVal startVal As Variant) As Vari
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Render Finish For Current Scale dans le workflow de rendu GANTT.
-' EN: Runs the Get Render Finish For Current Scale helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Étend une fin de tâche à la fin de sa période en vue regroupée, sans modifier la valeur en vue jour.
 Public Function GetRenderFinishForCurrentScale(ByVal finishVal As Variant) As Variant
 
     If Not HasValue(finishVal) Then Exit Function
@@ -363,11 +299,7 @@ Public Function GetRenderFinishForCurrentScale(ByVal finishVal As Variant) As Va
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la reference Timeline Date Start X sans modifier les donnees d'entree.
-' EN: Returns the Timeline Date Start X reference without mutating input data.
-'------------------------------------------------------------------------------
-
+' Demande la coordonnée horizontale du début de journée pour une date de tâche.
 Private Function TimelineDateStartX( _
     ByVal ws As Worksheet, _
     ByVal projectStart As Variant, _
@@ -377,11 +309,7 @@ Private Function TimelineDateStartX( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la reference Timeline Date Finish X sans modifier les donnees d'entree.
-' EN: Returns the Timeline Date Finish X reference without mutating input data.
-'------------------------------------------------------------------------------
-
+' Demande la coordonnée horizontale située après la journée de fin pour rendre la durée inclusive.
 Private Function TimelineDateFinishX( _
     ByVal ws As Worksheet, _
     ByVal projectStart As Variant, _
@@ -391,11 +319,7 @@ Private Function TimelineDateFinishX( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la reference Timeline Date Range Mid X sans modifier les donnees d'entree.
-' EN: Returns the Timeline Date Range Mid X reference without mutating input data.
-'------------------------------------------------------------------------------
-
+' Calcule le milieu de l'intervalle graphique entre deux dates, uniquement si sa largeur est positive.
 Public Function TimelineDateRangeMidX( _
     ByVal ws As Worksheet, _
     ByVal projectStart As Variant, _
@@ -417,12 +341,7 @@ Public Function TimelineDateRangeMidX( _
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Retourne la reference Timeline Date X sans modifier les donnees d'entree.
-' EN: Returns the Timeline Date X reference without mutating input data.
-'------------------------------------------------------------------------------
-
+' Convertit une date en coordonnée horizontale en utilisant la projection de session si elle convient, sinon les colonnes physiques. En semaine ou mois, conserve la position du jour à l'intérieur de la colonne.
 Private Function TimelineDateX( _
     ByVal ws As Worksheet, _
     ByVal projectStart As Variant, _
@@ -488,6 +407,8 @@ Private Function TimelineDateX( _
 
 End Function
 
+
+' Capture une fois les positions et largeurs des colonnes temporelles pour éviter de relire Excel à chaque tâche pendant le rendu.
 Public Sub GanttTimelineProjection_Begin( _
     ByVal ws As Worksheet, _
     ByVal projectStart As Variant, _
@@ -526,6 +447,8 @@ Public Sub GanttTimelineProjection_Begin( _
 
 End Sub
 
+
+' Désactive la projection de session et libère ses tableaux de coordonnées pour empêcher leur réutilisation hors de ce rendu.
 Public Sub GanttTimelineProjection_End()
 
     gTimelineProjectionActive = False
@@ -536,6 +459,8 @@ Public Sub GanttTimelineProjection_End()
 
 End Sub
 
+
+' Fournit la largeur mémorisée de la période contenant une date, uniquement si la projection correspond au début de projet et à l'échelle courants.
 Public Function GanttTimelineProjection_SlotWidth( _
     ByVal projectStart As Variant, _
     ByVal taskDate As Variant) As Double
@@ -550,6 +475,8 @@ Public Function GanttTimelineProjection_SlotWidth( _
 
 End Function
 
+
+' Vérifie qu'une projection est ouverte et que sa signature correspond au contexte temporel demandé.
 Private Function GanttTimelineProjection_IsActive(ByVal projectStart As Variant) As Boolean
 
     If Not gTimelineProjectionActive Then Exit Function
@@ -557,6 +484,8 @@ Private Function GanttTimelineProjection_IsActive(ByVal projectStart As Variant)
 
 End Function
 
+
+' Identifie une projection par son échelle, son début de projet et son nombre de périodes ; cette signature ne mesure pas les largeurs physiques des colonnes.
 Private Function GanttTimelineProjection_Signature(ByVal projectStart As Variant) As String
 
     If Not HasValue(projectStart) Then Exit Function
@@ -564,6 +493,8 @@ Private Function GanttTimelineProjection_Signature(ByVal projectStart As Variant
 
 End Function
 
+
+' Calcule la position d'une date depuis les coordonnées en mémoire, avec une interpolation journalière dans les périodes regroupées et une fin de journée inclusive.
 Private Function GanttTimelineProjection_DateX( _
     ByVal projectStart As Variant, _
     ByVal taskDate As Variant, _
@@ -619,11 +550,8 @@ Private Function GanttTimelineProjection_DateX( _
     Profiler_RecordOperation "GanttTimelineProjectionMemoryX", 1, 0#
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Retourne la reference Timeline Right After Finish sans modifier les donnees d'entree.
-' EN: Returns the Timeline Right After Finish reference without mutating input data.
-'------------------------------------------------------------------------------
 
+' Fournit le bord droit situé juste après le dernier jour de la tâche.
 Public Function TimelineRightAfterFinish( _
     ByVal ws As Worksheet, _
     ByVal projectStart As Variant, _
@@ -633,11 +561,7 @@ Public Function TimelineRightAfterFinish( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la reference Timeline Right sans modifier les donnees d'entree.
-' EN: Returns the Timeline Right reference without mutating input data.
-'------------------------------------------------------------------------------
-
+' Expose le même bord droit inclusif que TimelineRightAfterFinish aux appelants utilisant ce nom.
 Public Function TimelineRight( _
     ByVal ws As Worksheet, _
     ByVal projectStart As Variant, _
@@ -647,11 +571,7 @@ Public Function TimelineRight( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Timeline Target Col sans exposer de mutateur sur l'etat source.
-' EN: Returns the Timeline Target Col value without exposing a mutator for source state.
-'------------------------------------------------------------------------------
-
+' Traduit le décalage temporel d'une date en numéro de colonne et ramène une date antérieure au projet à la première colonne.
 Private Function GetTimelineTargetCol( _
     ByVal projectStart As Variant, _
     ByVal taskDate As Variant) As Long
@@ -671,11 +591,7 @@ Private Function GetTimelineTargetCol( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la reference Timeline Left sans modifier les donnees d'entree.
-' EN: Returns the Timeline Left reference without mutating input data.
-'------------------------------------------------------------------------------
-
+' Fournit le bord gauche de la tâche à partir de sa date de début et de l'origine temporelle du projet.
 Public Function TimelineLeft( _
     ByVal ws As Worksheet, _
     ByVal projectStart As Variant, _
@@ -685,11 +601,7 @@ Public Function TimelineLeft( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la reference Timeline Width sans modifier les donnees d'entree.
-' EN: Returns the Timeline Width reference without mutating input data.
-'------------------------------------------------------------------------------
-
+' Mesure la largeur comprise entre début et fin inclusifs, sans rendre de largeur négative lorsque les bornes ne sont pas exploitables.
 Public Function TimelineWidth( _
     ByVal ws As Worksheet, _
     ByVal projectStart As Variant, _
@@ -713,15 +625,8 @@ Public Function TimelineWidth( _
     End If
 
 End Function
-'=====================================================
-' DIRECT TIMELINE COLUMN MAPPING
-'=====================================================
 
-'------------------------------------------------------------------------------
-' FR: Retourne la reference Timeline Column From Date sans modifier les donnees d'entree.
-' EN: Returns the Timeline Column From Date reference without mutating input data.
-'------------------------------------------------------------------------------
-
+' Recherche une date dans les en-têtes en vue jour ; dans la branche regroupée actuelle, rend la première colonne temporelle plutôt qu'une recherche dans les libellés.
 Private Function TimelineColumnFromDate( _
     ByVal ws As Worksheet, _
     ByVal anyDate As Variant) As Long
@@ -758,11 +663,7 @@ Private Function TimelineColumnFromDate( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la reference Timeline Column From Header Date Exact sans modifier les donnees d'entree.
-' EN: Returns the Timeline Column From Header Date Exact reference without mutating input data.
-'------------------------------------------------------------------------------
-
+' Déduit directement la colonne depuis le début du projet et l'échelle, sans parcourir ni vérifier les valeurs des en-têtes physiques.
 Public Function TimelineColumnFromHeaderDate_Exact( _
     ByVal ws As Worksheet, _
     ByVal projectStart As Variant, _

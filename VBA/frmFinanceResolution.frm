@@ -14,6 +14,14 @@ Attribute VB_Creatable = False
 Attribute VB_PredeclaredId = True
 Attribute VB_Exposed = False
 Option Explicit
+
+' Nom et mission : frmFinanceResolution recueille les décisions nécessaires pour résoudre des situations financières ambiguës.
+' Responsabilité : présente les activités manquantes ou retirées, les doublons et les dépenses futures, puis conserve les choix jusqu'à confirmation.
+' Entrées : collection de lignes financières et mode de résolution demandé par Finance.
+' Sorties : indicateur Accepted et dictionnaire des décisions de conservation, suppression ou relation entre doublons.
+' Interactions : utilise FinanceUI pour ses contrôles et PEConsolePresentation pour les boutons, le focus et la molette.
+' Limites : ne valide pas elle-même les écritures dans les tables financières ; une décision affichée n'est pas un enregistrement métier.
+
 Public Accepted As Boolean
 Public decisions As Object
 Private mTargets As Collection, mRemoval As Boolean, mPE As PEConsolePresentation
@@ -29,6 +37,8 @@ Attribute mDefault.VB_VarHelpID = -1
 Private WithEvents mCancel As MSForms.CommandButton
 Attribute mCancel.VB_VarHelpID = -1
 
+
+' Prépare les choix de conservation ou suppression d'activités absentes ou retirées, sans accepter de décision avant confirmation.
 Public Sub Prepare(ByVal targets As Collection, Optional ByVal removal As Boolean = False)
     mDuplicate = False: mFuture = False
     Set mTargets = targets: mRemoval = removal: Accepted = False
@@ -44,6 +54,8 @@ Public Sub Prepare(ByVal targets As Collection, Optional ByVal removal As Boolea
     Rebuild
 End Sub
 
+
+' Présente les doublons WBS et impose pour chacun un choix de relation : indépendante, copiée ou partagée.
 Public Sub PrepareDuplicates(ByVal targets As Collection)
     Dim choices(0 To 2, 0 To 1) As Variant
     Set mTargets = targets: mDuplicate = True: mFuture = False: Accepted = False
@@ -71,6 +83,8 @@ Public Sub PrepareDuplicates(ByVal targets As Collection)
     RebuildDuplicates
 End Sub
 
+
+' Liste les dépenses datées dans le futur pour demander leur confirmation explicite avant poursuite du traitement appelant.
 Public Sub PrepareFuture(ByVal targets As Collection)
     Dim data() As Variant, row As PEFinanceRow, i As Long
     Set mTargets = targets: mFuture = True: mDuplicate = False: Accepted = False
@@ -93,6 +107,8 @@ Public Sub PrepareFuture(ByVal targets As Collection)
     Set mPE = FinanceUI_Buttons(Me, Array("confirm", "cancel"), mDefault, mCancel)
 End Sub
 
+
+' Rafraîchit les relations choisies en conservant sélection et défilement, et n'active la confirmation qu'une fois tous les doublons renseignés.
 Private Sub RebuildDuplicates()
     Dim data() As Variant, d As Object, i As Long, selected As Long, top As Long, key As String
     If mTargets.count = 0 Then Exit Sub
@@ -114,6 +130,8 @@ Private Sub RebuildDuplicates()
     If Not mPE Is Nothing Then mPE.Sync
 End Sub
 
+
+' Recharge le choix de relation de la ligne sélectionnée sans enregistrer un changement provoqué par la reconstruction de la liste.
 Private Sub mList_Change()
     Dim key As String, i As Long
     If Not mDuplicate Or mRebuilding Then Exit Sub
@@ -130,19 +148,27 @@ Private Sub mList_Change()
     mRebuilding = False
 End Sub
 
+
+' Mémorise l'abscisse du clic dans la liste pour l'état d'interaction du formulaire ; ne prend aucune décision financière.
 Private Sub mList_MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
     mClickX = X
 End Sub
 
+
+' Ignore les clics pendant la reconstruction de la liste ; aucun traitement supplémentaire n'est actuellement attaché à cet événement.
 Private Sub mList_Click()
     If mRebuilding Then Exit Sub
 End Sub
 
+
+' Ouvre l'édition de relation uniquement pour un clic gauche dans la colonne correspondante des doublons.
 Private Sub mList_MouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
     If Not mDuplicate Or mRebuilding Or Button <> 1 Then Exit Sub
     If X >= 425 Then OpenRelationCell
 End Sub
 
+
+' Permet d'ouvrir le choix de relation au clavier avec espace, F2 ou Entrée, sans laisser ces touches déclencher une autre action de la liste.
 Private Sub mList_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
     If Not mDuplicate Then Exit Sub
     If KeyCode = 32 Or KeyCode = 113 Or KeyCode = 13 Then
@@ -150,6 +176,8 @@ Private Sub mList_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As
     End If
 End Sub
 
+
+' Place la liste de choix sur la relation de la ligne sélectionnée et l'ouvre sans la laisser dépasser du bas de la liste.
 Private Sub OpenRelationCell()
     Dim top As Single, rowHeight As Single
     If mList.ListIndex < 0 Then Exit Sub
@@ -160,6 +188,8 @@ Private Sub OpenRelationCell()
     mChoice.visible = True: mChoice.ZOrder 0: mChoice.SetFocus: mChoice.DropDown
 End Sub
 
+
+' Enregistre la relation choisie pour le WBS sélectionné puis actualise l'état de résolution des doublons.
 Private Sub mChoice_Change()
     If Not mDuplicate Or mRebuilding Then Exit Sub
     If mList.ListIndex < 0 Or mChoice.ListIndex < 0 Then Exit Sub
@@ -167,6 +197,8 @@ Private Sub mChoice_Change()
     RebuildDuplicates
 End Sub
 
+
+' Recompose les activités et leurs décisions visibles ; dans le mode retrait, masque celles dont la restauration a déjà été choisie.
 Private Sub Rebuild()
     Dim keys As New Collection, labels As New Collection, d As Object, key As String, text As String
     For Each d In mTargets
@@ -183,6 +215,8 @@ NextTarget:
     FinanceUI_List mList, keys, labels
 End Sub
 
+
+' Distribue les commandes du formulaire, mémorise les choix et ne marque Accepted qu'après les confirmations requises ; annuler masque le formulaire sans accepter.
 Public Sub PEInvoke(ByVal name As String)
     Dim i As Long, d As Object
     On Error GoTo Failed
@@ -210,12 +244,18 @@ Public Sub PEInvoke(ByVal name As String)
     Exit Sub
 Failed: FinanceUI_Error
 End Sub
+
+' Transmet le bouton d'annulation clavier à la présentation commune des commandes du formulaire.
 Private Sub mCancel_Click()
     mPE.InvokeCancel
 End Sub
+
+' Transmet le bouton par défaut clavier à la commande configurée dans la présentation commune.
 Private Sub mDefault_Click()
     mPE.InvokeDefault
 End Sub
+
+' Détache la molette et masque le formulaire lors d'une fermeture par la croix ; détache également les boutons lors d'un déchargement réel.
 Private Sub UserForm_QueryClose(Cancel As Integer, CloseMode As Integer)
     PEConsole_WheelDetach Me
     If CloseMode = 0 Then Cancel = True: Me.Hide
@@ -224,47 +264,75 @@ Private Sub UserForm_QueryClose(Cancel As Integer, CloseMode As Integer)
         Set mPE = Nothing
     End If
 End Sub
+
+' Transmet le bouton survolé à la présentation commune pour actualiser son état visuel.
 Public Sub PEHover(ByVal name As String)
     If Not mPE Is Nothing Then mPE.Hover name
 End Sub
+
+' Efface l'état de survol d'un bouton lorsque le pointeur revient sur le fond du formulaire.
 Private Sub UserForm_MouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
     PEHover ""
 End Sub
+
+' Signale que la commande de conservation ou restauration reçoit le focus clavier afin de la mettre en évidence.
 Private Sub peFocus_keep_Enter()
     If Not mPE Is Nothing Then mPE.FocusChanged "keep", True
 End Sub
+
+' Retire l'état de focus de la commande de conservation ou restauration lorsqu'on la quitte au clavier.
 Private Sub peFocus_keep_Exit(ByVal Cancel As MSForms.ReturnBoolean)
     If Not mPE Is Nothing Then mPE.FocusChanged "keep", False
 End Sub
+
+' Met à jour la présentation de la commande de suppression lorsqu'elle reçoit le focus clavier.
 Private Sub peFocus_delete_Enter()
     If Not mPE Is Nothing Then mPE.FocusChanged "delete", True
 End Sub
+
+' Signale la sortie du focus de la suppression sans modifier les décisions prises.
 Private Sub peFocus_delete_Exit(ByVal Cancel As MSForms.ReturnBoolean)
     If Not mPE Is Nothing Then mPE.FocusChanged "delete", False
 End Sub
+
+' Met en évidence la confirmation lorsqu'elle devient la commande active au clavier.
 Private Sub peFocus_confirm_Enter()
     If Not mPE Is Nothing Then mPE.FocusChanged "confirm", True
 End Sub
+
+' Retire le repère de focus de la confirmation lorsque la navigation clavier passe à un autre contrôle.
 Private Sub peFocus_confirm_Exit(ByVal Cancel As MSForms.ReturnBoolean)
     If Not mPE Is Nothing Then mPE.FocusChanged "confirm", False
 End Sub
+
+' Signale à la présentation commune que l'annulation détient le focus clavier.
 Private Sub peFocus_cancel_Enter()
     If Not mPE Is Nothing Then mPE.FocusChanged "cancel", True
 End Sub
+
+' Retire l'état de focus de l'annulation sans fermer le formulaire.
 Private Sub peFocus_cancel_Exit(ByVal Cancel As MSForms.ReturnBoolean)
     If Not mPE Is Nothing Then mPE.FocusChanged "cancel", False
 End Sub
+
+' Libère les références de présentation et détache la molette lors de la destruction du formulaire.
 Private Sub UserForm_Terminate()
     PEConsole_WheelDetach Me
     Set mPE = Nothing
 End Sub
 
+
+' Rattache la molette à ce formulaire lorsqu'il devient actif.
 Private Sub UserForm_Activate()
     PEConsole_WheelAttach Me, Me
 End Sub
+
+' Masque le choix de relation superposé quand la liste défile pour éviter qu'il reste aligné sur la mauvaise ligne.
 Public Sub PEListScrolled(ByVal name As String)
     If name = "items" And Not mChoice Is Nothing Then mChoice.visible = False
 End Sub
+
+' Détache la molette quand le formulaire perd le focus afin de ne pas capter les défilements d'une autre fenêtre.
 Private Sub UserForm_Deactivate()
     PEConsole_WheelDetach Me
 End Sub

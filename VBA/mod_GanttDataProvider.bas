@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_GanttDataProvider"
 Option Explicit
 
+' Nom et mission : mod_GanttDataProvider prépare les données de lecture et les bornes d'affichage du Gantt.
+' Responsabilité : retrouve les saisies Test, détermine les lignes affichables et contrôle l'éligibilité des cellules de simulation.
+' Entrées : feuille GANTT, données WBS, mode de vue et projections normale et simulée indexées par identifiant.
+' Sorties : dictionnaire de saisies par WBS, nombre de lignes affichables, bornes temporelles et autorisations de saisie.
+' Interactions : CanonicalIdentity résout WBS et nature des tâches ; GanttLive fournit les dates affichées ; les services de vue et de frise donnent leurs modes.
+' Limites : ne recalcule pas le planning et ne dessine aucune barre ; l'étendue temporelle parcourt toutes les lignes fournies, sans filtrage par synthèse dans ce module.
+
+
 '===============================================================================
-' MODULE : mod_GanttDataProvider
 ' DOMAINE / DOMAIN : Gantt
 '
 ' FR
@@ -56,10 +63,7 @@ Private Const GANTT_SCALE_DAY As String = "DAY"
 Private Const GANTT_SCALE_WEEK As String = "WEEK"
 Private Const GANTT_SCALE_MONTH As String = "MONTH"
 
-'------------------------------------------------------------------------------
-' FR: Construit une map, un index ou une structure intermediaire consommee par le rendu GANTT.
-' EN: Builds a map, index, or intermediate structure consumed by GANTT rendering.
-'------------------------------------------------------------------------------
+' Relève les dates et l'avancement Test saisis sur le Gantt dans un dictionnaire indexé par WBS normalisé.
 Public Function BuildGanttTestInputMap(ByVal ws As Worksheet) As Object
 
     Dim perfScope As clsPerfScope
@@ -96,12 +100,7 @@ Public Function BuildGanttTestInputMap(ByVal ws As Worksheet) As Object
 
 End Function
 
-
-
-'------------------------------------------------------------------------------
-' FR: Execute le helper Count Renderable Gantt Rows dans le workflow de rendu GANTT.
-' EN: Runs the Count Renderable Gantt Rows helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Compte toutes les lignes en vue détaillée ou uniquement celles marquées Y dans la colonne de synthèse en vue résumée.
 Public Function CountRenderableGanttRows(ByRef dataArr As Variant, ByVal mapWBS As Object) As Long
 
     Dim perfScope As clsPerfScope
@@ -130,12 +129,7 @@ Public Function CountRenderableGanttRows(ByRef dataArr As Variant, ByVal mapWBS 
 
 End Function
 
-
-
-'------------------------------------------------------------------------------
-' FR: Execute le helper Resolve Displayed Project Range dans le workflow de rendu GANTT.
-' EN: Runs the Resolve Displayed Project Range helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Délègue le calcul de l'intervalle projet aux dates réellement choisies pour l'affichage normal ou simulé.
 Public Sub ResolveDisplayedProjectRange( _
     ByVal dataArr As Variant, _
     ByVal mapWBS As Object, _
@@ -153,10 +147,8 @@ Public Sub ResolveDisplayedProjectRange( _
     GetProjectDisplayRange dataArr, mapWBS, hasChildren, baseById, testById, isTestMode, projectStart, projectFinish
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Verifie qu'une source Excel expose les colonnes attendues par le rendu GANTT.
-' EN: Validates that an Excel source exposes the columns expected by GANTT rendering.
-'------------------------------------------------------------------------------
+
+' Exige les clés WBS indispensables à la projection du Gantt avant d'utiliser le tableau source.
 Public Sub ValidateGanttSourceColumns(ByVal mapWBS As Object)
 
     Dim requiredCols As Variant
@@ -184,10 +176,8 @@ Public Sub ValidateGanttSourceColumns(ByVal mapWBS As Object)
     Next c
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Retourne une decision de rendu ou d'etat utilisee par le workflow GANTT.
-' EN: Returns a rendering or state decision used by the GANTT workflow.
-'------------------------------------------------------------------------------
+
+' Reconnaît une tâche non synthétique uniquement si son identifiant existe dans la correspondance de logique de calcul.
 Private Function IsLeafById(ByVal idVal As String, ByVal calcDrivingMap As Object) As Boolean
 
     If idVal = "" Then
@@ -200,11 +190,7 @@ Private Function IsLeafById(ByVal idVal As String, ByVal calcDrivingMap As Objec
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Last Gantt Row dans le workflow de rendu GANTT.
-' EN: Runs the Get Last Gantt Row helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Recherche la dernière valeur WBS de la feuille et renvoie la ligne précédant les tâches si aucune ligne exploitable n'existe.
 Public Function GetLastGanttRow(ByVal ws As Worksheet) As Long
 
     Dim lastCell As Range
@@ -228,10 +214,7 @@ Public Function GetLastGanttRow(ByVal ws As Worksheet) As Long
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne une decision de rendu ou d'etat utilisee par le workflow GANTT.
-' EN: Returns a rendering or state decision used by the GANTT workflow.
-'------------------------------------------------------------------------------
+' Limite la saisie Test aux colonnes de début, fin et avancement prévues sur le Gantt.
 Private Function IsAllowedTestColumn(ByVal colNum As Long) As Boolean
 
     IsAllowedTestColumn = ( _
@@ -240,10 +223,8 @@ Private Function IsAllowedTestColumn(ByVal colNum As Long) As Boolean
         colNum = COL_TEST_PROGRESS)
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Retourne une decision de rendu ou d'etat utilisee par le workflow GANTT.
-' EN: Returns a rendering or state decision used by the GANTT workflow.
-'------------------------------------------------------------------------------
+
+' Autorise une cellule Test seulement dans une ligne de tâche connue et non synthétique, résolue par l'identité canonique.
 Public Function IsEditableTestCell(ByVal ws As Worksheet, ByVal targetCell As Range) As Boolean
 
     Dim rowNum As Long
@@ -278,10 +259,7 @@ Public Function IsEditableTestCell(ByVal ws As Worksheet, ByVal targetCell As Ra
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne une decision de rendu ou d'etat utilisee par le workflow GANTT.
-' EN: Returns a rendering or state decision used by the GANTT workflow.
-'------------------------------------------------------------------------------
+' Compare les lundis ISO des dates de début et de fin pour savoir si la tâche tient dans une seule semaine.
 Private Function IsTaskContainedInSingleIsoWeek(ByVal startVal As Variant, ByVal finishVal As Variant) As Boolean
 
     If Not HasValue(startVal) Then Exit Function
@@ -291,45 +269,21 @@ Private Function IsTaskContainedInSingleIsoWeek(ByVal startVal As Variant, ByVal
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit une map, un index ou une structure intermediaire consommee par le rendu GANTT.
-' EN: Builds a map, index, or intermediate structure consumed by GANTT rendering.
-'------------------------------------------------------------------------------
+' Obtient auprès de GanttLive la projection normale indexée par identifiant au lieu de reconstruire ses dates.
 Private Function BuildGanttBaseDisplayMap() As Object
 
     Set BuildGanttBaseDisplayMap = GanttLive_BuildBaseByIdMap()
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit une map, un index ou une structure intermediaire consommee par le rendu GANTT.
-' EN: Builds a map, index, or intermediate structure consumed by GANTT rendering.
-'------------------------------------------------------------------------------
+' Demande à GanttLive la projection Test destinée à l'affichage.
 Private Function BuildGanttTestDisplayMap() As Object
 
     Set BuildGanttTestDisplayMap = GanttLive_BuildTestByIdMap()
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR:
-' Calcule la plage de dates visible du projet a partir des dates d'affichage base ou TEST.
-'
-' EN:
-' Computes the visible project date range from base or TEST display dates.
-'
-' Entrees / Inputs:
-' - data WBS, maps base/test, hasChildren, mode TEST.
-'
-' Sorties / Outputs:
-' - projectStart et projectFinish passes par reference.
-'
-' Appele par / Called by:
-' - ResolveDisplayedProjectRange et registry predictif.
-'
-' Notes:
-' - Determinne le nombre de slots timeline et donc toute la geometrie de rendu.
-'------------------------------------------------------------------------------
+' Retient le début minimum et la fin maximum parmi les lignes possédant deux dates affichables, en laissant GanttLive choisir entre état normal et simulation.
 Private Sub GetProjectDisplayRange( _
     ByRef dataArr As Variant, _
     ByVal mapWBS As Object, _

@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_CalcInfrastructure"
 Option Explicit
 
+' Nom et mission : mod_CalcInfrastructure prépare les supports Excel utilisés par le calcul du planning.
+' Responsabilité : crée la feuille CALC et les tables tbl_CALC et tbl_LOGIC_LINKS si elles manquent, puis complète leurs colonnes requises.
+' Entrées : structure existante du classeur, listes de colonnes techniques attendues et collection de messages facultative.
+' Sorties : tables disponibles pour la synchronisation et le calcul, avec formats initiaux de CALC lors de sa création.
+' Interactions : le bridge de calcul appelle cette préparation ; le catalogue et CalcBridge présentent les erreurs d'infrastructure.
+' Limites : ne synchronise pas les données métier et ne calcule pas les tâches. Une ancienne routine privée de création efface toute la feuille mais n'est pas le chemin utilisé par Ensure_Calc_Infrastructure.
+
+
 '===============================================================================
-' MODULE : mod_CalcInfrastructure
 ' DOMAINE / DOMAIN : Calculation / Data Sync
 '
 ' FR
@@ -25,11 +32,7 @@ Private Const LOGIC_TABLE_NAME As String = "tbl_LOGIC_LINKS"
 Private Const CALC_TABLE_TOP_LEFT As String = "A1"
 Private Const TABLE_GAP_COLS As Long = 3
 
-
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree Calc Infrastructure si necessaire.
-' EN: Ensures or creates Calc Infrastructure when needed.
-'------------------------------------------------------------------------------
+' Assure la présence de CALC et de ses deux tables, complète leur schéma et applique les formats lors de la création de CALC. Rétablit l'affichage puis signale et propage toute erreur.
 Public Sub Ensure_Calc_Infrastructure(Optional ByVal consoleMessages As Collection)
 
     Dim perfScope As clsPerfScope
@@ -92,12 +95,7 @@ ErrHandler:
 
 End Sub
 
-
-
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree Worksheet Exists si necessaire.
-' EN: Ensures or creates Worksheet Exists when needed.
-'------------------------------------------------------------------------------
+' Retrouve une feuille ou la crée en fin de classeur, en tentant de rendre la feuille initialement active après création.
 Private Function EnsureWorksheetExists(ByVal sheetName As String, Optional ByRef wasCreated As Boolean = False) As Worksheet
 
     Dim ws As Worksheet
@@ -124,10 +122,7 @@ Private Function EnsureWorksheetExists(ByVal sheetName As String, Optional ByRef
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne Logic Table Top Left depuis le contexte calculation infrastructure.
-' EN: Returns Logic Table Top Left from the calculation infrastructure context.
-'------------------------------------------------------------------------------
+' Place l'origine prévue des liens à droite des colonnes attendues de CALC, avec l'espacement défini entre les tables.
 Private Function GetLogicTableTopLeft(ByVal ws As Worksheet) As Range
 
     Dim calcHeaders As Variant
@@ -143,10 +138,7 @@ Private Function GetLogicTableTopLeft(ByVal ws As Worksheet) As Range
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree Table With Headers si necessaire.
-' EN: Ensures or creates Table With Headers when needed.
-'------------------------------------------------------------------------------
+' Crée une table avec les en-têtes demandés si elle manque ; sinon ajoute seulement ses colonnes absentes, sans réordonner ni supprimer les colonnes existantes.
 Private Function EnsureTableWithHeaders( _
     ByVal ws As Worksheet, _
     ByVal tableName As String, _
@@ -209,10 +201,7 @@ Private Function EnsureTableWithHeaders( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne Calc Headers depuis le contexte calculation infrastructure.
-' EN: Returns Calc Headers from the calculation infrastructure context.
-'------------------------------------------------------------------------------
+' Fournit le schéma technique attendu de CALC, incluant identités, dates, contraintes, erreurs et sorties analytiques Current et REX.
 Private Function GetCalcHeaders() As Variant
 
     Dim arr
@@ -230,10 +219,7 @@ Private Function GetCalcHeaders() As Variant
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne Logic Links Headers depuis le contexte calculation infrastructure.
-' EN: Returns Logic Links Headers from the calculation infrastructure context.
-'------------------------------------------------------------------------------
+' Définit les champs persistés d'un lien logique, depuis les identités du successeur et du prédécesseur jusqu'à son origine d'expansion.
 Private Function GetLogicLinksHeaders() As Variant
 
     Dim arr
@@ -243,10 +229,7 @@ Private Function GetLogicLinksHeaders() As Variant
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Cree tbl CALC pour le domaine calculation infrastructure.
-' EN: Creates tbl CALC for the calculation infrastructure domain.
-'------------------------------------------------------------------------------
+' Ancienne création privée de CALC : efface intégralement la feuille fournie puis crée la table à partir de listes d'en-têtes locales. N'est pas appelée par la préparation courante de l'infrastructure.
 Private Function Create_tbl_CALC(ByVal wsCalc As Worksheet) As ListObject
 
     Dim headers1 As Variant
@@ -313,12 +296,7 @@ Private Function Create_tbl_CALC(ByVal wsCalc As Worksheet) As ListObject
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Join Arrays sans modifier les donnees d'entree.
-' EN: Returns the Join Arrays value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Concatène les listes d'en-têtes de l'ancienne routine de création en un seul tableau ordonné.
 Private Function JoinArrays(ParamArray arrs() As Variant) As Variant
 
     Dim totalCount As Long
@@ -349,10 +327,7 @@ Private Function JoinArrays(ParamArray arrs() As Variant) As Variant
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Ecrit Header Array To Range vers le stockage cible.
-' EN: Writes Header Array To Range to the target storage.
-'------------------------------------------------------------------------------
+' Reporte une liste d'en-têtes dans la ligne Excel fournie, en conservant son ordre.
 Private Sub WriteHeaderArrayToRange(ByVal targetRow As Range, ByVal headers As Variant)
 
     Dim i As Long
@@ -363,11 +338,7 @@ Private Sub WriteHeaderArrayToRange(ByVal targetRow As Range, ByVal headers As V
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Apply tbl CALC Column Formats sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Apply tbl CALC Column Formats without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Pose les formats initiaux de dates, textes, identifiants et durées sur CALC, en tolérant l'absence d'une colonne.
 Private Sub Apply_tbl_CALC_ColumnFormats(ByVal tblCalc As ListObject)
 
     On Error Resume Next

@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_GanttSimulationTableStore"
 Option Explicit
 
+' Nom et mission : mod_GanttSimulationTableStore gère le support Excel des résultats temporaires Test et Scénario.
+' Responsabilité : il définit et contrôle les colonnes de CALC_GANTT_TEST, ajuste ses lignes, applique ses formats et extrait les vues nécessaires aux consommateurs.
+' Entrées : feuille et table temporaires, identifiants de tâches, données de référence, saisies et résultats de simulation déjà produits.
+' Sorties : table préparée ou vidée, résultats par identifiant, données de référence pour un scénario et indicateur d'erreurs.
+' Interactions : les services de simulation produisent les résultats ; les fournisseurs Gantt et le service de scénario lisent les vues extraites avec les correspondances de colonnes canoniques.
+' Limites : il ne décide ni des dates simulées ni du rendu ; la remise en conformité d'une table incompatible efface actuellement les cellules de sa feuille technique.
+
+
 '===============================================================================
-' MODULE : mod_GanttSimulationTableStore
 ' DOMAINE / DOMAIN : Gantt
 '
 ' FR
@@ -21,11 +28,7 @@ Private Const GANTT_SHEET As String = "GANTT"
 Private Const CALC_GANTT_TEST_SHEET As String = "CALC_GANTT_TEST"
 Private Const CALC_GANTT_TEST_TABLE As String = "tbl_CALC_GANTT_TEST"
 
-
-'------------------------------------------------------------------------------
-' FR: Retourne la feuille CALC_GANTT_TEST ou la cree juste apres GANTT si elle manque.
-' EN: Returns the CALC_GANTT_TEST sheet or creates it just after GANTT when missing.
-'------------------------------------------------------------------------------
+' Retrouve la feuille de calcul temporaire des simulations ou la crée après le Gantt si elle manque.
 Public Function Ensure_CalcGanttTest_Sheet() As Worksheet
 
     Dim ws As Worksheet
@@ -45,10 +48,7 @@ Public Function Ensure_CalcGanttTest_Sheet() As Worksheet
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Garantit le schema exact de tbl_CALC_GANTT_TEST et reconstruit la table si ses colonnes divergent.
-' EN: Ensures the exact tbl_CALC_GANTT_TEST schema and rebuilds the table when columns diverge.
-'------------------------------------------------------------------------------
+' Prépare la table temporaire et ses trente colonnes dans l'ordre attendu ; si son schéma est incompatible, efface la feuille technique pour la reconstruire.
 Public Function Ensure_CalcGanttTest_Table(ByVal ws As Worksheet) As ListObject
 
     Dim tbl As ListObject
@@ -107,11 +107,7 @@ Public Function Ensure_CalcGanttTest_Table(ByVal ws As Worksheet) As ListObject
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Verifie que tbl_CALC_GANTT_TEST expose toutes les colonnes attendues par les backends live.
-' EN: Validates that tbl_CALC_GANTT_TEST exposes every column expected by live backends.
-'------------------------------------------------------------------------------
+' Vérifie la présence de toutes les colonnes nécessaires à la simulation en utilisant la résolution qui signale une colonne manquante.
 Public Sub ValidateCalcGanttTestColumns(ByVal tbl As ListObject)
 
     Dim headers As Variant
@@ -130,10 +126,7 @@ Public Sub ValidateCalcGanttTestColumns(ByVal tbl As ListObject)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajuste le nombre de lignes d'une table Excel a un nombre cible sans changer son schema.
-' EN: Resizes an Excel table to a target row count without changing its schema.
-'------------------------------------------------------------------------------
+' Ajuste le nombre réel de lignes d'une table par ajouts ou suppressions, et retire toutes les lignes lorsque la cible est zéro.
 Public Sub ResizeTableToRowCount_Generic(ByVal tbl As ListObject, ByVal targetRows As Long)
 
     Dim currentRows As Long
@@ -164,12 +157,7 @@ Public Sub ResizeTableToRowCount_Generic(ByVal tbl As ListObject, ByVal targetRo
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Normalise ou formate Format Calc Gantt Test Columns selon le contrat canonique du composant.
-' EN: Normalizes or formats Format Calc Gantt Test Columns according to the component contract.
-'------------------------------------------------------------------------------
-
+' Applique les formats texte, date ou pourcentage aux colonnes techniques pour conserver correctement identifiants et résultats de simulation.
 Public Sub FormatCalcGanttTestColumns(ByVal tbl As ListObject)
 
     If tbl.DataBodyRange Is Nothing Then Exit Sub
@@ -204,10 +192,7 @@ Public Sub FormatCalcGanttTestColumns(ByVal tbl As ListObject)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Leve une erreur bilingue standardisee quand une colonne live obligatoire manque.
-' EN: Raises a standardized bilingual error when a required live column is missing.
-'------------------------------------------------------------------------------
+' Lève une erreur localisée précisant la source, la colonne absente et la fonction qui en a besoin.
 Private Sub RaiseMissingGanttLiveColumn( _
     ByVal sourceName As String, _
     ByVal colName As String, _
@@ -220,10 +205,7 @@ Private Sub RaiseMissingGanttLiveColumn( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne l'index d'une colonne mappee ou declenche l'erreur de schema GanttLive.
-' EN: Returns a mapped column index or raises the GanttLive schema error.
-'------------------------------------------------------------------------------
+' Résout une colonne obligatoire depuis une correspondance déjà construite et refuse un dictionnaire absent ou une colonne inconnue.
 Public Function RequireMapColumn_GanttLive( _
     ByVal mapObj As Object, _
     ByVal sourceName As String, _
@@ -242,10 +224,7 @@ Public Function RequireMapColumn_GanttLive( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retrouve l'index d'une colonne directement dans une ListObject live.
-' EN: Finds a column index directly from a live ListObject.
-'------------------------------------------------------------------------------
+' Recherche l'index d'un en-tête exact de la table de simulation et signale explicitement son absence.
 Public Function GetColumnIndex_GanttLive(ByVal tbl As ListObject, ByVal colName As String) As Long
 
     Dim i As Long
@@ -260,10 +239,8 @@ Public Function GetColumnIndex_GanttLive(ByVal tbl As ListObject, ByVal colName 
     RaiseMissingGanttLiveColumn tbl.Name, colName, "GetColumnIndex_GanttLive"
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Teste la presence d'une colonne dans une table avec comparaison insensible a la casse.
-' EN: Checks whether a table has a column using case-insensitive comparison.
-'------------------------------------------------------------------------------
+
+' Indique si une table possède un en-tête donné, sans distinguer majuscules et minuscules ni lever d'erreur pour son absence.
 Private Function TableHasColumn_GanttLive(ByVal tbl As ListObject, ByVal colName As String) As Boolean
 
     Dim i As Long
@@ -277,10 +254,7 @@ Private Function TableHasColumn_GanttLive(ByVal tbl As ListObject, ByVal colName
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Supprime toutes les lignes du store de simulation sans creer son infrastructure.
-' EN: Deletes every simulation-store row without creating its infrastructure.
-'------------------------------------------------------------------------------
+' Supprime toutes les lignes de résultats temporaires si leur table existe, sans créer de nouvelle feuille.
 Public Sub GanttSimulation_ResetTableStorage()
 
     Dim ws As Worksheet
@@ -297,25 +271,14 @@ Public Sub GanttSimulation_ResetTableStorage()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Vide les valeurs de simulation en conservant les lignes et le schema de la table.
-' EN: Clears simulation values while preserving the table rows and schema.
-'------------------------------------------------------------------------------
+' Demande l'effacement des valeurs temporaires en réutilisant le nettoyage qui distingue une table déjà vide.
 Public Sub GanttSimulation_ClearResults()
 
     Call GanttSimulation_ClearResultsIfAny
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR:
-' Vide le store uniquement lorsqu'il contient encore au moins une valeur.
-' Retourne True lorsqu'une mutation a réellement été effectuée.
-'
-' EN:
-' Clears the store only when it still contains at least one value.
-' Returns True when a mutation was actually performed.
-'------------------------------------------------------------------------------
+' Efface les valeurs de la table temporaire sans supprimer ses lignes et indique si un contenu a effectivement été retiré.
 Public Function GanttSimulation_ClearResultsIfAny() As Boolean
 
     Dim ws As Worksheet
@@ -335,10 +298,7 @@ Public Function GanttSimulation_ClearResultsIfAny() As Boolean
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit les resultats de simulation par ID pour le renderer et les transactions live.
-' EN: Builds simulation results by ID for the renderer and live transactions.
-'------------------------------------------------------------------------------
+' Prépare par identifiant les dates, durée, avancement et indicateurs simulés consommés par le Gantt ; en cas d'erreur, rend la collection déjà constituée.
 Public Function GanttSimulation_BuildResultByIdMap() As Object
 
     Dim d As Object
@@ -379,10 +339,7 @@ SafeExit:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit les valeurs de baseline scenario par ID sans exposer le schema du store.
-' EN: Builds scenario baseline values by ID without exposing the store schema.
-'------------------------------------------------------------------------------
+' Extrait début et durée simulés, avancement saisi et classifications parent ou LOE pour construire la référence d'un scénario, après contrôle des colonnes requises.
 Public Function GanttSimulation_BuildScenarioBaselineById() As Object
 
     Dim d As Object
@@ -434,10 +391,7 @@ Public Function GanttSimulation_BuildScenarioBaselineById() As Object
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si le store de simulation contient au moins une erreur de calcul.
-' EN: Returns whether the simulation store contains at least one calculation error.
-'------------------------------------------------------------------------------
+' Recherche un indicateur ERROR dans les résultats temporaires ; une erreur rencontrée pendant cette lecture est également traitée comme bloquante.
 Public Function GanttSimulation_HasErrors() As Boolean
 
     Dim ws As Worksheet

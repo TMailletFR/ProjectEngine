@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_GanttSheetLayout"
 Option Explicit
 
+' Nom et mission : mod_GanttSheetLayout prépare la grille et le panneau de données de la feuille GANTT.
+' Responsabilité : construire les en-têtes temporels, projeter les lignes WBS, formater les saisies de simulation et conserver certaines géométries à restaurer.
+' Entrées : données WBS, correspondances de colonnes, dates de projet, échelle, lignes concernées et saisies de test sauvegardées.
+' Sorties : cellules, formats, dimensions et volets figés du Gantt ; état vide et restauration différée de formes existantes.
+' Interactions : utilise les réglages de langue et de dates, les règles de type de tâche, les constructeurs de calendrier et les services de simulation et de cache Gantt.
+' Limites : prépare la surface Excel sans calculer le planning ni router les dépendances ; les reconstructions et mises à jour locales sont choisies par les workflows appelants.
+
+
 '===============================================================================
-' MODULE : mod_GanttSheetLayout
 ' DOMAINE / DOMAIN : Gantt
 '
 ' FR
@@ -57,10 +64,7 @@ Private gPendingGanttGeometryRepair As Boolean
 Private gPendingGanttGeometrySnapshot As Object
 Private gTimelineActiveLastColumn As Long
 
-'------------------------------------------------------------------------------
-' FR: Nettoie, restaure ou normalise une partie de l'etat visuel GANTT.
-' EN: Cleans, restores, or normalizes part of the GANTT visual state.
-'------------------------------------------------------------------------------
+' Réapplique les dates et pourcentages de test sauvegardés aux lignes retrouvées par leur WBS, avec les formats de saisie correspondants.
 Private Sub RestoreGanttTestInputs(ByVal ws As Worksheet, ByVal testInputMap As Object)
 
     Dim perfScope As clsPerfScope
@@ -102,10 +106,7 @@ Private Sub RestoreGanttTestInputs(ByVal ws As Worksheet, ByVal testInputMap As 
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Gantt  Safe Empty State dans le workflow de rendu GANTT.
-' EN: Runs the Gantt  Safe Empty State helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Ramène le Gantt à une surface vide avec en-têtes et commandes, en invalidant les caches de rendu et les résultats de simulation. Restaure les états Excel capturés à l'entrée.
 Public Sub Gantt_SafeEmptyState()
 
     Dim wsGantt As Worksheet
@@ -129,6 +130,7 @@ Public Sub Gantt_SafeEmptyState()
     Set wsGantt = EnsureGanttSheet(wasGanttSheetCreated)
 
     GanttDependencySvg_InvalidatePersistentCache wsGantt, "SafeEmptyState"
+    GanttDeferredRender_Clear "SafeEmptyState"
     On Error Resume Next
     ThisWorkbook.names("_PE_GANTT_RENDERED_EXTENT").Delete
     On Error GoTo SafeExit
@@ -147,10 +149,7 @@ SafeExit:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Prepare Gantt Display Only Layout dans le workflow de rendu GANTT.
-' EN: Runs the Prepare Gantt Display Only Layout helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Refait la partie calendrier sans réécrire le panneau gauche, rétablit les tests si leur conservation est demandée et pose le quadrillage temporel.
 Public Sub PrepareGanttDisplayOnlyLayout( _
     ByVal wsGantt As Worksheet, _
     ByVal rowCount As Long, _
@@ -173,15 +172,7 @@ Public Sub PrepareGanttDisplayOnlyLayout( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR:
-' Prepare uniquement la timeline d'un refresh differentiel sans effacer les
-' shapes, le panneau gauche ni les saisies TEST.
-'
-' EN:
-' Prepares only the timeline for a differential refresh without clearing
-' shapes, the left pane, or TEST inputs.
-'------------------------------------------------------------------------------
+' Reconstruit le calendrier uniquement si demandé, en nettoyant son ancienne étendue et les colonnes abandonnées pour ne pas conserver de formats hors du nouvel horizon.
 Public Sub PrepareGanttDifferentialLayout( _
     ByVal wsGantt As Worksheet, _
     ByVal rowCount As Long, _
@@ -239,6 +230,8 @@ Public Sub PrepareGanttDifferentialLayout( _
 
 End Sub
 
+
+' Efface complètement la portion de calendrier devenue inutile, y compris fusions et formats, puis remet ses colonnes à la largeur standard et les rend visibles.
 Public Sub ClearTimelineTailCanonical( _
     ByVal ws As Worksheet, _
     ByVal firstTailCol As Long, _
@@ -282,6 +275,8 @@ End Sub
 '------------------------------------------------------------------------------
 ' Updates only the left-panel rows owned by a local Gantt transaction.
 '------------------------------------------------------------------------------
+
+' Réécrit valeurs et styles du panneau gauche pour les seuls identifiants concernés dont la ligne Gantt est connue.
 Public Sub GanttLayout_UpdateAffectedLeftPanelRows( _
     ByVal ws As Worksheet, _
     ByRef dataArr As Variant, _
@@ -319,27 +314,7 @@ Public Sub GanttLayout_UpdateAffectedLeftPanelRows( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR:
-' Reconstruit le layout complet: efface la feuille, pose l'entete statique,
-' genere la timeline, ecrit le panneau gauche et formate chaque ligne.
-'
-' EN:
-' Rebuilds the full layout: clears the sheet, lays out static headers,
-' builds the timeline, writes the left pane, and formats every row.
-'
-' Entrees / Inputs:
-' - Feuille GANTT, data WBS, maps, projectStart, slots timeline et inputs TEST sauvegardes.
-'
-' Sorties / Outputs:
-' - Panneau gauche, colonnes TEST, timeline et freeze panes prets pour le dessin shapes.
-'
-' Appele par / Called by:
-' - RunGanttRefreshCore en mode refresh complet.
-'
-' Notes:
-' - Ne dessine pas les barres; prepare uniquement la grille et les cellules.
-'------------------------------------------------------------------------------
+' Reconstruit cellules, calendrier et panneau gauche en conservant les formes pour leur réconciliation ultérieure ; restaure les tests si demandé. Les largeurs par défaut et le gel des volets ne sont appliqués que dans les cas prévus.
 Public Sub PrepareGanttFullLayout( _
     ByVal wsGantt As Worksheet, _
     ByVal dataArr As Variant, _
@@ -385,20 +360,14 @@ Public Sub PrepareGanttFullLayout( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Gantt  Has Pending Geometry Repair dans le workflow de rendu GANTT.
-' EN: Runs the Gantt  Has Pending Geometry Repair helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Indique qu'une géométrie de formes a été sauvegardée pour une restauration ultérieure.
 Public Function Gantt_HasPendingGeometryRepair() As Boolean
 
     Gantt_HasPendingGeometryRepair = gPendingGanttGeometryRepair
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Gantt  Pending Geometry Repair Count dans le workflow de rendu GANTT.
-' EN: Runs the Gantt  Pending Geometry Repair Count helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Donne le nombre de formes présentes dans l'instantané de réparation, ou zéro en son absence.
 Public Function Gantt_PendingGeometryRepairCount() As Long
 
     If gPendingGanttGeometrySnapshot Is Nothing Then Exit Function
@@ -406,10 +375,7 @@ Public Function Gantt_PendingGeometryRepairCount() As Long
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Gantt  Repair Pending Geometry If Needed dans le workflow de rendu GANTT.
-' EN: Runs the Gantt  Repair Pending Geometry If Needed helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Rétablit position, taille et visibilité des formes encore présentes à partir de l'instantané, sous garde d'écriture interne. Consomme ensuite la demande, même si une erreur interrompt la restauration.
 Public Sub Gantt_RepairPendingGeometryIfNeeded()
 
     Dim ws As Worksheet
@@ -457,10 +423,7 @@ SafeExit:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Gantt  Capture Pending Geometry Repair dans le workflow de rendu GANTT.
-' EN: Runs the Gantt  Capture Pending Geometry Repair helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Photographie la géométrie des formes métier reconnues pour pouvoir réparer leurs déplacements induits par une modification de la feuille.
 Public Sub Gantt_CapturePendingGeometryRepair(ByVal ws As Worksheet)
 
     Dim shp As shape
@@ -487,10 +450,7 @@ Public Sub Gantt_CapturePendingGeometryRepair(ByVal ws As Worksheet)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Gantt  Clear Pending Geometry Repair dans le workflow de rendu GANTT.
-' EN: Runs the Gantt  Clear Pending Geometry Repair helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Abandonne l'instantané et la demande de réparation géométrique devenue inutile.
 Public Sub Gantt_ClearPendingGeometryRepair()
 
     gPendingGanttGeometryRepair = False
@@ -498,10 +458,7 @@ Public Sub Gantt_ClearPendingGeometryRepair()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne une decision de rendu ou d'etat utilisee par le workflow GANTT.
-' EN: Returns a rendering or state decision used by the GANTT workflow.
-'------------------------------------------------------------------------------
+' Délimite les formes à sauvegarder pour la réparation : tâches, jalons, synthèses, dépendances, contraintes et ligne du jour.
 Public Function IsGanttGeometryRepairShape(ByVal shapeName As String) As Boolean
 
     IsGanttGeometryRepairShape = _
@@ -515,10 +472,7 @@ Public Function IsGanttGeometryRepairShape(ByVal shapeName As String) As Boolean
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne une decision de rendu ou d'etat utilisee par le workflow GANTT.
-' EN: Returns a rendering or state decision used by the GANTT workflow.
-'------------------------------------------------------------------------------
+' Reconnaît les noms de formes de rendu actuelles et anciennes que le nettoyage Gantt peut supprimer.
 Private Function IsManagedGanttShape(ByVal shapeName As String) As Boolean
 
     IsManagedGanttShape = _
@@ -539,10 +493,7 @@ Private Function IsManagedGanttShape(ByVal shapeName As String) As Boolean
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Nettoie, restaure ou normalise une partie de l'etat visuel GANTT.
-' EN: Cleans, restores, or normalizes part of the GANTT visual state.
-'------------------------------------------------------------------------------
+' Supprime à rebours les seules formes reconnues comme appartenant au rendu Gantt, en laissant les autres objets de la feuille.
 Private Sub DeleteManagedGanttShapes(ByVal wsGantt As Worksheet)
 
     Dim perfScope As clsPerfScope
@@ -561,10 +512,7 @@ Private Sub DeleteManagedGanttShapes(ByVal wsGantt As Worksheet)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Nettoie, restaure ou normalise une partie de l'etat visuel GANTT.
-' EN: Cleans, restores, or normalizes part of the GANTT visual state.
-'------------------------------------------------------------------------------
+' Efface valeurs, fusions, fonds et bordures de la zone temporelle existante sans supprimer les formes conservées pour le rendu suivant.
 Private Sub ClearGanttRightPaneOnly(ByVal wsGantt As Worksheet)
 
     Dim perfScope As clsPerfScope
@@ -602,10 +550,7 @@ Private Sub ClearGanttRightPaneOnly(ByVal wsGantt As Worksheet)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Finalize Gantt Sheet dans le workflow de rendu GANTT.
-' EN: Runs the Finalize Gantt Sheet helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Pose le quadrillage pointillé sur le calendrier et les bordures continues sur le panneau gauche de l'étendue calculée.
 Private Sub FinalizeGanttSheet(ByVal ws As Worksheet, ByVal totalDays As Long, ByVal rowCount As Long)
 
     Dim perfScope As clsPerfScope
@@ -625,10 +570,7 @@ Private Sub FinalizeGanttSheet(ByVal ws As Worksheet, ByVal totalDays As Long, B
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie et prepare une ressource GANTT requise avant le rendu ou l'interaction.
-' EN: Ensures and prepares a GANTT resource required before rendering or interaction.
-'------------------------------------------------------------------------------
+' Retrouve ou crée la feuille GANTT et précise à l'appelant si elle vient d'être ajoutée.
 Public Function EnsureGanttSheet(Optional ByRef isNewSheet As Boolean = False) As Worksheet
 
     Dim perfScope As clsPerfScope
@@ -649,10 +591,7 @@ Public Function EnsureGanttSheet(Optional ByRef isNewSheet As Boolean = False) A
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Nettoie, restaure ou normalise une partie de l'etat visuel GANTT.
-' EN: Cleans, restores, or normalizes part of the GANTT visual state.
-'------------------------------------------------------------------------------
+' Efface toutes les cellules et toutes les formes de la feuille fournie ; ce nettoyage intégral sert à reconstruire un état vide.
 Private Sub ClearGanttSheet(ByVal ws As Worksheet)
 
     Dim perfScope As clsPerfScope
@@ -669,10 +608,7 @@ Private Sub ClearGanttSheet(ByVal ws As Worksheet)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Setup Static Layout dans le workflow de rendu GANTT.
-' EN: Runs the Setup Static Layout helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Installe le titre et les en-têtes localisés du panneau gauche avec les hauteurs et formats fixes du bandeau, sans dessiner le calendrier.
 Private Sub SetupStaticLayout(ByVal ws As Worksheet)
 
     Dim perfScope As clsPerfScope
@@ -713,10 +649,7 @@ Private Sub SetupStaticLayout(ByVal ws As Worksheet)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Applique les largeurs initiales du panneau gauche lors d'une creation ou migration.
-' EN: Applies initial left-panel widths during creation or migration.
-'------------------------------------------------------------------------------
+' Applique les largeurs initiales des colonnes du panneau gauche, dont la largeur calibrée de la logique pour éviter son débordement sur le calendrier à 55 % de zoom.
 Private Sub SetupLeftPanelDefaults(ByVal ws As Worksheet)
 
     ws.columns("A").ColumnWidth = 12
@@ -731,25 +664,7 @@ Private Sub SetupLeftPanelDefaults(ByVal ws As Worksheet)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR:
-' Route la construction de timeline vers Day, Week ou Month selon le toggle actif.
-'
-' EN:
-' Routes timeline construction to Day, Week, or Month according to the active toggle.
-'
-' Entrees / Inputs:
-' - Feuille GANTT, date de depart projet, nombre de slots.
-'
-' Sorties / Outputs:
-' - Entetes timeline et largeurs de colonnes construits par le renderer specialise.
-'
-' Appele par / Called by:
-' - PrepareGanttFullLayout et PrepareGanttDisplayOnlyLayout.
-'
-' Notes:
-' - Point de bascule critique pour les modes agreges; impacts shapes, liens et registry.
-'------------------------------------------------------------------------------
+' Choisit le constructeur jour, semaine ou mois selon l'échelle et mémorise la dernière colonne temporelle active.
 Private Sub SetupTimelineLayout(ByVal ws As Worksheet, ByVal projectStart As Variant, ByVal slotCount As Long)
 
     Dim perfScope As clsPerfScope
@@ -773,10 +688,7 @@ Private Sub SetupTimelineLayout(ByVal ws As Worksheet, ByVal projectStart As Var
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Nettoie les cellules sans supprimer les Shapes gerees par leurs owners.
-' EN: Clears cells without deleting Shapes owned by renderers/registries.
-'------------------------------------------------------------------------------
+' Efface contenu et formats des cellules en préservant les objets graphiques que le registre pourra réutiliser.
 Private Sub ClearGanttSheetRetainingShapes(ByVal ws As Worksheet)
 
     Dim perfScope As clsPerfScope
@@ -788,27 +700,7 @@ Private Sub ClearGanttSheetRetainingShapes(ByVal ws As Worksheet)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR:
-' Construit la timeline journaliere: dates en ligne 4, mois fusionnes en ligne 3,
-' largeurs jour et surlignage week-end.
-'
-' EN:
-' Builds the daily timeline: dates on row 4, merged month headers on row 3,
-' day widths, and weekend highlighting.
-'
-' Entrees / Inputs:
-' - Date de depart projet et nombre de jours.
-'
-' Sorties / Outputs:
-' - Entetes jour/mois, formats et colonnes de rendu Day.
-'
-' Appele par / Called by:
-' - SetupTimelineLayout.
-'
-' Notes:
-' - Seul mode eligible au registry predictif TEST Day.
-'------------------------------------------------------------------------------
+' Écrit les jours en bloc, regroupe les mois dans l'en-tête supérieur et grise les week-ends sur la profondeur prévue par ce constructeur.
 Private Sub BuildTimeline_Day(ByVal ws As Worksheet, ByVal projectStart As Variant, ByVal totalDays As Long)
 
     Dim perfScope As clsPerfScope
@@ -903,25 +795,7 @@ Private Sub BuildTimeline_Day(ByVal ws As Worksheet, ByVal projectStart As Varia
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR:
-' Construit la timeline hebdomadaire ISO avec libelles semaine et entetes annee fusionnes.
-'
-' EN:
-' Builds the ISO weekly timeline with week labels and merged year headers.
-'
-' Entrees / Inputs:
-' - Lundi ISO de depart et nombre de semaines.
-'
-' Sorties / Outputs:
-' - Colonnes Week compactes pour rendu agrege.
-'
-' Appele par / Called by:
-' - SetupTimelineLayout.
-'
-' Notes:
-' - Les dependency links sont desactives en mode agrege.
-'------------------------------------------------------------------------------
+' Construit des colonnes espacées de sept jours avec leurs libellés de semaine ISO et regroupe l'en-tête supérieur par année ISO.
 Private Sub BuildTimeline_Week(ByVal ws As Worksheet, ByVal projectStart As Variant, ByVal slotCount As Long)
 
     Dim perfScope As clsPerfScope
@@ -976,25 +850,7 @@ Private Sub BuildTimeline_Week(ByVal ws As Worksheet, ByVal projectStart As Vari
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR:
-' Construit la timeline mensuelle avec libelles mois courts et entetes annee fusionnes.
-'
-' EN:
-' Builds the monthly timeline with short month labels and merged year headers.
-'
-' Entrees / Inputs:
-' - Debut de mois projet et nombre de mois.
-'
-' Sorties / Outputs:
-' - Colonnes Month compactes pour rendu agrege.
-'
-' Appele par / Called by:
-' - SetupTimelineLayout.
-'
-' Notes:
-' - Mode utile au pilotage macro; geometrie des taches est projetee dans les periodes.
-'------------------------------------------------------------------------------
+' Construit les colonnes mensuelles avec leurs noms localisés et fusionne l'en-tête supérieur par année.
 Private Sub BuildTimeline_Month(ByVal ws As Worksheet, ByVal projectStart As Variant, ByVal slotCount As Long)
 
     Dim perfScope As clsPerfScope
@@ -1047,10 +903,7 @@ Private Sub BuildTimeline_Month(ByVal ws As Worksheet, ByVal projectStart As Var
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Write Left Panel Row dans le workflow de rendu GANTT.
-' EN: Runs the Write Left Panel Row helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Prépare les dix valeurs d'une ligne Gantt depuis la WBS, avec les colonnes de test vides et un avancement laissé à la formule pour les tâches LOE.
 Private Function BuildLeftPanelRowValues(ByRef dataArr As Variant, ByVal dataRow As Long, ByVal mapWBS As Object) As Variant
     Dim values(1 To 1, 1 To COL_LOGIC) As Variant
     values(1, COL_WBS) = NormalizeWBS(CStr(dataArr(dataRow, mapWBS(VTS_COL_WBS))))
@@ -1069,6 +922,8 @@ Private Function BuildLeftPanelRowValues(ByRef dataArr As Variant, ByVal dataRow
     BuildLeftPanelRowValues = values
 End Function
 
+
+' Projette en bloc le panneau gauche et ses formats, puis écrit pour les seules LOE la formule d'avancement automatique fondée sur les dates affichées et le jour courant.
 Private Sub WriteLeftPanelRows(ByVal ws As Worksheet, ByRef dataArr As Variant, ByVal mapWBS As Object, ByVal count As Long, ByVal dateFormat As String)
     Dim perfScope As clsPerfScope, output() As Variant, values As Variant
     Dim r As Long, c As Long, ganttRow As Long, lastRow As Long
@@ -1097,6 +952,8 @@ Private Sub WriteLeftPanelRows(ByVal ws As Worksheet, ByRef dataArr As Variant, 
     Profiler_RecordOperation "GanttLeftPanelBulkFormats", 4, 0#
 End Sub
 
+
+' Actualise une ligne du panneau gauche, en épargnant les cellules de test si leur conservation est active. Pour une LOE, pose une formule TODAY bornée entre zéro et un à partir des colonnes C et D.
 Private Sub WriteLeftPanelRow( _
     ByVal ws As Worksheet, _
     ByVal ganttRow As Long, _
@@ -1196,11 +1053,7 @@ Private Sub WriteLeftPanelRow( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Apply Row Style sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Apply Row Style without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Calcule puis applique la présentation d'une ligne selon sa profondeur WBS, son statut de synthèse, ses dates réelles et son type LOE.
 Private Sub ApplyRowStyle(ByVal ws As Worksheet, ByVal ganttRow As Long, ByRef dataArr As Variant, ByVal dataRow As Long, ByVal mapWBS As Object, ByVal hasChildren As Object, ByVal calcDrivingMap As Object)
 
     Dim perfScope As clsPerfScope
@@ -1210,6 +1063,8 @@ Private Sub ApplyRowStyle(ByVal ws As Worksheet, ByVal ganttRow As Long, ByRef d
     ApplyLeftPanelStyleRange ws, ganttRow, ganttRow, rowStyle
 End Sub
 
+
+' Déduit en mémoire le retrait du nom et les indicateurs de style utiles au panneau gauche, sans modifier la feuille.
 Private Function BuildLeftPanelRowStyle(ByRef dataArr As Variant, ByVal dataRow As Long, ByVal mapWBS As Object, ByVal hasChildren As Object) As Variant
 
     Dim wbs As String
@@ -1234,6 +1089,8 @@ Private Function BuildLeftPanelRowStyle(ByRef dataArr As Variant, ByVal dataRow 
     BuildLeftPanelRowStyle = Array(WorksheetFunction.Min(levelCount - 1, 15), isLeaf, hasActual, isLoE)
 End Function
 
+
+' Applique à un groupe de lignes le retrait, le style de synthèse et la coloration des saisies de test correspondant à un même profil.
 Private Sub ApplyLeftPanelStyleRange(ByVal ws As Worksheet, ByVal firstRow As Long, ByVal lastRow As Long, ByVal rowStyle As Variant)
     ws.Range(ws.cells(firstRow, COL_TASK), ws.cells(lastRow, COL_TASK)).IndentLevel = CLng(rowStyle(0))
     If Not CBool(rowStyle(1)) Then
@@ -1246,6 +1103,8 @@ Private Sub ApplyLeftPanelStyleRange(ByVal ws As Worksheet, ByVal firstRow As Lo
     Profiler_RecordCounter "GanttLeftPanelStyleBatches", 1
 End Sub
 
+
+' Regroupe les lignes consécutives de même profil pour appliquer leurs styles par plages plutôt que ligne par ligne.
 Private Sub ApplyLeftPanelStyles(ByVal ws As Worksheet, ByRef dataArr As Variant, ByVal mapWBS As Object, ByVal hasChildren As Object, ByVal count As Long)
     Dim scope As clsPerfScope, rowStyle As Variant, previousStyle As Variant
     Dim r As Long, firstRow As Long, key As String, previousKey As String
@@ -1265,11 +1124,7 @@ Private Sub ApplyLeftPanelStyles(ByVal ws As Worksheet, ByRef dataArr As Variant
     ApplyLeftPanelStyleRange ws, firstRow, FIRST_TASK_ROW + count - 1, previousStyle
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Execute le helper Finalize Gantt Sheet  Display Only dans le workflow de rendu GANTT.
-' EN: Runs the Finalize Gantt Sheet  Display Only helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Repose uniquement les bordures pointillées de la zone temporelle, y compris lorsque l'étendue demandée est vide.
 Private Sub FinalizeGanttSheet_DisplayOnly(ByVal wsGantt As Worksheet, ByVal totalDays As Long, ByVal rowCount As Long)
 
     Dim lastCol As Long
@@ -1286,10 +1141,7 @@ Private Sub FinalizeGanttSheet_DisplayOnly(ByVal wsGantt As Worksheet, ByVal tot
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper W B S Level dans le workflow de rendu GANTT.
-' EN: Runs the W B S Level helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Déduit la profondeur hiérarchique d'une WBS en comptant ses segments ; une valeur vide est traitée comme un premier niveau.
 Private Function WBSLevel(ByVal wbs As String) As Long
 
     If Trim$(wbs) = "" Then
@@ -1300,10 +1152,7 @@ Private Function WBSLevel(ByVal wbs As String) As Long
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Freeze Gantt After Finish dans le workflow de rendu GANTT.
-' EN: Runs the Freeze Gantt After Finish helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Active la feuille et fige les volets à la première ligne de tâche après la colonne de fin, en utilisant la fenêtre Excel active.
 Private Sub FreezeGanttAfterFinish(ByVal ws As Worksheet, ByVal rowCount As Long)
 
     Dim perfScope As clsPerfScope
@@ -1317,10 +1166,7 @@ Private Sub FreezeGanttAfterFinish(ByVal ws As Worksheet, ByVal rowCount As Long
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne une decision de rendu ou d'etat utilisee par le workflow GANTT.
-' EN: Returns a rendering or state decision used by the GANTT workflow.
-'------------------------------------------------------------------------------
+' Détecte une surface non initialisée à partir de trois cellules repères du titre et des en-têtes ; ne contrôle pas l'intégralité du rendu.
 Public Function IsGanttSheetLayoutEmpty(ByVal ws As Worksheet) As Boolean
 
     If ws Is Nothing Then
@@ -1333,6 +1179,8 @@ Public Function IsGanttSheetLayoutEmpty(ByVal ws As Worksheet) As Boolean
 
 End Function
 
+
+' Vérifie qu'un premier en-tête temporel est physiquement présent avant de considérer le calendrier comme matérialisé.
 Public Function GanttTimeline_HasPhysicalHeader(ByVal ws As Worksheet) As Boolean
 
     If ws Is Nothing Then Exit Function
@@ -1341,6 +1189,8 @@ Public Function GanttTimeline_HasPhysicalHeader(ByVal ws As Worksheet) As Boolea
 
 End Function
 
+
+' Recherche au moins une WBS dans l'étendue de tâches attendue ; les en-têtes seuls, qui peuvent survivre à une remise à zéro, ne suffisent pas.
 Public Function GanttLayout_HasPhysicalTaskProjection(ByVal ws As Worksheet, ByVal rowCount As Long) As Boolean
 
     If ws Is Nothing Or rowCount < 1 Then Exit Function
@@ -1352,6 +1202,8 @@ Public Function GanttLayout_HasPhysicalTaskProjection(ByVal ws As Worksheet, ByV
 
 End Function
 
+
+' Compare en bloc les WBS, noms et dates affichés aux données normales fournies ; ne vérifie ni les autres colonnes ni les formes.
 Public Function GanttLayout_IsNormalTaskProjectionCurrent( _
     ByVal ws As Worksheet, ByRef dataArr As Variant, ByVal mapWBS As Object) As Boolean
 
@@ -1380,10 +1232,7 @@ Public Function GanttLayout_IsNormalTaskProjectionCurrent( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie et prepare une ressource GANTT requise avant le rendu ou l'interaction.
-' EN: Ensures and prepares a GANTT resource required before rendering or interaction.
-'------------------------------------------------------------------------------
+' Active le Gantt et laisse éventuellement Excel traiter ses messages avant le dessin ; ne fait rien si l'activation est interdite.
 Public Sub EnsureGanttVisualLayoutReadyBeforeDrawing(ByVal ws As Worksheet, Optional ByVal allowActivation As Boolean = True, Optional ByVal allowDoEvents As Boolean = True)
 
     Dim perfScope As clsPerfScope
@@ -1399,10 +1248,7 @@ Public Sub EnsureGanttVisualLayoutReadyBeforeDrawing(ByVal ws As Worksheet, Opti
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Nettoie, restaure ou normalise une partie de l'etat visuel GANTT.
-' EN: Cleans, restores, or normalizes part of the GANTT visual state.
-'------------------------------------------------------------------------------
+' Convertit une saisie numérique positive supérieure à un en pourcentage et applique son format ; conserve les valeurs déjà exprimées entre zéro et un.
 Public Sub NormalizeGanttTestPercentCell(ByVal cell As Range)
 
     Dim rawVal As Variant
@@ -1427,11 +1273,7 @@ Public Sub NormalizeGanttTestPercentCell(ByVal cell As Range)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Apply Test Cell Coloring sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Apply Test Cell Coloring without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Met en évidence les saisies de test des tâches feuilles avec une nuance selon les dates réelles. Ne colore ni les synthèses ni le pourcentage LOE, calculé automatiquement.
 Private Sub ApplyTestCellColoring( _
     ByVal ws As Worksheet, _
     ByVal rowIndex As Long, _
@@ -1485,17 +1327,7 @@ Private Sub ApplyTestCellColoring( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR:
-' Vide differentiellement les trois colonnes de saisie TEST du Gantt.
-' Retourne le nombre de cellules effectivement effacees et ne touche a aucun
-' mode runtime, store de simulation ou rendu.
-'
-' EN:
-' Differentially clears the three Gantt TEST input columns.
-' Returns the number of cells actually cleared and does not mutate runtime
-' modes, the simulation store, or rendering.
-'------------------------------------------------------------------------------
+' Vide les trois colonnes de test présentes et renvoie le nombre de cellules renseignées effacées, en rétablissant les gardes et états Excel de l'appelant.
 Public Function GanttSheetLayout_ClearTestInputs() As Long
 
     Dim ws As Worksheet
@@ -1547,14 +1379,13 @@ SafeExit:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Wrapper historique deleguant au contrat atomique de sortie de simulation.
-' EN: Historical wrapper delegating to the atomic simulation-exit contract.
-'------------------------------------------------------------------------------
+' Délègue au service de simulation le retour à l'état normal du Gantt.
 Public Sub Gantt_Clear_Test_State()
     GanttSimulation_ResetToNormal False
 End Sub
 
+
+' Fournit au tutoriel une zone de huit lignes et vingt et une colonnes temporelles seulement si le calendrier existe et qu'aucun rendu différé n'est en attente.
 Public Function GanttLayout_TutorialTimelineTarget() As Range
     Dim ws As Worksheet
     Set ws = ThisWorkbook.Worksheets("GANTT")
@@ -1565,6 +1396,8 @@ Public Function GanttLayout_TutorialTimelineTarget() As Range
         ws.cells(FIRST_TASK_ROW + 7, FIRST_TIMELINE_COL + 20))
 End Function
 
+
+' Fournit au tutoriel la zone des saisies de test de cinq lignes lorsque le calendrier est disponible et non en attente de rendu.
 Public Function GanttLayout_TutorialTestTarget() As Range
     Dim ws As Worksheet
     Set ws = ThisWorkbook.Worksheets("GANTT")
@@ -1575,6 +1408,8 @@ Public Function GanttLayout_TutorialTestTarget() As Range
         ws.cells(FIRST_TASK_ROW + 4, COL_TEST_PROGRESS))
 End Function
 
+
+' Désigne le bandeau de commandes au-dessus des en-têtes pour le tutoriel si le calendrier possède un en-tête physique.
 Public Function GanttLayout_TutorialControlsTarget() As Range
     Dim ws As Worksheet
     Set ws = ThisWorkbook.Worksheets("GANTT")
@@ -1583,10 +1418,7 @@ Public Function GanttLayout_TutorialControlsTarget() As Range
         ws.cells(1, COL_WBS), ws.cells(HEADER_ROW_1 - 1, COL_LOGIC))
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Efface une plage d'entree uniquement lorsqu'elle contient des valeurs.
-' EN: Clears an input range only when it contains values.
-'------------------------------------------------------------------------------
+' Compte puis efface le contenu d'une plage de saisie non vide, sans toucher à sa mise en forme.
 Private Function GanttSheetLayout_ClearInputRange(ByVal targetRange As Range) As Long
 
     If targetRange Is Nothing Then Exit Function

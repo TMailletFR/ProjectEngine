@@ -1,6 +1,16 @@
 Attribute VB_Name = "mod_TextCatalogDashboard"
 Option Explicit
 
+' Nom et mission : mod_TextCatalogDashboard rassemble les textes français et anglais du tableau de bord.
+' Responsabilité : il fournit les libellés d'indicateurs, d'états, de comparaisons, d'instantanés et les messages d'absence de données ou d'erreur.
+' Entrées : définitions textuelles statiques avec leurs clés et paramètres nommés éventuels.
+' Sorties : tableau de définitions bilingues destiné au catalogue commun.
+' Interactions : TextCatalog enregistre les textes ; les services du Dashboard choisissent la langue et remplacent les paramètres lors de leur utilisation.
+' Limites : ce module ne calcule aucun indicateur et ne décide pas si un instantané est complet ou si des analyses sont comparables ; il fournit les mots pour présenter ces décisions.
+
+
+
+' Fournit les textes du tableau de bord, des comparaisons et des instantanés, y compris les avertissements d'analyses indisponibles et les anciens libellés conservés comme alias.
 Public Function TextCatalogDashboard_Definitions() As Variant
     Dim definitions(0 To 111) As Variant
     definitions(111) = Array("DASHBOARD.ANALYTICS.UNAVAILABLE", "Analytics not calculated or provenance unknown. No numerical comparison is available.", "Analytics non calculées ou provenance inconnue. Aucune comparaison chiffrée n'est disponible.")

@@ -1,36 +1,15 @@
 Attribute VB_Name = "mod_CalcCoreProdWrapper"
 Option Explicit
 
-'===============================================================================
-' MODULE : mod_CalcCoreProdWrapper
-' DOMAINE / DOMAIN : Core Calculation
-'
-' FR
-' Prepare le dataset CALC et le reseau canonique avant d'appeler le moteur Core en production.
-' Ne doit pas contourner les contrats publics des autres domaines.
-'
-' EN
-' Prepares the CALC dataset and canonical network before invoking the production Core engine.
-' Must not bypass public contracts owned by other domains.
-'
-' CONTRATS / CONTRACTS : Run_Calc_Core_PROD_Pilot, FillCalcParentAndSummaryFromWBS, BuildCoreLinksBySucc_FromLogicLinksTable_Expanded
-' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : Aucun / None
-'===============================================================================
+' Nom et mission : mod_CalcCoreProdWrapper prépare les données Excel nécessaires à l'appel du moteur Core.
+' Responsabilité : alimenter la parenté et les indicateurs de synthèse de CALC et développer les liens de synthèses vers leurs tâches feuilles en conservant leur origine.
+' Entrées : tables WBS et CALC, réseau canonique des liens et correspondances de colonnes.
+' Sorties : colonnes ParentID et IsSummary, liens par successeur utilisables en mémoire et, pour l'entrée pilote explicite, sorties Core écrites dans CALC.
+' Interactions : le lecteur canonique fournit les liens ; les outils de hiérarchie du Core fournissent les enfants ; Run_Calc_Core et WriteCoreOutputsToCalc exécutent puis écrivent le calcul pilote.
+' Limites : le pilote n'est pas le workflow complet de mise à jour du planning ; les helpers de préparation sont réutilisables, sans acquérir pour autant le rendu ou la publication WBS.
 
 
-' Wrapper PROD pilote du nouveau cœur.
-'
-' Cette version corrige le point critique identifié :
-' - expansion des liens summary -> leaf
-' - production d'un réseau final leaf -> leaf
-'
-' Le core reste inchangé.
-'=====================================================
-
-'------------------------------------------------------------------------------
-' FR: Lance le workflow Calc Core PROD Pilot.
-' EN: Runs the Calc Core PROD Pilot workflow.
-'------------------------------------------------------------------------------
+' Entrée pilote explicite : prépare la hiérarchie CALC et les liens développés, exécute le Core en mémoire puis écrit ses sorties dans CALC. Ne réalise pas à elle seule la synchronisation et la projection d'un Update complet.
 Public Sub Run_Calc_Core_PROD_Pilot()
 
     Dim wsCalc As Worksheet
@@ -102,16 +81,7 @@ ErrHandler:
 
 End Sub
 
-
-
-
-'------------------------------------------------------------------------------
-' FR: Alimente la map Calc Parent And Summary From WBS dans la structure cible fournie par l'appelant.
-' EN: Populates the Calc Parent And Summary From WBS map in the target structure supplied by the caller.
-' FR - Effet de bord : ecrit dans une table Excel detenue par le workflow.
-' EN - Side effect: writes to an Excel table owned by the workflow.
-'------------------------------------------------------------------------------
-
+' Déduit les parents et les synthèses depuis les WBS normalisées, les rapproche des ID CALC et écrit les deux colonnes en bloc.
 Public Sub FillCalcParentAndSummaryFromWBS( _
     ByVal tblCalc As ListObject, _
     ByVal tblWBS As ListObject)
@@ -210,12 +180,7 @@ Public Sub FillCalcParentAndSummaryFromWBS( _
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Construit la collection Core Links By Succ From Logic Links Table Expanded a partir des donnees fournies par l'appelant.
-' EN: Builds the Core Links By Succ From Logic Links Table Expanded collection from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Développe les liens canoniques entre synthèses en relations entre feuilles, élimine les doublons et conserve l'ID de synthèse d'origine du prédécesseur pour les règles qui en dépendent.
 Public Function BuildCoreLinksBySucc_FromLogicLinksTable_Expanded( _
     ByVal tblCalc As ListObject) As Object
 
@@ -323,11 +288,7 @@ Public Function BuildCoreLinksBySucc_FromLogicLinksTable_Expanded( _
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Retourne Leaf Targets For Node depuis le contexte core bridge.
-' EN: Returns Leaf Targets For Node from the core bridge context.
-'------------------------------------------------------------------------------
+' Remplace une synthèse connue par ses feuilles ; conserve une tâche ordinaire ou un ID absent de CALC pour laisser les contrôles ultérieurs diagnostiquer cet ID.
 Private Function GetLeafTargetsForNode( _
     ByVal nodeId As String, _
     ByRef arrCalc As Variant, _
@@ -368,12 +329,7 @@ Private Function GetLeafTargetsForNode( _
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Retourne la collection Leaf Descendants From CALC sans exposer de mutateur sur l'etat source.
-' EN: Returns the Leaf Descendants From CALC collection without exposing a mutator for source state.
-'------------------------------------------------------------------------------
-
+' Parcourt la hiérarchie CALC pour réunir les feuilles d'une synthèse et mémorise une copie de ce résultat afin de réutiliser les développements suivants.
 Private Function CoreWrapper_GetLeafDescendantsFromCalc( _
     ByVal startId As String, _
     ByRef arrCalc As Variant, _
@@ -425,11 +381,7 @@ Private Function CoreWrapper_GetLeafDescendantsFromCalc( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit la collection String Collection a partir des donnees fournies par l'appelant.
-' EN: Builds the String Collection collection from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Copie les identifiants d'une collection pour éviter qu'un appelant ne modifie la collection conservée dans le cache de descendants.
 Private Function CloneStringCollection(ByVal sourceCol As Collection) As Collection
 
     Dim result As Collection
@@ -445,12 +397,7 @@ Private Function CloneStringCollection(ByVal sourceCol As Collection) As Collect
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Valide Require Column et applique la politique d'erreur definie par le composant.
-' EN: Validates Require Column and applies the component's defined failure policy.
-'------------------------------------------------------------------------------
-
+' Interrompt la préparation lorsqu'une colonne requise manque, avec un diagnostic indiquant table et colonne.
 Private Sub RequireColumn( _
     ByVal mapCol As Object, _
     ByVal colName As String, _
@@ -463,16 +410,15 @@ Private Sub RequireColumn( _
 
 End Sub
 
+
+' Formate le message bilingue commun qui situe une colonne absente de la préparation Core.
 Private Function CalcCoreProd_MissingColumnMessage(ByVal tableName As String, ByVal columnName As String) As String
     CalcCoreProd_MissingColumnMessage = PlanningMessageText_Format("DIAG.TECH.MISSING_COLUMN", _
         TextCatalog_Arguments("Table", tableName, "Column", columnName), _
         TextCatalog_Arguments("Table", tableName, "Column", columnName))
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne Single Column Array depuis le contexte core bridge.
-' EN: Returns Single Column Array from the core bridge context.
-'------------------------------------------------------------------------------
+' Extrait une colonne du tableau de travail sous forme de matrice à une colonne pour l'écrire en bloc dans Excel.
 Private Function GetSingleColumnArray( _
     ByRef dataArr As Variant, _
     ByVal colIdx As Long) As Variant
@@ -492,10 +438,7 @@ Private Function GetSingleColumnArray( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne Dict Value As Long depuis le contexte core bridge.
-' EN: Returns Dict Value As Long from the core bridge context.
-'------------------------------------------------------------------------------
+' Lit un compteur de dictionnaire en entier et prend zéro pour une clé absente, notamment lors du décompte d'enfants.
 Private Function GetDictValueAsLong( _
     ByVal dictObj As Object, _
     ByVal key As String) As Long
@@ -508,11 +451,7 @@ Private Function GetDictValueAsLong( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Projette la collection Calc Core Prod Show Console Message vers l'interface autorisee par la politique runtime.
-' EN: Projects the Calc Core Prod Show Console Message collection to the UI allowed by runtime policy.
-'------------------------------------------------------------------------------
-
+' Prépare une collection d'un message localisé puis la remet à la console commune pour les résultats du pilote.
 Private Sub CalcCoreProd_ShowConsoleMessage( _
     ByVal msgType As String, _
     ByVal messageKey As String, _

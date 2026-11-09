@@ -1,6 +1,13 @@
 ﻿
+' Nom et mission : Feuil1 est un composant de feuille exporté sans logique VBA propre dans les sources présentes.
+' Responsabilité : ne possède actuellement ni procédure événementielle ni service métier.
+' Entrées : aucune entrée traitée par du code dans cet export.
+' Sorties : aucune donnée ni présentation modifiée par ce composant.
+' Interactions : aucun appel ni consommateur de procédure à documenter ici.
+' Limites : cet export ne permet pas de déduire le nom visible ou le rôle métier de la feuille à partir du seul nom Feuil1.
+
+
 '===============================================================================
-' MODULE : Feuil1
 ' DOMAINE / DOMAIN : Workbook / Sheet Events
 '
 ' FR

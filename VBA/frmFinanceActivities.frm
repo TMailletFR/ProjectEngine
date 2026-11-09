@@ -14,6 +14,14 @@ Attribute VB_Creatable = False
 Attribute VB_PredeclaredId = True
 Attribute VB_Exposed = False
 Option Explicit
+
+' Nom et mission : frmFinanceActivities permet de préparer les projets Finance et leur sélection d'activités suivies.
+' Responsabilité : maintient un brouillon de projets, les listes disponibles et suivies, les retraits restaurables et le projet actuellement édité.
+' Entrées : activités WBS disponibles, état Finance, périmètre et révision à l'ouverture, recherches et décisions de l'utilisateur.
+' Sorties : brouillon modifié puis demande de validation et d'enregistrement au service Finance lors de la confirmation.
+' Interactions : Finance construit et valide les données ; frmFinanceResolution recueille les décisions sur retraits et doublons ; FinanceUI et PEConsolePresentation dessinent les contrôles.
+' Limites : les ajouts et retraits restent locaux avant confirmation ; l'enregistrement vérifie la révision et la stabilité des activités sources. Le périmètre global ne permet pas l'édition directe des listes d'un projet.
+
 Public Ready As Boolean
 Private mOriginal As Collection, mExpenses As Collection, mActivities As Collection, mChosen As Object, mAvailable As Object
 Private mPE As PEConsolePresentation, mSource As String, mRemoved As Object
@@ -35,6 +43,8 @@ Attribute mDefault.VB_VarHelpID = -1
 Private WithEvents mCancel As MSForms.CommandButton
 Attribute mCancel.VB_VarHelpID = -1
 
+
+' Charge le brouillon Finance, résout les références manquantes et trie les activités par identifiant en mémoire avant de construire les listes et commandes du formulaire.
 Public Sub Prepare()
     Dim d As Object, i As Long, j As Long, sorted() As Object, swap As Object
     Ready = False
@@ -91,6 +101,8 @@ Public Sub Prepare()
     Ready = True
 End Sub
 
+
+' Recharge les choix de projet et leur nom, ajuste les commandes autorisées et affiche une simple étiquette lorsqu'un sélecteur n'est pas utile.
 Private Sub RefreshProjects()
     Dim options As Variant, i As Long
     If Not mPE Is Nothing Then mPE.BeginUpdate
@@ -111,6 +123,8 @@ Private Sub RefreshProjects()
     If Not mPE Is Nothing Then mPE.Sync
 End Sub
 
+
+' Charge les activités et dépenses du projet édité dans les collections locales, réinitialise les retraits et adapte l'écran au projet individuel ou au périmètre global.
 Private Function LoadProject() As Boolean
     Dim d As Object
     Set mOriginal = New Collection: Set mExpenses = New Collection
@@ -130,6 +144,8 @@ Private Function LoadProject() As Boolean
     LoadProject = True
 End Function
 
+
+' Recueille les décisions nécessaires sur retraits et doublons puis applique la sélection à une copie du brouillon. Ne remplace le brouillon courant qu'après cette préparation.
 Private Function StageProject() As Boolean
     Dim rows As Collection, targets As Collection, decisions As Object, nextGraph As Object
     If mEditScope = 0 Then StageProject = True: Exit Function
@@ -150,6 +166,8 @@ Private Function StageProject() As Boolean
     StageProject = True
 End Function
 
+
+' Prépare les modifications du projet quitté avant de charger celui sélectionné ; restaure le choix affiché si la préparation est refusée.
 Private Sub mProject_Change()
     Dim oldScope As Long, selected As Long
     If mChangingProject Or mProject.ListIndex < 0 Then Exit Sub
@@ -165,6 +183,8 @@ Failed:
     mEditScope = oldScope: RefreshProjects: FinanceUI_Error
 End Sub
 
+
+' Compose une empreinte textuelle des identités et libellés d'activités afin de détecter un changement de source pendant l'édition.
 Private Function SourceState(ByVal activities As Collection) As String
     Dim d As Object, value As String, key As Variant
     For Each d In activities
@@ -174,6 +194,8 @@ Private Function SourceState(ByVal activities As Collection) As String
     Next d
 End Function
 
+
+' Reconstruit les listes filtrées des activités disponibles et suivies, y compris les historiques, puis ajuste les boutons à leur contenu.
 Private Sub Rebuild()
     Dim lk As New Collection, ll As New Collection, rk As New Collection, rl As New Collection, d As Object, key As Variant, search As String, trackedSearch As String
     If mChosen Is Nothing Or mLeft Is Nothing Or mRight Is Nothing Then Exit Sub
@@ -207,6 +229,8 @@ ListsReady:
     If Not mPE Is Nothing Then mPE.Sync
 End Sub
 
+
+' Ajoute une activité au choix local, en réutilisant d'abord une ligne retirée ou déjà connue avant de créer une nouvelle ligne Finance.
 Private Sub AddOne(ByVal wbs As String)
     Dim d As Object, source As Object, key As Variant, old As Object
     If mChosen.exists("ACTIVE|" & wbs) Then Exit Sub
@@ -223,10 +247,14 @@ Private Sub AddOne(ByVal wbs As String)
     mChosen.Add Finance_Reference(d), d
 End Sub
 
+
+' Actualise les listes lorsque le filtre des activités suivies change.
 Private Sub mTrackedSearch_Change()
     Rebuild
 End Sub
 
+
+' Présente les retraits ayant des conséquences financières et remet les activités que l'utilisateur choisit de garder. Renvoie un accord uniquement selon l'acceptation et les cibles restantes après cette revue.
 Private Function ReviewRemovals() As Boolean
     Dim targets As Collection, d As Object, key As String
     Set targets = Finance_RemovalTargets(mOriginal, mChosen, mExpenses)
@@ -246,6 +274,8 @@ Private Function ReviewRemovals() As Boolean
     Unload frmFinanceResolution
 End Function
 
+
+' Traite les commandes de sélection et de gestion des projets dans le brouillon. À la confirmation, vérifie les sources et la révision avant de déléguer l'enregistrement à Finance.
 Public Sub PEInvoke(ByVal name As String)
     Dim i As Long, rows As New Collection, expenses As New Collection, d As Object, key As Variant
     On Error GoTo Failed
@@ -293,6 +323,8 @@ Public Sub PEInvoke(ByVal name As String)
     Call Rebuild: Exit Sub
 Failed: FinanceUI_Error
 End Sub
+
+' Réintègre dans la sélection locale toutes les activités retirées depuis le chargement du projet.
 Private Sub RestoreAll()
     Dim key As Variant
     For Each key In mRemoved.keys
@@ -300,13 +332,19 @@ Private Sub RestoreAll()
     Next key
     mRemoved.RemoveAll
 End Sub
+
+' Refait les listes à partir du texte recherché parmi les activités disponibles.
 Private Sub mSearch_Change()
     Rebuild
 End Sub
+
+' Ajoute au brouillon l'activité disponible double-cliquée puis actualise les listes.
 Private Sub mLeft_DblClick(ByVal Cancel As MSForms.ReturnBoolean)
     Cancel = True
     If mLeft.ListIndex >= 0 Then AddOne CStr(mLeft.list(mLeft.ListIndex, 0)): Rebuild
 End Sub
+
+' Retire localement l'activité suivie double-cliquée en la conservant pour une restauration éventuelle.
 Private Sub mRight_DblClick(ByVal Cancel As MSForms.ReturnBoolean)
     Cancel = True
     If mRight.ListIndex >= 0 Then
@@ -315,12 +353,18 @@ Private Sub mRight_DblClick(ByVal Cancel As MSForms.ReturnBoolean)
         mChosen.Remove key: Rebuild
     End If
 End Sub
+
+' Transmet l'annulation clavier à la présentation commune du formulaire.
 Private Sub mCancel_Click()
     mPE.InvokeCancel
 End Sub
+
+' Demande à la présentation d'invoquer la commande par défaut.
 Private Sub mDefault_Click()
     mPE.InvokeDefault
 End Sub
+
+' Masque le formulaire sur fermeture par la croix sans enregistrer le brouillon ; lors d'un déchargement, détache aussi les boutons personnalisés.
 Private Sub UserForm_QueryClose(Cancel As Integer, CloseMode As Integer)
     PEConsole_WheelDetach Me
     If CloseMode = 0 Then Cancel = True: Me.Hide
@@ -329,62 +373,100 @@ Private Sub UserForm_QueryClose(Cancel As Integer, CloseMode As Integer)
         Set mPE = Nothing
     End If
 End Sub
+
+' Transmet le survol d'une commande à sa présentation personnalisée.
 Public Sub PEHover(ByVal name As String)
     If Not mPE Is Nothing Then mPE.Hover name
 End Sub
+
+' Annule la mise en évidence de survol quand la souris revient sur le fond du formulaire.
 Private Sub UserForm_MouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
     PEHover ""
 End Sub
+
+' Signale le focus clavier sur l'ajout d'une activité sélectionnée.
 Private Sub peFocus_add_Enter()
     If Not mPE Is Nothing Then mPE.FocusChanged "add", True
 End Sub
+
+' Retire l'indicateur de focus de la commande d'ajout.
 Private Sub peFocus_add_Exit(ByVal Cancel As MSForms.ReturnBoolean)
     If Not mPE Is Nothing Then mPE.FocusChanged "add", False
 End Sub
+
+' Met en évidence la commande de retrait lorsqu'elle reçoit le focus.
 Private Sub peFocus_remove_Enter()
     If Not mPE Is Nothing Then mPE.FocusChanged "remove", True
 End Sub
+
+' Informe la présentation que la commande de retrait perd le focus.
 Private Sub peFocus_remove_Exit(ByVal Cancel As MSForms.ReturnBoolean)
     If Not mPE Is Nothing Then mPE.FocusChanged "remove", False
 End Sub
+
+' Affiche le focus sur la commande d'ajout de toutes les activités proposées.
 Private Sub peFocus_all_Enter()
     If Not mPE Is Nothing Then mPE.FocusChanged "all", True
 End Sub
+
+' Efface le focus visuel de l'ajout groupé.
 Private Sub peFocus_all_Exit(ByVal Cancel As MSForms.ReturnBoolean)
     If Not mPE Is Nothing Then mPE.FocusChanged "all", False
 End Sub
+
+' Signale le focus sur la restauration des retraits locaux.
 Private Sub peFocus_restore_Enter()
     If Not mPE Is Nothing Then mPE.FocusChanged "restore", True
 End Sub
+
+' Met en évidence la commande de retrait de toutes les activités listées.
 Private Sub peFocus_removeAll_Enter()
     If Not mPE Is Nothing Then mPE.FocusChanged "removeAll", True
 End Sub
+
+' Retire l'indicateur de focus du retrait groupé.
 Private Sub peFocus_removeAll_Exit(ByVal Cancel As MSForms.ReturnBoolean)
     If Not mPE Is Nothing Then mPE.FocusChanged "removeAll", False
 End Sub
+
+' Efface l'état de focus de la restauration sans modifier la sélection.
 Private Sub peFocus_restore_Exit(ByVal Cancel As MSForms.ReturnBoolean)
     If Not mPE Is Nothing Then mPE.FocusChanged "restore", False
 End Sub
+
+' Affiche le focus clavier sur la confirmation du brouillon.
 Private Sub peFocus_confirm_Enter()
     If Not mPE Is Nothing Then mPE.FocusChanged "confirm", True
 End Sub
+
+' Retire le focus visuel de la confirmation.
 Private Sub peFocus_confirm_Exit(ByVal Cancel As MSForms.ReturnBoolean)
     If Not mPE Is Nothing Then mPE.FocusChanged "confirm", False
 End Sub
+
+' Signale que la commande d'annulation est ciblée au clavier.
 Private Sub peFocus_cancel_Enter()
     If Not mPE Is Nothing Then mPE.FocusChanged "cancel", True
 End Sub
+
+' Efface le focus de l'annulation sans fermer le formulaire.
 Private Sub peFocus_cancel_Exit(ByVal Cancel As MSForms.ReturnBoolean)
     If Not mPE Is Nothing Then mPE.FocusChanged "cancel", False
 End Sub
+
+' Détache la gestion de molette et libère la référence de présentation lors de la destruction du formulaire.
 Private Sub UserForm_Terminate()
     PEConsole_WheelDetach Me
     Set mPE = Nothing
 End Sub
 
+
+' Rattache la molette aux listes du formulaire lorsqu'il devient actif.
 Private Sub UserForm_Activate()
     PEConsole_WheelAttach Me
 End Sub
+
+' Détache la molette lorsque ce formulaire n'est plus actif.
 Private Sub UserForm_Deactivate()
     PEConsole_WheelDetach Me
 End Sub

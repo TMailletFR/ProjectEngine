@@ -1,27 +1,15 @@
 Attribute VB_Name = "mod_CalcCoreShared"
 Option Explicit
 
-'===============================================================================
-' MODULE : mod_CalcCoreShared
-' DOMAINE / DOMAIN : Core Calculation
-'
-' FR
-' Fournit les primitives partagees du Core pour dates, valeurs, task types et acces aux colonnes.
-' Ne doit pas contourner les contrats publics des autres domaines.
-'
-' EN
-' Provides shared Core primitives for dates, values, task types and column access.
-' Must not bypass public contracts owned by other domains.
-'
-' CONTRATS / CONTRACTS : Core_GetVal, Core_SetVal, Core_HasVal, Core_ClearCalcOutputs_Row, Core_ClearAllCalcOutputs, Core_IsSummaryRow, Core_CalcInclusiveDuration, Core_SetCalcTriplet
-' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : Aucun / None
-'===============================================================================
+' Nom et mission : mod_CalcCoreShared rassemble les opérations élémentaires du calcul sur les tableaux en mémoire.
+' Responsabilité : accéder aux champs nommés, gérer sorties et erreurs d'une ligne, choisir les sources de dates et contrôler les colonnes requises.
+' Entrées : tableau de tâches, numéro de ligne, correspondance de colonnes, dates et messages de calcul.
+' Sorties : valeurs lues ou modifiées en mémoire, triplets de dates et durée, indicateurs d'erreur et contrôles de structure.
+' Interactions : les moteurs Core utilisent ces helpers ; les durées passent par le calendrier commun et les diagnostics par le catalogue de textes.
+' Limites : aucun accès direct aux cellules, aucune orchestration de workflow ni projection graphique ; la priorité des dates sources ne remplace pas la résolution des dépendances.
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Val sans exposer de mutateur sur l'etat source.
-' EN: Returns the Val map without exposing a mutator for source state.
-'------------------------------------------------------------------------------
 
+' Lit un champ nommé dans la ligne de données et renvoie une valeur vide si la correspondance de colonnes ne le contient pas.
 Public Function Core_GetVal( _
     ByRef dataArr As Variant, _
     ByVal rowIdx As Long, _
@@ -42,11 +30,7 @@ Public Function Core_GetVal( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Active ou initialise Core Set Val dans l'etat runtime du composant.
-' EN: Activates or initializes Core Set Val in the component runtime state.
-'------------------------------------------------------------------------------
-
+' Écrit un champ dans le tableau en mémoire seulement si sa colonne est connue, sans toucher à Excel.
 Public Sub Core_SetVal( _
     ByRef dataArr As Variant, _
     ByVal rowIdx As Long, _
@@ -61,11 +45,7 @@ Public Sub Core_SetVal( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Indique si la map Val satisfait la condition attendue, sans modifier les donnees source.
-' EN: Returns whether the Val map satisfies the expected condition without mutating source data.
-'------------------------------------------------------------------------------
-
+' Vérifie qu'un champ connu porte une valeur au sens du prédicat commun, pour distinguer une donnée absente d'une donnée renseignée.
 Public Function Core_HasVal( _
     ByRef dataArr As Variant, _
     ByVal rowIdx As Long, _
@@ -82,11 +62,7 @@ Public Function Core_HasVal( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Reinitialise Core Clear Calc Outputs Row dans le perimetre possede par le composant.
-' EN: Resets Core Clear Calc Outputs Row within the state owned by the component.
-'------------------------------------------------------------------------------
-
+' Réinitialise dates et durée calculées ainsi que les deux champs d'erreur d'une ligne avant son nouveau calcul.
 Public Sub Core_ClearCalcOutputs_Row( _
     ByRef dataArr As Variant, _
     ByVal rowIdx As Long, _
@@ -100,11 +76,7 @@ Public Sub Core_ClearCalcOutputs_Row( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Reinitialise Core Clear All Calc Outputs dans le perimetre possede par le composant.
-' EN: Resets Core Clear All Calc Outputs within the state owned by the component.
-'------------------------------------------------------------------------------
-
+' Efface les sorties de calcul et états d'erreur de toutes les lignes du tableau pour préparer un recalcul complet.
 Public Sub Core_ClearAllCalcOutputs( _
     ByRef dataArr As Variant, _
     ByVal mapCol As Object)
@@ -119,11 +91,7 @@ Public Sub Core_ClearAllCalcOutputs( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Indique si la map Summary Row satisfait la condition attendue, sans modifier les donnees source.
-' EN: Returns whether the Summary Row map satisfies the expected condition without mutating source data.
-'------------------------------------------------------------------------------
-
+' Interprète l'indicateur IsSummary sous ses formes booléenne, textuelle ou numérique pour reconnaître une tâche de synthèse.
 Public Function Core_IsSummaryRow( _
     ByRef dataArr As Variant, _
     ByVal rowIdx As Long, _
@@ -156,12 +124,7 @@ Public Function Core_IsSummaryRow( _
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Calc Inclusive Duration sans modifier les donnees d'entree.
-' EN: Returns the Calc Inclusive Duration value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Calcule la durée inclusive entre deux dates avec le calendrier commun, ou laisse la durée vide si l'une des dates manque.
 Public Function Core_CalcInclusiveDuration( _
     ByVal startVal As Variant, _
     ByVal finishVal As Variant, _
@@ -185,11 +148,7 @@ Public Function Core_CalcInclusiveDuration( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Active ou initialise Core Set Calc Triplet dans l'etat runtime du composant.
-' EN: Activates or initializes Core Set Calc Triplet in the component runtime state.
-'------------------------------------------------------------------------------
-
+' Pose ensemble le début, la fin et la durée calculés dans la ligne, en recalculant la durée avec le calendrier fourni.
 Public Sub Core_SetCalcTriplet( _
     ByRef dataArr As Variant, _
     ByVal rowIdx As Long, _
@@ -208,11 +167,7 @@ Public Sub Core_SetCalcTriplet( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Active ou initialise Core Set Error Flag Row dans l'etat runtime du composant.
-' EN: Activates or initializes Core Set Error Flag Row in the component runtime state.
-'------------------------------------------------------------------------------
-
+' Écrit ou retire le marqueur ERROR d'une ligne en mémoire selon l'état transmis par le moteur.
 Public Sub Core_SetErrorFlag_Row( _
     ByRef dataArr As Variant, _
     ByVal rowIdx As Long, _
@@ -227,11 +182,7 @@ Public Sub Core_SetErrorFlag_Row( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la map Error Message Row a la structure cible fournie par l'appelant.
-' EN: Adds the Error Message Row map to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Ajoute un message non vide à la ligne sans répéter une entrée déjà présente et marque éventuellement la ligne en erreur.
 Public Sub Core_AddErrorMessage_Row( _
     ByRef dataArr As Variant, _
     ByVal rowIdx As Long, _
@@ -257,6 +208,8 @@ Public Sub Core_AddErrorMessage_Row( _
 
 End Sub
 
+
+' Recherche une entrée entière dans une liste de messages séparés par des barres obliques, sans confondre une sous-chaîne avec un message déjà présent.
 Private Function Core_ErrorMessageListContainsExact( _
     ByVal currentMessages As String, _
     ByVal candidateMessage As String) As Boolean
@@ -274,11 +227,7 @@ Private Function Core_ErrorMessageListContainsExact( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Reinitialise Core Clear Error State Row dans le perimetre possede par le composant.
-' EN: Resets Core Clear Error State Row within the state owned by the component.
-'------------------------------------------------------------------------------
-
+' Retire le marqueur d'erreur et le texte de diagnostic d'une ligne lorsque son état doit être réinitialisé.
 Public Sub Core_ClearErrorState_Row( _
     ByRef dataArr As Variant, _
     ByVal rowIdx As Long, _
@@ -289,11 +238,7 @@ Public Sub Core_ClearErrorState_Row( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Max Date If Both sans modifier les donnees d'entree.
-' EN: Returns the Max Date If Both value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Retient la plus tardive de deux dates disponibles, ou la seule date présente lorsqu'une borne manque.
 Public Function Core_MaxDateIfBoth( _
     ByVal leftVal As Variant, _
     ByVal rightVal As Variant) As Variant
@@ -310,11 +255,7 @@ Public Function Core_MaxDateIfBoth( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Min Date If Both sans modifier les donnees d'entree.
-' EN: Returns the Min Date If Both value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Retient la plus ancienne de deux dates disponibles et conserve une date isolée si l'autre manque.
 Public Function Core_MinDateIfBoth( _
     ByVal leftVal As Variant, _
     ByVal rightVal As Variant) As Variant
@@ -335,11 +276,7 @@ Public Function Core_MinDateIfBoth( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la date de debut source applicable a la tache sans exposer de mutateur sur l'etat source.
-' EN: Returns the source start date applicable to the task without exposing a mutator for source state.
-'------------------------------------------------------------------------------
-
+' Choisit le début source selon la priorité réel, prévisionnel puis référence, sans appliquer les contraintes du réseau.
 Public Function Core_GetSourceStart( _
     ByRef dataArr As Variant, _
     ByVal rowIdx As Long, _
@@ -357,11 +294,7 @@ Public Function Core_GetSourceStart( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la date de fin source applicable a la tache sans exposer de mutateur sur l'etat source.
-' EN: Returns the source finish date applicable to the task without exposing a mutator for source state.
-'------------------------------------------------------------------------------
-
+' Choisit la fin réelle puis prévisionnelle ; une fin de référence n'est pas utilisée comme repli par cet accès.
 Public Function Core_GetSourceFinish( _
     ByRef dataArr As Variant, _
     ByVal rowIdx As Long, _
@@ -376,11 +309,8 @@ Public Function Core_GetSourceFinish( _
     End If
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Valide Core Require Columns et applique la politique d'erreur definie par le composant.
-' EN: Validates Core Require Columns and applies the component's defined failure policy.
-'------------------------------------------------------------------------------
 
+' Réunit toutes les colonnes obligatoires absentes dans un même diagnostic et interrompt le calcul avant qu'il n'utilise une structure incomplète.
 Public Sub Core_RequireColumns( _
     ByVal mapCol As Object, _
     ByVal requiredCols As Variant, _

@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_GanttUiControls"
 Option Explicit
 
+' Nom et mission : mod_GanttUiControls construit et entretient les commandes de présentation placées dans la feuille GANTT.
+' Responsabilité : géométrie, style, position des curseurs et liaisons de clic des interrupteurs de vue, échelle, contraintes et chemins analytiques.
+' Entrées : feuille, états de présentation Gantt, langue du domaine et noms de macros à déclencher.
+' Sorties : formes de commandes stables et visuels reflétant les modes courants.
+' Interactions : lit les états communs du Gantt et les traductions du catalogue ; les macros associées aux clics portent les changements de mode.
+' Limites : les commandes Test, scénario, verrouillage et remise à zéro appartiennent au ruban ; ce module ne doit ni calculer le planning ni posséder un rendu de tâches parallèle.
+
+
 '===============================================================================
-' MODULE : mod_GanttUiControls
 ' DOMAINE / DOMAIN : Gantt
 '
 ' FR
@@ -58,26 +65,7 @@ Private Const GANTT_ANALYTICS_PATH_CP As String = "CP"
 Private Const GANTT_ANALYTICS_PATH_LP As String = "LP"
 Private Const GANTT_UI_GEOMETRY_TOLERANCE As Double = 0.01
 
-'------------------------------------------------------------------------------
-' FR:
-' Cree ou met a jour les boutons Scenario/Test/Lock et les toggles fixes du header GANTT.
-'
-' EN:
-' Creates or updates Scenario/Test/Lock buttons and fixed header toggles on GANTT.
-'
-' Entrees / Inputs:
-' - Feuille GANTT et etat UI courant.
-'
-' Sorties / Outputs:
-' - Shapes boutons avec OnAction, toggles, libelles localises.
-'
-' Appele par / Called by:
-' - Setup/static layout, ApplyGanttUiState, Gantt_SafeEmptyState.
-'
-' Notes:
-' - Wrapper historique conserve pour les appels existants et les harnais.
-' - Historical wrapper retained for existing callers and harnesses.
-'------------------------------------------------------------------------------
+' Retrouve la feuille GANTT et demande ses commandes de présentation actuelles ; malgré son nom, ne recrée pas les anciens boutons Test.
 Public Sub Ensure_Gantt_Test_Buttons()
 
     Dim ws As Worksheet
@@ -87,15 +75,7 @@ Public Sub Ensure_Gantt_Test_Buttons()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR:
-' Garantit differentiellement la geometrie, l'etat visuel et la langue des
-' controles du header GANTT. Les shapes conformes sont conservees sans recreation.
-'
-' EN:
-' Differentially ensures GANTT header control geometry, visual state and language.
-' Compliant shapes are preserved without recreation.
-'------------------------------------------------------------------------------
+' Supprime les anciens boutons d'action désormais portés par le ruban et les libellés droits abandonnés, puis rétablit les seuls interrupteurs de présentation de la feuille.
 Public Sub GanttUiControls_EnsureCanonical(ByVal ws As Worksheet)
 
     If ws Is Nothing Then Exit Sub
@@ -118,26 +98,7 @@ Public Sub GanttUiControls_EnsureCanonical(ByVal ws As Worksheet)
     RefreshFixedHeaderToggleVisuals ws
 End Sub
 
-'------------------------------------------------------------------------------
-' FR:
-' Reconstruit les toggles de header: Detail/Summary, Day/Week/Month, Constraints, CP/LP et mode multi.
-'
-' EN:
-' Rebuilds header toggles: Detail/Summary, Day/Week/Month, Constraints, CP/LP, and multi mode.
-'
-' Entrees / Inputs:
-' - Feuille GANTT et etats globaux de toggles.
-'
-' Sorties / Outputs:
-' - Shapes track/knob/label avec OnAction vers les macros de toggle.
-'
-' Appele par / Called by:
-' - GanttUiControls_EnsureCanonical.
-'
-' Notes:
-' - Assure differentiellement la geometrie statique des toggles sans les recreer.
-' - Differentially ensures static toggle geometry without recreating the shapes.
-'------------------------------------------------------------------------------
+' Dispose sur deux lignes fixes les contrôles de vue, d'échelle, de contraintes, de chemin analytique et de calcul par réseau, avec leurs macros de clic.
 Private Sub BuildFixedHeaderToggles(ByVal ws As Worksheet)
 
     Dim X As Double
@@ -224,10 +185,7 @@ Private Sub BuildFixedHeaderToggles(ByVal ws As Worksheet)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met en forme ou met a jour un element UI/shape du GANTT.
-' EN: Formats or updates a GANTT UI/shape element.
-'------------------------------------------------------------------------------
+' Crée ou ajuste un interrupteur binaire composé d'un libellé, d'une piste et d'un curseur. Évite les réécritures inutiles et réserve le clic aux éléments de commande, sans réécrire un libellé déjà créé.
 Public Sub CreateFixedHeaderToggle( _
     ByVal ws As Worksheet, _
     ByVal labelName As String, _
@@ -312,10 +270,7 @@ Public Sub CreateFixedHeaderToggle( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met en forme ou met a jour un element UI/shape du GANTT.
-' EN: Formats or updates a GANTT UI/shape element.
-'------------------------------------------------------------------------------
+' Prépare un contrôle à trois positions avec géométrie et placement configurables ; laisse son état horizontal à l'actualisation dédiée.
 Public Sub ThreePositionControl_Ensure( _
     ByVal ws As Worksheet, _
     ByVal labelName As String, _
@@ -401,10 +356,7 @@ Public Sub ThreePositionControl_Ensure( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met en forme ou met a jour un element UI/shape du GANTT.
-' EN: Formats or updates a GANTT UI/shape element.
-'------------------------------------------------------------------------------
+' Reflète les cinq états courants du Gantt dans les curseurs et couleurs du bandeau sans modifier ces états.
 Public Sub RefreshFixedHeaderToggleVisuals(ByVal ws As Worksheet)
 
     Dim perfScope As clsPerfScope
@@ -421,10 +373,7 @@ Public Sub RefreshFixedHeaderToggleVisuals(ByVal ws As Worksheet)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Finalise uniquement le toggle Single / Multiple du header GANTT.
-' EN: Finalizes only the GANTT header Single / Multiple toggle.
-'------------------------------------------------------------------------------
+' Actualise seulement le visuel du choix entre réseau unique et réseaux multiples depuis le réglage commun.
 Public Sub GanttUiControls_RefreshCriticalPathMultiVisual(ByVal ws As Worksheet)
 
     If ws Is Nothing Then Exit Sub
@@ -432,10 +381,7 @@ Public Sub GanttUiControls_RefreshCriticalPathMultiVisual(ByVal ws As Worksheet)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Finalise uniquement le toggle Constraints du header GANTT.
-' EN: Finalizes only the GANTT header Constraints toggle.
-'------------------------------------------------------------------------------
+' Actualise seulement l'interrupteur d'affichage des contraintes depuis l'état Gantt courant.
 Public Sub GanttUiControls_RefreshConstraintVisual(ByVal ws As Worksheet)
 
     If ws Is Nothing Then Exit Sub
@@ -443,10 +389,7 @@ Public Sub GanttUiControls_RefreshConstraintVisual(ByVal ws As Worksheet)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met en forme ou met a jour un element UI/shape du GANTT.
-' EN: Formats or updates a GANTT UI/shape element.
-'------------------------------------------------------------------------------
+' Positionne et colore un interrupteur binaire existant en limitant les écritures Excel aux propriétés différentes.
 Public Sub RefreshFixedHeaderToggleVisual( _
     ByVal ws As Worksheet, _
     ByVal bgName As String, _
@@ -491,10 +434,7 @@ Public Sub RefreshFixedHeaderToggleVisual( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met en forme ou met a jour un element UI/shape du GANTT.
-' EN: Formats or updates a GANTT UI/shape element.
-'------------------------------------------------------------------------------
+' Convertit les modes jour/semaine/mois ou aucun/critique/plus long en position gauche, centre ou droite du curseur.
 Private Sub RefreshFixedHeaderTriToggleVisual( _
     ByVal ws As Worksheet, _
     ByVal bgName As String, _
@@ -528,10 +468,7 @@ Private Sub RefreshFixedHeaderTriToggleVisual( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Place un controle partage sur l'une de ses trois positions canoniques.
-' EN: Places a shared control on one of its three canonical positions.
-'------------------------------------------------------------------------------
+' Applique l'une des trois positions à un contrôle existant et ajuste ses couleurs ; une position inconnue revient à la gauche.
 Public Sub ThreePositionControl_Refresh( _
     ByVal ws As Worksheet, _
     ByVal bgName As String, _
@@ -586,10 +523,7 @@ Public Sub ThreePositionControl_Refresh( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Nettoie, restaure ou normalise une partie de l'etat visuel GANTT.
-' EN: Cleans, restores, or normalizes part of the GANTT visual state.
-'------------------------------------------------------------------------------
+' Supprime exactement la forme nommée si elle existe, notamment pour retirer les commandes héritées.
 Private Sub DeleteShapeIfExists(ByVal ws As Worksheet, ByVal shapeName As String)
 
     Dim shp As shape
@@ -602,10 +536,7 @@ Private Sub DeleteShapeIfExists(ByVal ws As Worksheet, ByVal shapeName As String
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met en forme ou met a jour un element UI/shape du GANTT.
-' EN: Formats or updates a GANTT UI/shape element.
-'------------------------------------------------------------------------------
+' Prépare un bouton d'action avec une largeur minimale, une liaison macro et les couleurs de sa catégorie. Le chemin actuel de préparation du bandeau ne l'utilise pas pour recréer les commandes du ruban.
 Private Sub CreateOrUpdateGanttButton( _
     ByVal ws As Worksheet, _
     ByVal shpName As String, _
@@ -673,10 +604,7 @@ Private Sub CreateOrUpdateGanttButton( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Corrige uniquement les dimensions d'une shape qui divergent du contrat.
-' EN: Corrects only shape dimensions that differ from the contract.
-'------------------------------------------------------------------------------
+' Ajuste position et dimensions d'une commande seulement lorsque leur écart dépasse la tolérance prévue.
 Private Sub GanttUiControls_SetShapeGeometry( _
     ByVal shp As shape, _
     ByVal expectedLeft As Double, _
@@ -693,10 +621,7 @@ Private Sub GanttUiControls_SetShapeGeometry( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Compare deux valeurs geometriques avec la tolerance du contrat UI GANTT.
-' EN: Compares two geometry values using the GANTT UI contract tolerance.
-'------------------------------------------------------------------------------
+' Filtre les écarts numériques négligeables pour éviter des écritures répétées de géométrie ou de style sur les formes Excel.
 Private Function GanttUiControls_DoubleDiffers( _
     ByVal actualValue As Double, _
     ByVal expectedValue As Double) As Boolean
@@ -706,11 +631,7 @@ Private Function GanttUiControls_DoubleDiffers( _
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Verifie et prepare une ressource GANTT requise avant le rendu ou l'interaction.
-' EN: Ensures and prepares a GANTT resource required before rendering or interaction.
-'------------------------------------------------------------------------------
+' Construit une variante compacte d'interrupteur entre deux cellules, avec un seul libellé et une action partagée par ses trois éléments.
 Private Sub EnsureOrUpdateCompactToggleSwitch( _
     ByVal ws As Worksheet, _
     ByVal bgName As String, _
@@ -841,10 +762,7 @@ Private Sub EnsureOrUpdateCompactToggleSwitch( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne une valeur d'etat ou une reference utilisee par le rendu GANTT.
-' EN: Returns a state value or reference used by GANTT rendering.
-'------------------------------------------------------------------------------
+' Renvoie une forme par son nom, ou une référence absente sans faire remonter l'erreur Excel.
 Private Function GetShapeIfExists(ByVal ws As Worksheet, ByVal shapeName As String) As shape
 
     On Error Resume Next
@@ -853,11 +771,7 @@ Private Function GetShapeIfExists(ByVal ws As Worksheet, ByVal shapeName As Stri
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Verifie et prepare une ressource GANTT requise avant le rendu ou l'interaction.
-' EN: Ensures and prepares a GANTT resource required before rendering or interaction.
-'------------------------------------------------------------------------------
+' Prépare la variante d'interrupteur à deux libellés, en calculant leur placement selon le type de contrôle et en colorant l'option active.
 Private Sub EnsureOrUpdateToggleSwitch( _
     ByVal ws As Worksheet, _
     ByVal bgName As String, _
@@ -974,10 +888,7 @@ Private Sub EnsureOrUpdateToggleSwitch( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met en forme ou met a jour un element UI/shape du GANTT.
-' EN: Formats or updates a GANTT UI/shape element.
-'------------------------------------------------------------------------------
+' Applique à une piste de la variante à deux libellés ses dimensions fixes, son aspect gris et son action de clic.
 Private Sub FormatToggleTrack( _
     ByVal shp As shape, _
     ByVal leftPos As Double, _
@@ -1000,10 +911,7 @@ Private Sub FormatToggleTrack( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met en forme ou met a jour un element UI/shape du GANTT.
-' EN: Formats or updates a GANTT UI/shape element.
-'------------------------------------------------------------------------------
+' Met en forme le curseur de la variante à deux libellés avec taille fixe, ombre et liaison à la macro commune.
 Private Sub FormatToggleKnob( _
     ByVal shp As shape, _
     ByVal leftPos As Double, _
@@ -1029,10 +937,7 @@ Private Sub FormatToggleKnob( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met en forme ou met a jour un element UI/shape du GANTT.
-' EN: Formats or updates a GANTT UI/shape element.
-'------------------------------------------------------------------------------
+' Place un libellé de commande transparent et cliquable avec sa typographie et son texte.
 Private Sub FormatToggleLabel( _
     ByVal shp As shape, _
     ByVal leftPos As Double, _

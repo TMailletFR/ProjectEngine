@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_GanttDragWatch"
 Option Explicit
 
+' Nom et mission : mod_GanttDragWatch traduit le déplacement et le redimensionnement des tâches ou jalons du Gantt en demandes de dates simulées.
+' Responsabilité : surveiller la forme sélectionnée, distinguer un geste d'un changement de mise en page et conserver les éléments nécessaires à une annulation.
+' Entrées : sélection Excel, géométrie mémorisée des formes, en-têtes temporels et mode de simulation actif.
+' Sorties : dates de simulation dans le Gantt, appel de la transaction TEST ou SCENARIO, messages de résultat et compteurs de diagnostic.
+' Interactions : GanttLive exécute les transactions communes ; GanttLocal prépare la comparaison locale ; la console présente les messages traduits.
+' Limites : ne possède ni le calcul planning ni le rendu final ; seules les formes admissibles du Gantt actif sont surveillées. Les entrées Harness sont des outils de test explicites.
+
+
 '===============================================================================
-' MODULE : mod_GanttDragWatch
 ' DOMAINE / DOMAIN : Gantt
 '
 ' FR
@@ -113,11 +120,7 @@ Private gMetricLayoutMs As Double
 Private gMetricSelectionMs As Double
 Private gMetricGeometryMs As Double
 
-'------------------------------------------------------------------------------
-' FR: Recoit le callback externe GanttDrag_StartWatch et le relaie vers le workflow proprietaire.
-' EN: Receives the external GanttDrag_StartWatch callback and routes it to the owning workflow.
-'------------------------------------------------------------------------------
-
+' Mémorise la demande de surveillance des gestes sur le Gantt et tente de démarrer la minuterie.
 Public Sub GanttDrag_StartWatch()
 
     gWatchRequested = True
@@ -125,20 +128,14 @@ Public Sub GanttDrag_StartWatch()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Reprend le watcher sans detruire son runtime si le timer existe deja.
-' EN: Resumes the watcher without destroying runtime when the timer already exists.
-'------------------------------------------------------------------------------
+' Réarme la surveillance en passant par la vérification commune du contexte et des formes présentes.
 Public Sub GanttDrag_ResumeWatch()
 
     GanttDrag_EnsureArmed
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Garantit que le watcher est arme quand GANTT est actif, sans reset inutile.
-' EN: Ensures the watcher is armed when GANTT is active, without unnecessary reset.
-'------------------------------------------------------------------------------
+' Rétablit une surveillance utilisable dans le contexte actif, en reconstruisant les références des formes ou en redémarrant la minuterie. Prépare aussi l'état local avant le premier geste.
 Public Sub GanttDrag_EnsureArmed()
 
     gWatchRequested = True
@@ -160,6 +157,8 @@ Public Sub GanttDrag_EnsureArmed()
 
 End Sub
 
+
+' Prépare la référence normale du rendu local afin que le premier déplacement puisse être comparé à l'état déjà affiché, sans faire remonter un échec de préparation.
 Private Sub GanttDrag_PrimeLocalPathForFirstInteraction()
 
     On Error Resume Next
@@ -168,22 +167,14 @@ Private Sub GanttDrag_PrimeLocalPathForFirstInteraction()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Recoit le callback externe GanttDrag_StopWatch et le relaie vers le workflow proprietaire.
-' EN: Receives the external GanttDrag_StopWatch callback and routes it to the owning workflow.
-'------------------------------------------------------------------------------
-
+' Arrête la minuterie et efface la demande de surveillance, avec une trace facultative dans la fenêtre de débogage.
 Public Sub GanttDrag_StopWatch(Optional ByVal showStatus As Boolean = False)
 
     GanttDrag_StopRuntime True, showStatus
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Traite la map Rebuild Watch Maps sans modifier les donnees d'entree.
-' EN: Handles the Rebuild Watch Maps map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Relève les limites des tâches et jalons admissibles ainsi que la géométrie de la feuille active pour servir de référence aux prochains gestes.
 Public Sub GanttDrag_RebuildWatchMaps()
 
     Dim ws As Worksheet
@@ -212,66 +203,42 @@ Public Sub GanttDrag_RebuildWatchMaps()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Indique si la valeur Watching satisfait la condition attendue, sans modifier les donnees source.
-' EN: Returns whether the Watching value satisfies the expected condition without mutating source data.
-'------------------------------------------------------------------------------
-
+' Indique si la surveillance est activée et dispose effectivement d'une minuterie enregistrée.
 Public Function GanttDrag_IsWatching() As Boolean
 
     GanttDrag_IsWatching = (gWatchEnabled And gTimerId <> 0)
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Last Debug Status sans modifier les donnees d'entree.
-' EN: Returns the Last Debug Status value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Restitue la dernière observation de surveillance mémorisée pour le diagnostic.
 Private Function GanttDrag_LastDebugStatus() As String
 
     GanttDrag_LastDebugStatus = gLastDebugStatus
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Last Transaction Result sans modifier les donnees d'entree.
-' EN: Returns the Last Transaction Result value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Donne le dernier résultat mémorisé d'une transaction déclenchée par un geste, sans réexaminer le planning.
 Private Function GanttDrag_LastTransactionResult() As String
 
     GanttDrag_LastTransactionResult = gLastTransactionResult
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Last Written Cells sans modifier les donnees d'entree.
-' EN: Returns the Last Written Cells value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Fournit les adresses des cellules de simulation touchées par la dernière transaction.
 Private Function GanttDrag_LastWrittenCells() As String
 
     GanttDrag_LastWrittenCells = gLastWrittenCells
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Transaction Count sans modifier les donnees d'entree.
-' EN: Returns the Transaction Count value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Restitue le nombre de transactions déclenchées depuis la dernière initialisation de la surveillance.
 Private Function GanttDrag_TransactionCount() As Long
 
     GanttDrag_TransactionCount = gTransactionCount
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si la valeur Shape Watched satisfait la condition attendue, sans modifier les donnees source.
-' EN: Returns whether the Shape Watched value satisfies the expected condition without mutating source data.
-'------------------------------------------------------------------------------
-
+' Vérifie si une forme nommée possède une géométrie de référence dans la surveillance courante.
 Private Function GanttDrag_IsShapeWatched(ByVal shapeName As String) As Boolean
 
     If gShapeState Is Nothing Then Exit Function
@@ -279,11 +246,7 @@ Private Function GanttDrag_IsShapeWatched(ByVal shapeName As String) As Boolean
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Aligne la valeur Reconcile Watch State avec le lifecycle courant sans perdre l'etat possede.
-' EN: Aligns the Reconcile Watch State value with the current lifecycle without losing owned state.
-'------------------------------------------------------------------------------
-
+' Aligne la minuterie et ses références sur la demande mémorisée et le contexte actif. Une suspension liée au contexte ne supprime pas la demande initiale.
 Public Sub GanttDrag_ReconcileWatchState()
 
     If Not gWatchRequested Then
@@ -304,24 +267,14 @@ Public Sub GanttDrag_ReconcileWatchState()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Aligne la valeur Pause For Lifecycle avec le lifecycle courant sans perdre l'etat possede.
-' EN: Aligns the Pause For Lifecycle value with the current lifecycle without losing owned state.
-'------------------------------------------------------------------------------
-
+' Arrête temporairement la surveillance pour laisser une opération de classeur travailler, tout en conservant la demande de réactivation.
 Public Sub GanttDrag_PauseForLifecycle()
 
     GanttDrag_StopRuntime False, False
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Active ou initialise Start Runtime dans l'etat runtime du composant.
-' EN: Activates or initializes Start Runtime in the component runtime state.
-' FR - Contrat externe : callback timer ; le nom et la signature doivent rester stables.
-' EN - External contract: timer callback; name and signature must remain stable.
-'------------------------------------------------------------------------------
-
+' Reconstitue les références des formes et crée la minuterie Windows uniquement si le Gantt actif peut être surveillé et contient des formes admissibles.
 Private Sub GanttDrag_StartRuntime()
 
     If Not GanttDrag_CanStartWatch() Then
@@ -353,11 +306,7 @@ Private Sub GanttDrag_StartRuntime()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Termine Stop Runtime et restaure l'etat runtime possede par le composant.
-' EN: Ends Stop Runtime and restores runtime state owned by the component.
-'------------------------------------------------------------------------------
-
+' Désactive la surveillance, supprime sa minuterie et libère les références de géométrie. L'appelant choisit de conserver ou d'effacer la demande de reprise.
 Private Sub GanttDrag_StopRuntime( _
     ByVal clearRequest As Boolean, _
     ByVal showStatus As Boolean)
@@ -386,20 +335,16 @@ Private Sub GanttDrag_StopRuntime( _
 End Sub
 
 #If VBA7 Then
-'------------------------------------------------------------------------------
-' FR: Callback Win32 du timer qui declenche la surveillance du drag Gantt.
-' EN: Win32 timer callback that triggers Gantt drag monitoring.
-'------------------------------------------------------------------------------
+
+' Reçoit le rappel Windows dans la variante VBA7, lance une observation protégée et compte les erreurs répétées pouvant arrêter la surveillance. Son nom et sa signature doivent rester stables pour la minuterie.
 Private Sub GanttDrag_TimerProc( _
     ByVal hwnd As LongPtr, _
     ByVal uMsg As Long, _
     ByVal idEvent As LongPtr, _
     ByVal dwTime As Long)
 #Else
-'------------------------------------------------------------------------------
-' FR: Callback Win32 du timer qui declenche la surveillance du drag Gantt.
-' EN: Win32 timer callback that triggers Gantt drag monitoring.
-'------------------------------------------------------------------------------
+
+' Reçoit le rappel Windows dans la variante VBA antérieure et lance la même observation protégée avec comptage des erreurs répétées. Son nom et sa signature doivent rester stables pour la minuterie.
 Private Sub GanttDrag_TimerProc( _
     ByVal hwnd As Long, _
     ByVal uMsg As Long, _
@@ -418,10 +363,7 @@ StructuralError:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Enregistre une erreur structurelle et coupe le watcher apres erreurs repetees.
-' EN: Records a structural error and stops the watcher after repeated failures.
-'------------------------------------------------------------------------------
+' Compte les erreurs de surveillance et arrête la minuterie après le seuil prévu pour éviter une répétition incontrôlée des rappels.
 Private Sub GanttDrag_RecordStructuralError()
 
     gStructuralErrorCount = gStructuralErrorCount + 1
@@ -436,10 +378,7 @@ Private Sub GanttDrag_RecordStructuralError()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Applique les gardes de reentrance et mesure un tick sans empiler de timer.
-' EN: Applies reentrancy guards and measures one tick without stacking timers.
-'------------------------------------------------------------------------------
+' Empêche une observation simultanée ou suspendue et mesure sa durée lorsque les compteurs sont actifs. Libère la protection même si l'observation échoue.
 Private Sub GanttDrag_RunGuardedTick(Optional ByVal requireEnabledRuntime As Boolean = True)
 
     Dim startedAt As Double
@@ -478,10 +417,7 @@ SafeExit:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne un temps haute resolution en millisecondes pour l'instrumentation.
-' EN: Returns a high-resolution millisecond timestamp for instrumentation.
-'------------------------------------------------------------------------------
+' Lit l'horloge haute résolution de Windows pour mesurer le coût des phases de surveillance en millisecondes.
 Private Function GanttDrag_PerformanceNowMs() As Double
 
     Static frequency As Currency
@@ -495,10 +431,7 @@ Private Function GanttDrag_PerformanceNowMs() As Double
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Reinitialise les compteurs de preuve du watcher sans modifier son lifecycle.
-' EN: Resets watcher proof counters without changing its lifecycle.
-'------------------------------------------------------------------------------
+' Remet à zéro les compteurs du banc de test et choisit si les observations suivantes doivent être mesurées.
 Public Sub GanttDragHarness_ResetMetrics(Optional ByVal enableMetrics As Boolean = True)
 
     gMetricsEnabled = enableMetrics
@@ -530,20 +463,14 @@ Public Sub GanttDragHarness_ResetMetrics(Optional ByVal enableMetrics As Boolean
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Execute un tick garde pour les harnais sans creer de second timer.
-' EN: Runs one guarded harness tick without creating a second timer.
-'------------------------------------------------------------------------------
+' Permet au banc de test de provoquer une observation sans exiger une minuterie active ; les autres protections restent appliquées.
 Public Sub GanttDragHarness_RunTick()
 
     GanttDrag_RunGuardedTick False
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Prouve que la garde de reentrance absorbe un tick concurrent.
-' EN: Proves that the reentrancy guard absorbs a concurrent tick.
-'------------------------------------------------------------------------------
+' Simule, pour le banc de test, un rappel survenant pendant une observation déjà en cours afin d'exercer la protection contre les appels imbriqués.
 Public Sub GanttDragHarness_ProbeReentrance()
 
     Dim oldInTick As Boolean
@@ -555,30 +482,21 @@ Public Sub GanttDragHarness_ProbeReentrance()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Injecte une erreur structurelle pour prouver le fallback sans erreur runtime.
-' EN: Injects one structural error to prove fallback handling without a runtime fault.
-'------------------------------------------------------------------------------
+' Injecte une erreur comptabilisée dans la surveillance pour tester explicitement son mécanisme d'arrêt.
 Public Sub GanttDragHarness_ProbeStructuralError()
 
     GanttDrag_RecordStructuralError
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Invalide la watch map afin de tester sa reconstruction au prochain tick.
-' EN: Invalidates the watch map so the next tick can prove automatic recovery.
-'------------------------------------------------------------------------------
+' Efface les références des formes pour que le banc de test puisse observer leur reconstruction lors du prochain passage.
 Public Sub GanttDragHarness_InvalidateWatchMap()
 
     Set gShapeState = Nothing
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Expose une metrique nommee en lecture seule au harnais permanent.
-' EN: Exposes one named read-only metric to the permanent harness.
-'------------------------------------------------------------------------------
+' Expose au banc de test les durées, nombres d'accès et états internes de surveillance sélectionnés par leur clé de mesure.
 Public Function GanttDragHarness_GetMetric(ByVal metricName As String) As Double
 
     Select Case UCase$(Trim$(metricName))
@@ -616,10 +534,7 @@ Public Function GanttDragHarness_GetMetric(ByVal metricName As String) As Double
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne un nom réellement surveillé pour les scénarios du harnais.
-' EN: Returns one actually watched name for harness scenarios.
-'------------------------------------------------------------------------------
+' Donne au banc de test le nom d'une première forme surveillée, ou une chaîne vide si aucune référence n'est disponible.
 Public Function GanttDragHarness_FirstWatchedShapeName() As String
 
     Dim shapeName As Variant
@@ -632,10 +547,7 @@ Public Function GanttDragHarness_FirstWatchedShapeName() As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne une tâche standard surveillée pour tester le resize horizontal.
-' EN: Returns one watched standard task for horizontal resize testing.
-'------------------------------------------------------------------------------
+' Recherche pour le banc de test une première barre TASK parmi les formes surveillées, en excluant les jalons.
 Public Function GanttDragHarness_FirstWatchedTaskShapeName() As String
 
     Dim shapeName As Variant
@@ -650,6 +562,8 @@ Public Function GanttDragHarness_FirstWatchedTaskShapeName() As String
 
 End Function
 
+
+' Permet au banc de test de vérifier directement la présence d'une forme dans les références de surveillance.
 Public Function GanttDragHarness_IsShapeWatched(ByVal shapeName As String) As Boolean
 
     If gShapeState Is Nothing Then Exit Function
@@ -657,13 +571,7 @@ Public Function GanttDragHarness_IsShapeWatched(ByVal shapeName As String) As Bo
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Traite la reference Watch Tick sans modifier les donnees d'entree.
-' EN: Handles the Watch Tick reference without mutating input data.
-' FR - Effet de bord : cree ou met a jour des shapes Excel.
-' EN - Side effect: creates or updates Excel shapes.
-'------------------------------------------------------------------------------
-
+' Compare la géométrie de l'unique forme sélectionnée à sa référence quand Excel est disponible. Réconcilie une modification de mise en page au lieu de la traiter comme un déplacement de tâche.
 Private Sub GanttDrag_WatchTick()
 
     Dim ws As Worksheet
@@ -776,10 +684,7 @@ Private Sub GanttDrag_WatchTick()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Construit la signature du layout qui peut reprojeter les shapes sans drag utilisateur.
-' EN: Builds the layout signature that can reproject Shapes without a user drag.
-'------------------------------------------------------------------------------
+' Compose une empreinte lisible à partir des largeurs de colonnes et de l'origine temporelle déjà mémorisées.
 Private Function GanttDrag_BuildLayoutSignature(ByVal ws As Worksheet) As String
 
     Dim signature As String
@@ -801,10 +706,7 @@ Private Function GanttDrag_BuildLayoutSignature(ByVal ws As Worksheet) As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Capture les seules dimensions globales capables de reprojeter les shapes.
-' EN: Captures only global dimensions that can reproject Shapes.
-'------------------------------------------------------------------------------
+' Mémorise les largeurs du panneau gauche ainsi que la position et la largeur du début de l'échelle temporelle.
 Private Sub GanttDrag_CaptureLayoutState(ByVal ws As Worksheet)
 
     Dim colIndex As Long
@@ -821,10 +723,7 @@ Private Sub GanttDrag_CaptureLayoutState(ByVal ws As Worksheet)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Detecte un changement global de layout avec douze lectures COM constantes.
-' EN: Detects a global layout change with twelve constant COM reads.
-'------------------------------------------------------------------------------
+' Détecte un changement de colonnes susceptible de déplacer les formes sans geste sur une tâche, en comparant les mesures actuelles aux valeurs mémorisées.
 Private Function GanttDrag_LayoutStateChanged(ByVal ws As Worksheet) As Boolean
 
     Dim currentValue As Double
@@ -859,10 +758,7 @@ Private Function GanttDrag_LayoutStateChanged(ByVal ws As Worksheet) As Boolean
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne uniquement la shape Gantt actuellement selectionnee et surveillee.
-' EN: Returns only the currently selected and watched Gantt Shape.
-'------------------------------------------------------------------------------
+' Accepte uniquement une sélection d'une seule forme appartenant à la feuille attendue et déjà surveillée, puis restitue sa référence géométrique.
 Private Function GanttDrag_TryGetSelectedWatchedShape( _
     ByVal ws As Worksheet, _
     ByRef shp As Shape, _
@@ -897,11 +793,7 @@ SafeExit:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Traite la collection Handle Shape Change sans modifier les donnees d'entree.
-' EN: Handles the Handle Shape Change collection without mutating input data.
-'------------------------------------------------------------------------------
-
+' Transforme le geste en saisies de simulation puis délègue au moteur TEST ou SCENARIO. En cas de refus, restaure les saisies et tente la transaction inverse, avec restauration géométrique si nécessaire.
 Private Sub GanttDrag_HandleShapeChange( _
     ByVal ws As Worksheet, _
     ByVal shp As Shape, _
@@ -1013,11 +905,8 @@ TransactionError:
     Resume CleanExit
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Construit la collection Test Inputs a partir des donnees fournies par l'appelant.
-' EN: Builds the Test Inputs collection from data supplied by the caller.
-'------------------------------------------------------------------------------
 
+' Convertit les bords modifiés d'une barre en dates de simulation ; pour un jalon, écrit une même date de début et de fin. Conserve les cellules touchées pour permettre leur restauration.
 Private Function GanttDrag_BuildTestInputs( _
     ByVal ws As Worksheet, _
     ByVal shp As Shape, _
@@ -1099,11 +988,8 @@ Private Function GanttDrag_BuildTestInputs( _
 SafeExit:
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Retourne la reference Date From X sans modifier les donnees d'entree.
-' EN: Returns the Date From X reference without mutating input data.
-'------------------------------------------------------------------------------
 
+' Choisit la conversion d'une position horizontale en date selon l'échelle jour, semaine ou mois affichée.
 Private Function GanttDrag_DateFromX( _
     ByVal ws As Worksheet, _
     ByVal xPos As Double, _
@@ -1121,11 +1007,7 @@ Private Function GanttDrag_DateFromX( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la reference Day Date From X sans modifier les donnees d'entree.
-' EN: Returns the Day Date From X reference without mutating input data.
-'------------------------------------------------------------------------------
-
+' Retient la date dont le bord ou le centre de cellule est le plus proche du point déplacé dans une échelle journalière.
 Private Function GanttDrag_DayDateFromX( _
     ByVal ws As Worksheet, _
     ByVal xPos As Double, _
@@ -1175,11 +1057,7 @@ Private Function GanttDrag_DayDateFromX( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la reference Week Date From X sans modifier les donnees d'entree.
-' EN: Returns the Week Date From X reference without mutating input data.
-'------------------------------------------------------------------------------
-
+' Situe le point déplacé dans une semaine et en déduit le jour, avec un arrondi distinct pour un début et une fin de tâche.
 Private Function GanttDrag_WeekDateFromX( _
     ByVal ws As Worksheet, _
     ByVal xPos As Double, _
@@ -1249,11 +1127,7 @@ Private Function GanttDrag_WeekDateFromX( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la reference Timeline Week Start sans modifier les donnees d'entree.
-' EN: Returns the Timeline Week Start reference without mutating input data.
-'------------------------------------------------------------------------------
-
+' Reconstitue le lundi d'une semaine ISO à partir du numéro de semaine affiché et de l'année de l'en-tête fusionné.
 Private Function GanttDrag_TimelineWeekStart( _
     ByVal ws As Worksheet, _
     ByVal timelineCol As Long, _
@@ -1283,11 +1157,7 @@ Private Function GanttDrag_TimelineWeekStart( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Extract First Long sans modifier les donnees d'entree.
-' EN: Returns the Extract First Long value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Extrait la première suite de chiffres d'un libellé pour lire notamment un numéro de semaine.
 Private Function GanttDrag_ExtractFirstLong(ByVal textValue As String) As Long
 
     Dim i As Long
@@ -1307,11 +1177,7 @@ Private Function GanttDrag_ExtractFirstLong(ByVal textValue As String) As Long
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Ceil Positive sans modifier les donnees d'entree.
-' EN: Returns the Ceil Positive value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Arrondit une distance positive au nombre entier supérieur pour convertir un bord de fin en jour inclus, et renvoie zéro pour une valeur non positive.
 Private Function GanttDrag_CeilPositive(ByVal value As Double) As Long
 
     If value <= 0# Then
@@ -1322,11 +1188,7 @@ Private Function GanttDrag_CeilPositive(ByVal value As Double) As Long
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la reference Month Date From X sans modifier les donnees d'entree.
-' EN: Returns the Month Date From X reference without mutating input data.
-'------------------------------------------------------------------------------
-
+' Convertit la position dans une colonne mensuelle en jour du mois en tenant compte de sa durée réelle et du bord déplacé.
 Private Function GanttDrag_MonthDateFromX( _
     ByVal ws As Worksheet, _
     ByVal xPos As Double, _
@@ -1370,11 +1232,7 @@ Private Function GanttDrag_MonthDateFromX( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la reference Timeline Column From X sans modifier les donnees d'entree.
-' EN: Returns the Timeline Column From X reference without mutating input data.
-'------------------------------------------------------------------------------
-
+' Recherche la colonne temporelle contenant le point déplacé, ou la plus proche hors des limites, en respectant la convention du bord de fin.
 Private Function GanttDrag_TimelineColumnFromX( _
     ByVal ws As Worksheet, _
     ByVal xPos As Double, _
@@ -1421,11 +1279,7 @@ Private Function GanttDrag_TimelineColumnFromX( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la reference Timeline Month Start sans modifier les donnees d'entree.
-' EN: Returns the Timeline Month Start reference without mutating input data.
-'------------------------------------------------------------------------------
-
+' Lit l'année et le libellé mensuel de l'en-tête pour retrouver le premier jour du mois concerné.
 Private Function GanttDrag_TimelineMonthStart( _
     ByVal ws As Worksheet, _
     ByVal timelineCol As Long, _
@@ -1451,11 +1305,7 @@ Private Function GanttDrag_TimelineMonthStart( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Month Number From Label sans modifier les donnees d'entree.
-' EN: Returns the Month Number From Label value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Reconnaît les abréviations françaises et anglaises des mois utilisées dans l'échelle et renvoie leur numéro.
 Private Function GanttDrag_MonthNumberFromLabel(ByVal monthLabel As String) As Long
 
     Dim normalizedLabel As String
@@ -1478,11 +1328,8 @@ Private Function GanttDrag_MonthNumberFromLabel(ByVal monthLabel As String) As L
     End Select
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Construit la map Drag Info a partir des donnees fournies par l'appelant.
-' EN: Builds the Drag Info map from data supplied by the caller.
-'------------------------------------------------------------------------------
 
+' Rassemble l'identité affichée de la tâche et les dates demandées pour construire ensuite un message compréhensible sur le geste effectué.
 Private Function GanttDrag_CreateDragInfo( _
     ByVal ws As Worksheet, _
     ByVal ganttRow As Long, _
@@ -1508,11 +1355,7 @@ Private Function GanttDrag_CreateDragInfo( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la collection Written Cells Contain Column sans modifier les donnees d'entree.
-' EN: Returns the Written Cells Contain Column collection without mutating input data.
-'------------------------------------------------------------------------------
-
+' Détermine si les saisies mémorisées comprennent une colonne donnée afin de distinguer un changement de début d'un changement de fin.
 Private Function GanttDrag_WrittenCellsContainColumn( _
     ByVal writtenCells As Collection, _
     ByVal columnIndex As Long) As Boolean
@@ -1530,11 +1373,7 @@ Private Function GanttDrag_WrittenCellsContainColumn( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Normalise ou formate Normalized Simulation Mode selon le contrat canonique du composant.
-' EN: Normalizes or formats Normalized Simulation Mode according to the component contract.
-'------------------------------------------------------------------------------
-
+' Uniformise le mode demandé et retient TEST lorsque le mode reçu est vide.
 Private Function GanttDrag_NormalizedSimulationMode(ByVal simulationMode As String) As String
 
     GanttDrag_NormalizedSimulationMode = UCase$(Trim$(simulationMode))
@@ -1542,11 +1381,7 @@ Private Function GanttDrag_NormalizedSimulationMode(ByVal simulationMode As Stri
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si la valeur Supported Simulation Mode satisfait la condition attendue, sans modifier les donnees source.
-' EN: Returns whether the Supported Simulation Mode value satisfies the expected condition without mutating source data.
-'------------------------------------------------------------------------------
-
+' Limite le traitement des gestes aux transactions TEST et SCENARIO.
 Private Function GanttDrag_IsSupportedSimulationMode(ByVal simulationMode As String) As Boolean
 
     Select Case UCase$(Trim$(simulationMode))
@@ -1556,11 +1391,7 @@ Private Function GanttDrag_IsSupportedSimulationMode(ByVal simulationMode As Str
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Orchestre Run Simulation Transaction By Mode en preservant l'ordre contractuel des etapes du domaine.
-' EN: Orchestrates Run Simulation Transaction By Mode while preserving the domain's contractual step order.
-'------------------------------------------------------------------------------
-
+' Confie les dates saisies à la transaction GanttLive du mode choisi et comptabilise les appels au moteur et au rendu pour les mesures.
 Private Function GanttDrag_RunSimulationTransactionByMode( _
     ByVal simulationMode As String, _
     ByRef consoleMessages As Collection, _
@@ -1581,10 +1412,7 @@ Private Function GanttDrag_RunSimulationTransactionByMode( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Restaure la geometrie d'origine uniquement en rollback d'echec.
-' EN: Restores original geometry only as a failure rollback.
-'------------------------------------------------------------------------------
+' Replace les bords de la forme à leur position antérieure après un échec et remet à jour sa référence de surveillance.
 Private Sub GanttDrag_RollbackShapeGeometry( _
     ByVal shp As Shape, _
     ByVal oldState As Variant, _
@@ -1604,11 +1432,7 @@ SafeExit:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Active ou initialise Set Drag Info Mode dans l'etat runtime du composant.
-' EN: Activates or initializes Set Drag Info Mode in the component runtime state.
-'------------------------------------------------------------------------------
-
+' Ajoute le mode de simulation aux informations du geste pour que les messages identifient le moteur sollicité.
 Private Sub GanttDrag_SetDragInfoMode( _
     ByVal dragInfo As Object, _
     ByVal simulationMode As String)
@@ -1618,11 +1442,7 @@ Private Sub GanttDrag_SetDragInfoMode( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la collection Unsupported Mode Message a la structure cible fournie par l'appelant.
-' EN: Adds the Unsupported Mode Message collection to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Ajoute un avertissement traduit lorsque le geste ne peut être confié au mode de simulation demandé.
 Private Sub GanttDrag_AddUnsupportedModeMessage( _
     ByVal consoleMessages As Collection, _
     ByVal dragInfo As Object, _
@@ -1646,11 +1466,7 @@ Private Sub GanttDrag_AddUnsupportedModeMessage( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la collection Drag Success Message a la structure cible fournie par l'appelant.
-' EN: Adds the Drag Success Message collection to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Ajoute à la console la confirmation des dates demandées pour la tâche après réussite de la transaction.
 Private Sub GanttDrag_AddDragSuccessMessage( _
     ByVal consoleMessages As Collection, _
     ByVal dragInfo As Object)
@@ -1660,11 +1476,7 @@ Private Sub GanttDrag_AddDragSuccessMessage( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la collection Drag Failure Message a la structure cible fournie par l'appelant.
-' EN: Adds the Drag Failure Message collection to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Ajoute un message bloquant décrivant le geste refusé, en créant la collection de messages si elle manque.
 Private Sub GanttDrag_AddDragFailureMessage( _
     ByRef consoleMessages As Collection, _
     ByVal dragInfo As Object)
@@ -1674,11 +1486,7 @@ Private Sub GanttDrag_AddDragFailureMessage( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Construit la map Drag Message a partir des donnees fournies par l'appelant.
-' EN: Builds the Drag Message map from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Compose le message de réussite ou d'échec à partir de la tâche, des dates demandées et du mode TEST ou SCENARIO.
 Private Function GanttDrag_BuildDragMessage( _
     ByVal dragInfo As Object, _
     ByVal success As Boolean) As String
@@ -1723,11 +1531,7 @@ Private Function GanttDrag_BuildDragMessage( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Info Engine Label sans modifier les donnees d'entree.
-' EN: Returns the Info Engine Label map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Fournit le nom traduit du mode TEST ou SCENARIO, avec un libellé de déplacement lorsque le mode n'est pas connu.
 Private Function GanttDrag_InfoEngineLabel( _
     ByVal dragInfo As Object, _
     ByVal languageKey As String) As String
@@ -1752,11 +1556,7 @@ Private Function GanttDrag_InfoEngineLabel( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Info Task Label sans modifier les donnees d'entree.
-' EN: Returns the Info Task Label map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Construit une identification lisible associant code WBS et nom de tâche, ou un libellé traduit si ces informations manquent.
 Private Function GanttDrag_InfoTaskLabel( _
     ByVal dragInfo As Object, _
     ByVal languageKey As String) As String
@@ -1784,11 +1584,7 @@ Private Function GanttDrag_InfoTaskLabel( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Info Changes Text sans modifier les donnees d'entree.
-' EN: Returns the Info Changes Text map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Décrit les dates demandées dans la langue choisie, en distinguant début, fin et déplacement à une date unique.
 Private Function GanttDrag_InfoChangesText( _
     ByVal dragInfo As Object, _
     ByVal languageKey As String) As String
@@ -1834,11 +1630,7 @@ Private Function GanttDrag_InfoChangesText( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Normalise ou formate Format Date Value selon le contrat canonique du composant.
-' EN: Normalizes or formats Format Date Value according to the component contract.
-'------------------------------------------------------------------------------
-
+' Présente une date demandée au format jour/mois/année et utilise un tiret quand aucune valeur n'est fournie.
 Private Function GanttDrag_FormatDateValue(ByVal value As Variant) As String
 
     If IsDate(value) Then
@@ -1851,11 +1643,7 @@ Private Function GanttDrag_FormatDateValue(ByVal value As Variant) As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Ecrit ou synchronise Write Test Cell dans le stockage possede par le domaine.
-' EN: Writes or synchronizes Write Test Cell in the store owned by the domain.
-'------------------------------------------------------------------------------
-
+' Mémorise la formule ou la valeur initiale d'une cellule avant d'y écrire une date simulée, en neutralisant temporairement les événements de saisie.
 Private Sub GanttDrag_WriteTestCell( _
     ByVal targetCell As Range, _
     ByVal testDate As Date, _
@@ -1898,11 +1686,7 @@ CleanExit:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Restaure les saisies precedentes en cas d'echec de la simulation.
-' EN: Restores previous inputs when the simulation fails.
-'------------------------------------------------------------------------------
-
+' Restaure les formules ou valeurs d'origine des cellules touchées par le geste ; malgré son nom, ne les vide pas systématiquement.
 Private Sub GanttDrag_ClearWrittenCells(ByVal writtenCells As Collection)
 
     Dim oldEnableEvents As Boolean
@@ -1940,11 +1724,7 @@ CleanExit:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la collection Cell List sans modifier les donnees d'entree.
-' EN: Returns the Cell List collection without mutating input data.
-'------------------------------------------------------------------------------
-
+' Réunit les adresses des cellules touchées pour conserver une trace de la transaction.
 Private Function GanttDrag_CellList(ByVal cells As Collection) As String
 
     Dim item As Variant
@@ -1961,11 +1741,7 @@ Private Function GanttDrag_CellList(ByVal cells As Collection) As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si la reference Eligible Shape satisfait la condition attendue, sans modifier les donnees source.
-' EN: Returns whether the Eligible Shape reference satisfies the expected condition without mutating source data.
-'------------------------------------------------------------------------------
-
+' N'admet que les formes visibles TASK_n et MS_n correspondant à une ligne WBS existante. Vérifie le type Task pour une barre et considère la forme MS comme autorité pour un jalon.
 Private Function GanttDrag_IsEligibleShape( _
     ByVal ws As Worksheet, _
     ByVal shp As Shape, _
@@ -2021,11 +1797,7 @@ Private Function GanttDrag_IsEligibleShape( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Ecrit ou synchronise Save Shape State dans le stockage possede par le domaine.
-' EN: Writes or synchronizes Save Shape State in the store owned by the domain.
-'------------------------------------------------------------------------------
-
+' Enregistre les bords, la ligne Gantt et le type de tâche d'une forme comme référence de la prochaine comparaison.
 Private Sub GanttDrag_SaveShapeState( _
     ByVal shp As Shape, _
     ByVal rowIndex As Long, _
@@ -2047,11 +1819,7 @@ Private Sub GanttDrag_SaveShapeState( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Shape State sans exposer de mutateur sur l'etat source.
-' EN: Returns the Shape State value without exposing a mutator for source state.
-'------------------------------------------------------------------------------
-
+' Restitue la géométrie et l'identité de ligne mémorisées pour une forme surveillée.
 Private Function GanttDrag_GetShapeState(ByVal shapeName As String) As Variant
 
     If gShapeState Is Nothing Then Exit Function
@@ -2061,22 +1829,14 @@ Private Function GanttDrag_GetShapeState(ByVal shapeName As String) As Variant
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Aligne la valeur Suspend avec le lifecycle courant sans perdre l'etat possede.
-' EN: Aligns the Suspend value with the current lifecycle without losing owned state.
-'------------------------------------------------------------------------------
-
+' Ajoute un niveau de suspension pour empêcher les observations pendant une transaction.
 Private Sub GanttDrag_Suspend()
 
     gSuspendDepth = gSuspendDepth + 1
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Aligne la valeur Resume avec le lifecycle courant sans perdre l'etat possede.
-' EN: Aligns the Resume value with the current lifecycle without losing owned state.
-'------------------------------------------------------------------------------
-
+' Retire un niveau de suspension et reprend les références des formes lorsque la dernière suspension est levée.
 Private Sub GanttDrag_Resume()
 
     If gSuspendDepth > 0 Then gSuspendDepth = gSuspendDepth - 1
@@ -2084,11 +1844,7 @@ Private Sub GanttDrag_Resume()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Indique si la valeur Supported Timeline Scale satisfait la condition attendue, sans modifier les donnees source.
-' EN: Returns whether the Supported Timeline Scale value satisfies the expected condition without mutating source data.
-'------------------------------------------------------------------------------
-
+' Autorise la surveillance uniquement pour les échelles jour, semaine et mois dont la position peut être convertie en date.
 Private Function GanttDrag_IsSupportedTimelineScale() As Boolean
 
     Select Case UCase$(Trim$(GetGanttTimelineScaleMode()))
@@ -2097,11 +1853,8 @@ Private Function GanttDrag_IsSupportedTimelineScale() As Boolean
     End Select
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Indique si la reference Start Watch satisfait la condition attendue, sans modifier les donnees source.
-' EN: Returns whether the Start Watch reference satisfies the expected condition without mutating source data.
-'------------------------------------------------------------------------------
 
+' Vérifie que le Gantt du bon classeur est actif, que l'échelle est prise en charge et qu'aucun calcul ou traitement interne n'occupe Excel.
 Private Function GanttDrag_CanStartWatch() As Boolean
 
     Dim ws As Worksheet
@@ -2116,11 +1869,7 @@ Private Function GanttDrag_CanStartWatch() As Boolean
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si la reference Gantt Sheet Active satisfait la condition attendue, sans modifier les donnees source.
-' EN: Returns whether the Gantt Sheet Active reference satisfies the expected condition without mutating source data.
-'------------------------------------------------------------------------------
-
+' Confirme que la feuille active est le Gantt de ThisWorkbook et la restitue, sans accepter une feuille homonyme d'un autre classeur.
 Private Function GanttDrag_IsGanttSheetActive(ByRef ws As Worksheet) As Boolean
 
     On Error GoTo SafeExit

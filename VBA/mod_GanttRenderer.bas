@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_GanttRenderer"
 Option Explicit
 
+' Nom et mission : mod_GanttRenderer transforme les données affichables en barres, jalons, synthèses et avancement du Gantt.
+' Responsabilité : choisir les représentations de tâches, leurs couleurs et leur géométrie temporelle ; préparer aussi les mises à jour limitées au style analytique.
+' Entrées : tableau WBS, hiérarchie, résultats normaux et simulés par ID, échelle temporelle et éventuel ensemble de lignes concernées.
+' Sorties : descriptions de formes soumises au registre, libellés de synthèse et couleurs d'avancement ou de chemin analytique.
+' Interactions : GanttLive choisit les valeurs affichées ; la projection temporelle fournit les coordonnées ; le registre réconcilie les formes et le profileur compte le travail.
+' Limites : ne recalcule pas le planning et ne dessine pas les dépendances SVG ; les textes de synthèse restent gérés directement ici, tandis que les autres formes passent par le registre commun.
+
+
 '===============================================================================
-' MODULE : mod_GanttRenderer
 ' DOMAINE / DOMAIN : Gantt
 '
 ' FR
@@ -47,11 +54,7 @@ Private Const LINK_EDGE_PADDING As Double = 8
 Private Const LINK_ANCHOR_START As String = "START"
 Private Const LINK_ANCHOR_FINISH As String = "FINISH"
 
-
-'------------------------------------------------------------------------------
-' FR: Retourne une decision de rendu ou d'etat utilisee par le workflow GANTT.
-' EN: Returns a rendering or state decision used by the GANTT workflow.
-'------------------------------------------------------------------------------
+' Admet un intervalle d'affichage seulement si ses deux dates sont présentes et si la fin n'est pas antérieure au début.
 Private Function IsValidDisplayRange(ByVal startVal As Variant, ByVal finishVal As Variant) As Boolean
 
     If Not HasValue(startVal) Then Exit Function
@@ -61,10 +64,7 @@ Private Function IsValidDisplayRange(ByVal startVal As Variant, ByVal finishVal 
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne une decision de rendu ou d'etat utilisee par le workflow GANTT.
-' EN: Returns a rendering or state decision used by the GANTT workflow.
-'------------------------------------------------------------------------------
+' Autorise le dessin dès que l'intervalle de dates est valide ; le paramètre de synthèse n'ajoute ici aucun filtre de vue.
 Public Function ShouldRenderTaskInCurrentView( _
     ByVal isParent As Boolean, _
     ByVal startVal As Variant, _
@@ -74,29 +74,7 @@ Public Function ShouldRenderTaskInCurrentView( _
 
 End Function
 
-
-
-'------------------------------------------------------------------------------
-' FR:
-' Parcourt les lignes WBS et dessine le visuel principal: summaries, jalons,
-' barres longues, marqueurs compacts, progress et delta TEST.
-'
-' EN:
-' Walks WBS rows and draws the main visual layer: summaries, milestones,
-' long bars, compact markers, progress, and TEST deltas.
-'
-' Entrees / Inputs:
-' - dataArr WBS, maps, hasChildren, timeline, maps base/test GanttLive et mode TEST.
-'
-' Sorties / Outputs:
-' - Shapes TASK/MS/SUM et progress crees via le registre de shapes.
-'
-' Appele par / Called by:
-' - RunGanttRefreshCore apres preparation du layout.
-'
-' Notes:
-' - Ne calcule pas les dates; consomme uniquement les dates d'affichage GanttLive.
-'------------------------------------------------------------------------------
+' Prépare l'état d'achèvement des synthèses et dessine les lignes demandées, ou toutes les lignes en l'absence de sélection, par le même dessinateur unitaire.
 Public Sub DrawGanttShapes( _
     ByVal ws As Worksheet, _
     ByRef dataArr As Variant, _
@@ -162,6 +140,8 @@ Public Sub DrawGanttShapes( _
 
 End Sub
 
+
+' Choisit les dates normales ou simulées puis la représentation adaptée : synthèse, jalon, marqueur compact ou barre. Applique avancement, chemin analytique et différence de simulation sans recalculer les dates.
 Private Sub DrawGanttShapeRow( _
     ByVal ws As Worksheet, _
     ByRef dataArr As Variant, _
@@ -245,6 +225,8 @@ Private Sub DrawGanttShapeRow( _
 
 End Sub
 
+
+' Vérifie tout le lot avant la première écriture de couleur, puis recolore les formes décrites dans le registre. Une forme existante sans description oblige l'appelant à reprendre un autre chemin avant toute écriture de ce lot.
 Public Function GanttRenderer_ApplyAnalyticsStyleOnlyRecords( _
     ByVal ws As Worksheet, _
     ByRef dataArr As Variant, _
@@ -411,9 +393,8 @@ NextRow:
     GanttRenderer_ApplyAnalyticsStyleOnlyRecords = (stylesApplied = stylesExpected)
 
 End Function '------------------------------------------------------------------------------
-' FR: Retourne une decision de rendu ou d'etat utilisee par le workflow GANTT.
-' EN: Returns a rendering or state decision used by the GANTT workflow.
-'------------------------------------------------------------------------------
+
+' Choisit un marqueur compact pour une tâche d'un jour ou dont la barre serait plus étroite que sa hauteur ; exclut les LOE de cette représentation.
 Public Function ShouldDrawCompactTaskMarker( _
     ByVal ws As Worksheet, _
     ByVal ganttRow As Long, _
@@ -446,25 +427,7 @@ Public Function ShouldDrawCompactTaskMarker( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR:
-' Cree les records puis les shapes d'une barre de tache standard ou LOE avec progress.
-'
-' EN:
-' Creates records then shapes for a standard or LOE task bar with progress.
-'
-' Entrees / Inputs:
-' - Ligne GANTT, dates de rendu, progress, criticite, delta TEST, type LOE.
-'
-' Sorties / Outputs:
-' - Shape TASK_* et eventuel TASK_*_P dans la feuille GANTT.
-'
-' Appele par / Called by:
-' - DrawGanttShapes.
-'
-' Notes:
-' - Delegue la geometrie fine a GanttShapeRegistry_AddTaskBarRecords.
-'------------------------------------------------------------------------------
+' Fait décrire la barre et son avancement par le registre puis soumet ces descriptions à la réconciliation commune.
 Private Sub DrawTaskBar( _
     ByVal ws As Worksheet, _
     ByVal ganttRow As Long, _
@@ -491,25 +454,7 @@ Private Sub DrawTaskBar( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR:
-' Cree le record puis la shape diamant d'un jalon positionne sur sa date d'affichage.
-'
-' EN:
-' Creates the record then diamond shape for a milestone positioned on its display date.
-'
-' Entrees / Inputs:
-' - Ligne GANTT, date jalon, progress, criticite et delta TEST.
-'
-' Sorties / Outputs:
-' - Shape MS_* dans la feuille GANTT.
-'
-' Appele par / Called by:
-' - DrawGanttShapes.
-'
-' Notes:
-' - Utilise le registre pour garder le rendu compatible avec le diff predictif.
-'------------------------------------------------------------------------------
+' Confie au registre la description et l'application du losange de jalon, avec ses états de couleur et de simulation.
 Private Sub DrawMilestone( _
     ByVal ws As Worksheet, _
     ByVal ganttRow As Long, _
@@ -532,15 +477,7 @@ Private Sub DrawMilestone( _
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Retourne une valeur d'etat ou une reference utilisee par le rendu GANTT.
-' EN: Returns a state value or reference used by GANTT rendering.
-'------------------------------------------------------------------------------
-'------------------------------------------------------------------------------
-' FR: Dessine une famille visuelle du GANTT a partir des dates et positions deja calculees.
-' EN: Draws one GANTT visual family from already computed dates and positions.
-'------------------------------------------------------------------------------
+' Demande au registre la ligne du jour correspondant à l'horizon et aux lignes affichées, puis applique les descriptions produites.
 Public Sub DrawTodayLine(ByVal ws As Worksheet, ByVal projectStart As Variant, ByVal totalDays As Long, ByVal rowCount As Long)
 
     Dim perfScope As clsPerfScope
@@ -554,11 +491,7 @@ Public Sub DrawTodayLine(ByVal ws As Worksheet, ByVal projectStart As Variant, B
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Gantt Analytics Path Column Name sans exposer de mutateur sur l'etat source.
-' EN: Returns the Gantt Analytics Path Column Name value without exposing a mutator for source state.
-'------------------------------------------------------------------------------
-
+' Traduit le mode d'analyse affiché en clé de colonne du chemin critique ou du chemin le plus long, ou en absence de surbrillance.
 Private Function GetGanttAnalyticsPathColumnKey() As String
 
     EnsureGanttViewInitialized
@@ -574,10 +507,7 @@ Private Function GetGanttAnalyticsPathColumnKey() As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne une decision de rendu ou d'etat utilisee par le workflow GANTT.
-' EN: Returns a rendering or state decision used by the GANTT workflow.
-'------------------------------------------------------------------------------
+' Détermine l'appartenance d'une tâche au chemin sélectionné depuis la projection analytique TEST courante, ou sinon depuis les colonnes WBS.
 Public Function ShouldHighlightGanttAnalyticsPath( _
     ByRef dataArr As Variant, _
     ByVal mapWBS As Object, _
@@ -609,20 +539,14 @@ Public Function ShouldHighlightGanttAnalyticsPath( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne une decision de rendu ou d'etat utilisee par le workflow GANTT.
-' EN: Returns a rendering or state decision used by the GANTT workflow.
-'------------------------------------------------------------------------------
+' Indique qu'un mode de chemin analytique est sélectionné et qu'une couleur de surbrillance peut donc s'appliquer.
 Private Function IsGanttAnalyticsPathHighlightEnabled() As Boolean
 
     IsGanttAnalyticsPathHighlightEnabled = (Len(GetGanttAnalyticsPathColumnKey()) > 0)
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Task Base Color dans le workflow de rendu GANTT.
-' EN: Runs the Get Task Base Color helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Retourne la couleur de chemin analytique uniquement si la surbrillance est active et la tâche concernée ; sinon conserve le bleu normal.
 Public Function GetTaskBaseColor(ByVal isCritical As Boolean) As Long
 
     If IsGanttAnalyticsPathHighlightEnabled() And isCritical Then
@@ -633,10 +557,7 @@ Public Function GetTaskBaseColor(ByVal isCritical As Boolean) As Long
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Summary Line Color dans le workflow de rendu GANTT.
-' EN: Runs the Get Summary Line Color helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Donne la priorité au vert d'achèvement d'une synthèse, puis à la surbrillance analytique, avant la couleur normale.
 Private Function GetSummaryLineColor( _
     ByVal isCritical As Boolean, _
     ByVal isComplete As Boolean) As Long
@@ -651,10 +572,7 @@ Private Function GetSummaryLineColor( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne une decision de rendu ou d'etat utilisee par le workflow GANTT.
-' EN: Returns a rendering or state decision used by the GANTT workflow.
-'------------------------------------------------------------------------------
+' Recherche une WBS descendante dans les données pour savoir si la WBS fournie représente une synthèse.
 Private Function IsParentWBS(ByVal wbs As String, ByRef dataArr As Variant, ByVal mapWBS As Object) As Boolean
 
     Dim i As Long
@@ -675,10 +593,7 @@ Private Function IsParentWBS(ByVal wbs As String, ByRef dataArr As Variant, ByVa
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Progress Fill Color dans le workflow de rendu GANTT.
-' EN: Runs the Get Progress Fill Color helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Estime la date couverte par l'avancement calendaire pour colorer la progression en vert ou orange. Tolère un jour de retard pour la considérer à jour et renvoie aussi la date couverte.
 Public Function GetProgressFillColor( _
     ByVal startVal As Variant, _
     ByVal finishVal As Variant, _
@@ -721,10 +636,7 @@ Public Function GetProgressFillColor( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit une map, un index ou une structure intermediaire consommee par le rendu GANTT.
-' EN: Builds a map, index, or intermediate structure consumed by GANTT rendering.
-'------------------------------------------------------------------------------
+' Prépare pour toutes les synthèses l'indicateur disant si chacune de leurs tâches feuilles est achevée.
 Public Function GanttHierarchy_BuildLeafCompletionByAncestor(ByRef dataArr As Variant, ByVal mapWBS As Object) As Object
 
     Set GanttHierarchy_BuildLeafCompletionByAncestor = _
@@ -732,6 +644,8 @@ Public Function GanttHierarchy_BuildLeafCompletionByAncestor(ByRef dataArr As Va
 
 End Function
 
+
+' Parcourt les feuilles et remonte leur achèvement aux ancêtres, en ne conservant que les synthèses ciblées si des lignes sont fournies. La reconnaissance d'une feuille suppose les WBS regroupées dans leur ordre hiérarchique.
 Public Function GanttHierarchy_BuildLeafCompletionByAncestorForRows( _
     ByRef dataArr As Variant, _
     ByVal mapWBS As Object, _
@@ -802,9 +716,8 @@ NextI:
     Set GanttHierarchy_BuildLeafCompletionByAncestorForRows = parentMap
 
 End Function '------------------------------------------------------------------------------
-' FR: Execute le helper Parent Is Complete From Map dans le workflow de rendu GANTT.
-' EN: Runs the Parent Is Complete From Map helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+
+' Lit l'état d'achèvement d'une synthèse dans la carte préparée et reste faux si elle n'est pas connue.
 Private Function ParentIsCompleteFromMap(ByVal parentWbs As String, ByVal parentCompleteMap As Object) As Boolean
 
     If parentCompleteMap Is Nothing Then Exit Function
@@ -816,10 +729,7 @@ Private Function ParentIsCompleteFromMap(ByVal parentWbs As String, ByVal parent
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Dessine une famille visuelle du GANTT a partir des dates et positions deja calculees.
-' EN: Draws one GANTT visual family from already computed dates and positions.
-'------------------------------------------------------------------------------
+' Dessine via le registre un marqueur compact centré sur les dates réelles de la tâche, même si son nom historique évoque une semaine unique.
 Private Sub DrawSingleWeekTask( _
     ByVal ws As Worksheet, _
     ByVal ganttRow As Long, _
@@ -847,11 +757,7 @@ Private Sub DrawSingleWeekTask( _
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Render Progress Bounds dans le workflow de rendu GANTT.
-' EN: Runs the Get Render Progress Bounds helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Transforme la fraction d'avancement en intervalle de dates couvertes, puis l'étend aux limites de périodes lorsque l'échelle est agrégée.
 Private Sub GetRenderProgressBounds( _
     ByVal rawStartVal As Variant, _
     ByVal rawFinishVal As Variant, _
@@ -888,15 +794,7 @@ Private Sub GetRenderProgressBounds( _
 
 End Sub
 
-'=====================================================
-' Helpers for factorized refresh core
-'=====================================================
-
-
-'------------------------------------------------------------------------------
-' FR: Construit une map, un index ou une structure intermediaire consommee par le rendu GANTT.
-' EN: Builds a map, index, or intermediate structure consumed by GANTT rendering.
-'------------------------------------------------------------------------------
+' Indexe les WBS qui sont parents directs d'au moins une ligne pour reconnaître les synthèses sans rescanner les données à chaque dessin.
 Public Function GanttHierarchy_BuildDirectParentPresenceFromWbs( _
     ByRef dataArr As Variant, _
     ByVal mapWBS As Object) As Object
@@ -925,10 +823,7 @@ Public Function GanttHierarchy_BuildDirectParentPresenceFromWbs( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit une map, un index ou une structure intermediaire consommee par le rendu GANTT.
-' EN: Builds a map, index, or intermediate structure consumed by GANTT rendering.
-'------------------------------------------------------------------------------
+' Associe chaque ID de tâche à sa ligne physique Gantt en suivant l'ordre des données WBS projetées.
 Public Function GanttRenderer_BuildWbsRowById( _
     ByRef dataArr As Variant, _
     ByVal mapWBS As Object) As Object
@@ -954,12 +849,7 @@ Public Function GanttRenderer_BuildWbsRowById( _
 
 End Function
 
-
-
-'------------------------------------------------------------------------------
-' FR: Dessine une famille visuelle du GANTT a partir des dates et positions deja calculees.
-' EN: Draws one GANTT visual family from already computed dates and positions.
-'------------------------------------------------------------------------------
+' Ancre les trois traits de synthèse sur les dates et les soumet au registre, avec priorité au contour de différence simulée. Hors session de style seul, crée ou ajuste directement son libellé tronqué à droite.
 Private Sub DrawSummaryBar( _
     ByVal ws As Worksheet, _
     ByVal ganttRow As Long, _
@@ -1067,10 +957,7 @@ Private Sub DrawSummaryBar( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Cree ou met a jour un segment de summary avec un nom stable.
-' EN: Creates or updates a summary segment using a stable name.
-'------------------------------------------------------------------------------
+' Décrit un segment de synthèse avec ses extrémités, sa couleur et son épaisseur puis le remet au registre commun.
 Private Sub GanttRenderer_UpsertSummaryLine( _
     ByVal ws As Worksheet, _
     ByVal shapeName As String, _
@@ -1106,11 +993,7 @@ Private Sub GanttRenderer_UpsertSummaryLine( _
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Lo E Progress From Today dans le workflow de rendu GANTT.
-' EN: Runs the Get Lo E Progress From Today helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Calcule l'avancement calendaire automatique d'une LOE entre ses deux dates, borné entre zéro et un, sans utiliser de saisie manuelle de pourcentage.
 Public Function GetLoEProgressFromToday( _
     ByVal startVal As Variant, _
     ByVal finishVal As Variant) As Double

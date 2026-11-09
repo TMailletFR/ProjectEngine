@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_GanttShapeRegistry"
 Option Explicit
 
+' Nom et mission : mod_GanttShapeRegistry réconcilie les descriptions de formes attendues avec les objets Excel du Gantt.
+' Responsabilité : créer, actualiser, réutiliser et retirer les formes de tâches, jalons, synthèses et ligne du jour pendant une session de rendu.
+' Entrées : feuille, descriptions de géométrie et de style, identifiants concernés et options de session complète, locale ou limitée au style.
+' Sorties : formes Excel conformées aux descriptions, registre de descriptions mémorisées et compteurs d'opérations.
+' Interactions : le renderer fournit les intentions graphiques ; la projection temporelle et les mesures de lignes fournissent les coordonnées ; le profileur mesure les opérations.
+' Limites : ne calcule pas les dates métier ni les routes SVG ; la confiance dans les descriptions mémorisées suppose que leur validité soit garantie ou invalidée par le workflow appelant.
+
+
 '===============================================================================
-' MODULE : mod_GanttShapeRegistry
 ' DOMAINE / DOMAIN : Gantt
 '
 ' FR
@@ -65,10 +72,7 @@ Private gRenderLocalRows As Object
 Private gCanonicalRecords As Object
 Private gRenderTrustCanonical As Boolean
 
-'------------------------------------------------------------------------------
-' FR: Ouvre une session differentielle pour les shapes metier Gantt.
-' EN: Opens a differential session for Gantt business shapes.
-'------------------------------------------------------------------------------
+' Ouvre une session complète et indexe une fois les références exactes des formes métier existantes, sauf si l'appelant garantit leur absence. Initialise les options de nettoyage, de style seul et de confiance dans les descriptions mémorisées.
 Public Sub GanttShapeRegistry_BeginRenderSession( _
     ByVal ws As Worksheet, _
     Optional ByVal deleteStale As Boolean = True, _
@@ -112,6 +116,8 @@ End Sub
 ' Opens a transaction restricted to the rows in affectedIds. No global Shapes
 ' scan is performed; exact stable names are resolved only when required.
 '------------------------------------------------------------------------------
+
+' Ouvre une session limitée aux lignes des identifiants concernés, sans parcourir d'emblée toute la collection de formes. Prépare un nettoyage local seulement si la session peut modifier la géométrie.
 Public Sub GanttShapeRegistry_BeginLocalRenderSession( _
     ByVal ws As Worksheet, _
     ByVal affectedIds As Object, _
@@ -153,10 +159,7 @@ Public Sub GanttShapeRegistry_BeginLocalRenderSession( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Enregistre un nom de shape attendu par le rendu canonique courant.
-' EN: Registers a shape name expected by the current canonical render.
-'------------------------------------------------------------------------------
+' Marque une forme comme attendue pour qu'elle survive au nettoyage de fin de session, lorsque celui-ci est actif.
 Public Sub GanttShapeRegistry_RegisterExpectedName(ByVal shapeName As String)
 
     If Not gRenderSessionActive Then Exit Sub
@@ -166,10 +169,7 @@ Public Sub GanttShapeRegistry_RegisterExpectedName(ByVal shapeName As String)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Supprime uniquement les shapes metier absentes du rendu attendu.
-' EN: Deletes only business shapes absent from the expected render.
-'------------------------------------------------------------------------------
+' Supprime les formes devenues inutiles dans le périmètre de la session, publie les compteurs puis libère ses références temporaires. Réutilise l'index d'ouverture pour éviter une nouvelle traversée complète des formes.
 Public Sub GanttShapeRegistry_EndRenderSession(ByVal ws As Worksheet)
 
     Dim shapeName As String
@@ -213,10 +213,7 @@ Public Sub GanttShapeRegistry_EndRenderSession(ByVal ws As Worksheet)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Abandonne une session interrompue sans conserver d'etat differentiel stale.
-' EN: Cancels an interrupted session without retaining stale differential state.
-'------------------------------------------------------------------------------
+' Abandonne les index, options et compteurs de la session sans supprimer les formes ni annuler les modifications déjà effectuées.
 Public Sub GanttShapeRegistry_CancelRenderSession()
 
     Set gRenderExpectedNames = Nothing
@@ -238,10 +235,7 @@ Public Sub GanttShapeRegistry_CancelRenderSession()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Indique qu'une session ne peut modifier que le style des shapes existantes.
-' EN: Returns whether the current session may only style existing shapes.
-'------------------------------------------------------------------------------
+' Indique si le rendu actif est limité au style pour que les dessinateurs s'abstiennent des opérations géométriques interdites.
 Public Function GanttShapeRegistry_IsStyleOnlySession() As Boolean
 
     GanttShapeRegistry_IsStyleOnlySession = gRenderSessionActive And gRenderStyleOnly
@@ -249,6 +243,8 @@ Public Function GanttShapeRegistry_IsStyleOnlySession() As Boolean
 End Function
 
 
+
+' Signale qu'au moins une description de forme est mémorisée ; ne vérifie pas la présence physique des formes correspondantes.
 Public Function GanttShapeRegistry_HasCanonicalRecords() As Boolean
 
     If gCanonicalRecords Is Nothing Then Exit Function
@@ -257,6 +253,8 @@ Public Function GanttShapeRegistry_HasCanonicalRecords() As Boolean
 End Function
 
 
+
+' Vérifie si une description mémorisée existe pour le nom de forme demandé.
 Public Function GanttShapeRegistry_HasCanonicalRecord(ByVal shapeName As String) As Boolean
 
     If gCanonicalRecords Is Nothing Then Exit Function
@@ -265,6 +263,8 @@ Public Function GanttShapeRegistry_HasCanonicalRecord(ByVal shapeName As String)
 End Function
 
 
+
+' Accepte une cible disposant d'une description mémorisée, ou une cible sans forme physique qui n'exige aucune écriture. Refuse une forme existante dont la description manque.
 Public Function GanttShapeRegistry_CanApplyStyleOnlyRecord( _
     ByVal ws As Worksheet, _
     ByVal shapeName As String) As Boolean
@@ -287,6 +287,8 @@ Public Function GanttShapeRegistry_CanApplyStyleOnlyRecord( _
 End Function
 
 
+
+' Copie la description connue, change sa couleur de trait ou de remplissage puis la soumet à la réconciliation commune, sans recalculer sa géométrie.
 Public Function GanttShapeRegistry_ApplyStyleOnlyRecord( _
     ByVal ws As Worksheet, _
     ByVal shapeName As String, _
@@ -323,6 +325,8 @@ Public Function GanttShapeRegistry_ApplyStyleOnlyRecord( _
     GanttShapeRegistry_ApplyStyleOnlyRecord = True
 
 End Function
+
+' Oublie toutes les descriptions mémorisées pour empêcher leur réutilisation après un changement incompatible, et trace éventuellement le motif.
 Public Sub GanttShapeRegistry_InvalidateCanonical(Optional ByVal reason As String = "")
 
     Set gCanonicalRecords = Nothing
@@ -332,11 +336,7 @@ Public Sub GanttShapeRegistry_InvalidateCanonical(Optional ByVal reason As Strin
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Participe au registre de shapes utilise pour creer, comparer ou mettre a jour le rendu predictif GANTT.
-' EN: Participates in the shape registry used to create, compare, or update predictive GANTT rendering.
-'------------------------------------------------------------------------------
+' Décrit la barre d'une tâche et son avancement partiel avec les coordonnées temporelles communes. Réduit la hauteur des LOE et prévoit le contour de différence de simulation.
 Public Sub GanttShapeRegistry_AddTaskBarRecords( _
     ByVal expected As Object, _
     ByVal ws As Worksheet, _
@@ -405,10 +405,8 @@ Public Sub GanttShapeRegistry_AddTaskBarRecords( _
     End If
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Participe au registre de shapes utilise pour creer, comparer ou mettre a jour le rendu predictif GANTT.
-' EN: Participates in the shape registry used to create, compare, or update predictive GANTT rendering.
-'------------------------------------------------------------------------------
+
+' Décrit un marqueur circulaire centré sur l'intervalle de dates d'une tâche trop courte pour une barre lisible, avec un disque intérieur d'avancement si nécessaire.
 Public Sub GanttShapeRegistry_AddCompactTaskRecords( _
     ByVal expected As Object, _
     ByVal ws As Worksheet, _
@@ -459,10 +457,8 @@ Public Sub GanttShapeRegistry_AddCompactTaskRecords( _
     End If
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Participe au registre de shapes utilise pour creer, comparer ou mettre a jour le rendu predictif GANTT.
-' EN: Participates in the shape registry used to create, compare, or update predictive GANTT rendering.
-'------------------------------------------------------------------------------
+
+' Prépare le losange d'un jalon à la date et au centre de ligne attendus, avec sa couleur d'avancement et son éventuel contour de simulation.
 Public Sub GanttShapeRegistry_AddMilestoneRecord( _
     ByVal expected As Object, _
     ByVal ws As Worksheet, _
@@ -493,10 +489,8 @@ Public Sub GanttShapeRegistry_AddMilestoneRecord( _
         hasDelta, RGB(255, 192, 0), 2.75
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Participe au registre de shapes utilise pour creer, comparer ou mettre a jour le rendu predictif GANTT.
-' EN: Participates in the shape registry used to create, compare, or update predictive GANTT rendering.
-'------------------------------------------------------------------------------
+
+' Décrit la ligne verticale du jour seulement si cette date est dans l'horizon affiché et si le Gantt comporte des tâches.
 Public Sub GanttShapeRegistry_AddTodayLineRecord( _
     ByVal expected As Object, _
     ByVal ws As Worksheet, _
@@ -545,10 +539,8 @@ Public Sub GanttShapeRegistry_AddTodayLineRecord( _
     expected.Add "TODAY_LINE", rec
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Task Expected Fill Color dans le workflow de rendu GANTT.
-' EN: Runs the Get Task Expected Fill Color helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+
+' Donne la priorité au vert pour une tâche achevée ; sinon conserve la couleur normale ou analytique choisie pour la tâche.
 Private Function GetTaskExpectedFillColor( _
     ByVal startVal As Variant, _
     ByVal finishVal As Variant, _
@@ -562,10 +554,8 @@ Private Function GetTaskExpectedFillColor( _
     End If
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Participe au registre de shapes utilise pour creer, comparer ou mettre a jour le rendu predictif GANTT.
-' EN: Participates in the shape registry used to create, compare, or update predictive GANTT rendering.
-'------------------------------------------------------------------------------
+
+' Ajoute une description complète de forme, avec géométrie, remplissage et contour, dans l'ensemble attendu sans créer d'objet Excel.
 Private Sub GanttShapeRegistry_AddShapeRecord( _
     ByVal expected As Object, _
     ByVal shapeName As String, _
@@ -606,10 +596,7 @@ Private Sub GanttShapeRegistry_AddShapeRecord( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Participe au registre de shapes utilise pour creer, comparer ou mettre a jour le rendu predictif GANTT.
-' EN: Participates in the shape registry used to create, compare, or update predictive GANTT rendering.
-'------------------------------------------------------------------------------
+' Soumet chaque description au mécanisme commun de création ou de mise à jour et inscrit son nom parmi les formes attendues.
 Public Sub GanttShapeRegistry_CreateAllFromRecords(ByVal ws As Worksheet, ByVal records As Object)
 
     Dim key As Variant
@@ -623,10 +610,7 @@ Public Sub GanttShapeRegistry_CreateAllFromRecords(ByVal ws As Worksheet, ByVal 
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Cree ou met a jour une shape nommee sans recreation si son type est stable.
-' EN: Creates or updates a named shape without recreation when its type is stable.
-'------------------------------------------------------------------------------
+' Réconcilie une description avec la forme existante : évite les écritures inutiles, actualise les différences ou recrée un type incompatible. En mode style seul, refuse de créer une forme absente ou de remplacer un type.
 Public Sub GanttShapeRegistry_UpsertShapeFromRecord(ByVal ws As Worksheet, ByVal rec As Object)
 
     Dim shp As Shape
@@ -802,25 +786,8 @@ Public Sub GanttShapeRegistry_UpsertShapeFromRecord(ByVal ws As Worksheet, ByVal
     GanttShapeRegistry_StoreCanonical rec
 
 End Sub
-'------------------------------------------------------------------------------
-' FR:
-' Cree une shape Excel ou une ligne a partir d'un record de registre standardise.
-'
-' EN:
-' Creates an Excel shape or line from a standardized registry record.
-'
-' Entrees / Inputs:
-' - Feuille GANTT et record contenant geometrie, type et style.
-'
-' Sorties / Outputs:
-' - Shape nommee et placee, puis stylisee par GanttShapeRegistry_UpdateShapeFromRecord.
-'
-' Appele par / Called by:
-' - GanttShapeRegistry_CreateAllFromRecords et GanttPredictive_ApplyDiff.
-'
-' Notes:
-' - API interne du registre de rendu; a conserver coherent avec les champs de record.
-'------------------------------------------------------------------------------
+
+' Crée une ligne ou une forme automatique Excel depuis la description, applique le placement commun puis ses dimensions et son style.
 Public Sub GanttShapeRegistry_CreateShapeFromRecord(ByVal ws As Worksheet, ByVal rec As Object)
 
     Dim shp As Shape
@@ -838,25 +805,8 @@ Public Sub GanttShapeRegistry_CreateShapeFromRecord(ByVal ws As Worksheet, ByVal
     GanttShapeRegistry_UpdateShapeFromRecord shp, rec
 
 End Sub
-'------------------------------------------------------------------------------
-' FR:
-' Synchronise geometrie, visibilite et style d'une shape existante depuis son record.
-'
-' EN:
-' Synchronizes geometry, visibility, and style of an existing shape from its record.
-'
-' Entrees / Inputs:
-' - Shape existante et record de rendu.
-'
-' Sorties / Outputs:
-' - Shape mise a jour sans recreation si son type reste compatible.
-'
-' Appele par / Called by:
-' - GanttShapeRegistry_CreateShapeFromRecord et GanttPredictive_ApplyDiff.
-'
-' Notes:
-' - Cle du refresh predictif: evite une recreation couteuse quand le type ne change pas.
-'------------------------------------------------------------------------------
+
+' Applique à une forme fournie l'ensemble de la géométrie et du style décrits, sans décider s'ils ont changé.
 Public Sub GanttShapeRegistry_UpdateShapeFromRecord(ByVal shp As Shape, ByVal rec As Object)
 
     GanttShapeRegistry_ApplyGeometry shp, rec
@@ -864,10 +814,7 @@ Public Sub GanttShapeRegistry_UpdateShapeFromRecord(ByVal shp As Shape, ByVal re
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Applique uniquement la geometrie et la visibilite d'un record.
-' EN: Applies only geometry and visibility from a record.
-'------------------------------------------------------------------------------
+' Reporte position, dimensions et visibilité d'une description sur la forme physique.
 Private Sub GanttShapeRegistry_ApplyGeometry(ByVal shp As Shape, ByVal rec As Object)
 
     If CBool(rec("IsLine")) Then
@@ -891,6 +838,8 @@ End Sub
 ' transaction. This avoids four redundant COM writes for a horizontal-only
 ' scale projection while keeping the same final record.
 '------------------------------------------------------------------------------
+
+' Écrit les dimensions dont les descriptions diffèrent au-delà de la tolérance et trace ces accès Excel ; en mode de confiance, réécrit les quatre dimensions lorsque cette étape est appelée.
 Private Sub GanttShapeRegistry_ApplyGeometryDiff( _
     ByVal shp As Shape, _
     ByVal oldRec As Object, _
@@ -923,10 +872,7 @@ Private Sub GanttShapeRegistry_ApplyGeometryDiff( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Applique uniquement le style d'un record sans toucher a sa geometrie.
-' EN: Applies only styling from a record without touching its geometry.
-'------------------------------------------------------------------------------
+' Applique couleurs et épaisseurs aux lignes ou remplissage et contour aux formes ; remet au premier plan les lignes qui le demandent.
 Private Sub GanttShapeRegistry_ApplyStyle(ByVal shp As Shape, ByVal rec As Object)
 
     If CBool(rec("IsLine")) Then
@@ -950,10 +896,8 @@ Private Sub GanttShapeRegistry_ApplyStyle(ByVal shp As Shape, ByVal rec As Objec
     End If
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Participe au registre de shapes utilise pour creer, comparer ou mettre a jour le rendu predictif GANTT.
-' EN: Participates in the shape registry used to create, compare, or update predictive GANTT rendering.
-'------------------------------------------------------------------------------
+
+' Compare type, géométrie et style physiques à la description ; toute erreur de lecture est traitée comme une différence.
 Public Function GanttShapeRegistry_ShapeDiffers(ByVal shp As Shape, ByVal rec As Object) As Boolean
 
     On Error GoTo Differs
@@ -970,10 +914,7 @@ Differs:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Compare uniquement la geometrie et la visibilite d'une shape.
-' EN: Compares only shape geometry and visibility.
-'------------------------------------------------------------------------------
+' Détecte un écart physique de position, de dimensions ou de visibilité avec une tolérance de 0,1 point sur les mesures.
 Public Function GanttShapeRegistry_GeometryDiffers(ByVal shp As Shape, ByVal rec As Object) As Boolean
 
     On Error GoTo Differs
@@ -990,10 +931,7 @@ Differs:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Compare uniquement le style d'une shape.
-' EN: Compares only shape styling.
-'------------------------------------------------------------------------------
+' Vérifie les attributs de trait ou de remplissage pertinents pour la forme et considère une lecture impossible comme un style à reprendre.
 Public Function GanttShapeRegistry_StyleDiffers(ByVal shp As Shape, ByVal rec As Object) As Boolean
 
     On Error GoTo Differs
@@ -1017,10 +955,8 @@ Differs:
     GanttShapeRegistry_StyleDiffers = True
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Participe au registre de shapes utilise pour creer, comparer ou mettre a jour le rendu predictif GANTT.
-' EN: Participates in the shape registry used to create, compare, or update predictive GANTT rendering.
-'------------------------------------------------------------------------------
+
+' Détermine si l'objet Excel a le type requis, ligne ou forme automatique précise ; une incompatibilité impose sa recréation hors mode style seul.
 Public Function GanttShapeRegistry_TypeMismatch(ByVal shp As Shape, ByVal rec As Object) As Boolean
 
     On Error GoTo Mismatch
@@ -1038,6 +974,8 @@ Mismatch:
 
 End Function
 
+
+' Examine les noms possibles de tâche, jalon et synthèse pour les seules lignes locales et supprime ceux qui n'ont pas été déclarés attendus.
 Private Sub GanttShapeRegistry_DeleteLocalStale(ByVal ws As Worksheet)
 
     Dim rowKey As Variant
@@ -1067,6 +1005,8 @@ Private Sub GanttShapeRegistry_DeleteLocalStale(ByVal ws As Worksheet)
 
 End Sub
 
+
+' Supprime si présente la forme portant exactement le nom fourni et retire sa description mémorisée, sans recherche par préfixe.
 Private Sub GanttShapeRegistry_DeleteExactShape(ByVal ws As Worksheet, ByVal shapeName As String)
 
     Dim shp As Shape
@@ -1084,6 +1024,8 @@ Private Sub GanttShapeRegistry_DeleteExactShape(ByVal ws As Worksheet, ByVal sha
 
 End Sub
 
+
+' Conserve une copie des attributs de la description appliquée afin que les comparaisons suivantes ne dépendent pas de l'objet modifiable de l'appelant.
 Private Sub GanttShapeRegistry_StoreCanonical(ByVal rec As Object)
 
     Dim copyRec As Object
@@ -1107,6 +1049,8 @@ Private Sub GanttShapeRegistry_StoreCanonical(ByVal rec As Object)
 
 End Sub
 
+
+' Retire du registre la description d'une forme supprimée ou devenue incompatible.
 Private Sub GanttShapeRegistry_RemoveCanonical(ByVal shapeName As String)
 
     If gCanonicalRecords Is Nothing Then Exit Sub
@@ -1114,6 +1058,8 @@ Private Sub GanttShapeRegistry_RemoveCanonical(ByVal shapeName As String)
 
 End Sub
 
+
+' Compare tous les champs de deux descriptions en mémoire, avec une tolérance numérique, sans consulter Excel.
 Private Function GanttShapeRegistry_RecordsEqual(ByVal oldRec As Object, ByVal newRec As Object) As Boolean
 
     Dim key As Variant
@@ -1139,6 +1085,8 @@ Private Function GanttShapeRegistry_RecordsEqual(ByVal oldRec As Object, ByVal n
 
 End Function
 
+
+' Repère entre deux descriptions un changement ligne/forme ou un changement de forme automatique qui nécessite un remplacement physique.
 Private Function GanttShapeRegistry_RecordTypeMismatch( _
     ByVal oldRec As Object, _
     ByVal newRec As Object) As Boolean
@@ -1155,6 +1103,8 @@ Private Function GanttShapeRegistry_RecordTypeMismatch( _
 
 End Function
 
+
+' Compare position, taille et visibilité de deux descriptions en mémoire pour décider si une mise à jour géométrique est nécessaire.
 Private Function GanttShapeRegistry_RecordGeometryDiffers( _
     ByVal oldRec As Object, _
     ByVal newRec As Object) As Boolean
@@ -1171,6 +1121,8 @@ Differs:
 
 End Function
 
+
+' Compare les attributs de trait ou de remplissage des descriptions pour éviter de relire ces propriétés sur les formes lorsque le registre est jugé fiable.
 Private Function GanttShapeRegistry_RecordStyleDiffers( _
     ByVal oldRec As Object, _
     ByVal newRec As Object) As Boolean
@@ -1198,10 +1150,7 @@ Differs:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si le Registry possede le lifecycle de cette shape metier.
-' EN: Returns whether the Registry owns this business shape lifecycle.
-'------------------------------------------------------------------------------
+' Limite l'index de réconciliation aux tâches, jalons, synthèses et ligne du jour ; les dépendances et commandes ne font pas partie de ce registre.
 Public Function GanttShapeRegistry_IsBusinessShapeName(ByVal shapeName As String) As Boolean
 
     GanttShapeRegistry_IsBusinessShapeName = _

@@ -1,17 +1,31 @@
 Attribute VB_Name = "mod_MigrationData"
 Option Explicit
 
+' Nom et mission : mod_MigrationData prépare, transfère et vérifie les données conservées lors d'une migration de classeur ProjectEngine.
+' Responsabilité : il possède la capture des entrées, formules WBS, historiques compatibles, finances, formats WBS et largeurs de colonnes à préserver.
+' Entrées : classeurs source et cible, version de schéma, tables physiques et paramètres reconnus.
+' Sorties : capture validée en mémoire, empreinte de contenu, données réécrites dans la cible et erreurs précises en cas de perte ou d'incompatibilité.
+' Interactions : le service Migration décide du déroulement, les schémas résolvent les colonnes, Settings traite les préférences et Finance gère son domaine enregistré.
+' Limites : il ne publie pas à lui seul une migration réussie et ne remplace pas les calculs dérivés ; l'empreinte de contenu ne couvre pas les formats, contrôlés séparément.
+
+
+
+' Délimite les colonnes d'entrée WBS à conserver, sans transporter les résultats calculés comme des saisies.
 Public Function MigrationData_WbsInputs() As Variant
     MigrationData_WbsInputs = Array("ID", "WBS", "TASK_NAME", "TASK_DESCRIPTION", "DISCIPLINE", "SUPPLIER", _
         "PROJECT", "CAL", "TASK_TYPE", "S", "COMMENTS", "PREDECESSORS_WBS", "WEIGHT_PERCENT", _
         "PROGRESS_PERCENT", "BASELINE_START", "BASELINE_DURATION", "ACTUAL_START", "ACTUAL_FINISH", "FORECAST_START", "FORECAST_FINISH")
 End Function
 
+
+' Définit les données de contraintes à reprendre, dont activation, dates et échéance.
 Public Function MigrationData_ConstraintInputs() As Variant
     MigrationData_ConstraintInputs = Array("ID", "START_CONSTRAINT_TYPE", "START_CONSTRAINT_DATE", _
         "FINISH_CONSTRAINT_TYPE", "FINISH_CONSTRAINT_DATE", "ACTIVE", "COMMENT", "DEADLINE")
 End Function
 
+
+' Recherche une table par son nom dans le classeur, refuse les doublons et signale l'absence lorsqu'elle est obligatoire pour le profil de migration.
 Public Function MigrationData_Table(ByVal wb As Workbook, ByVal name As String, Optional ByVal required As Boolean = True) As ListObject
     Dim ws As Worksheet, tbl As ListObject
     For Each ws In wb.Worksheets
@@ -25,6 +39,8 @@ Public Function MigrationData_Table(ByVal wb As Workbook, ByVal name As String, 
     If required And MigrationData_Table Is Nothing Then Migration_Reject "MIGRATION.PROFILE", name
 End Function
 
+
+' Reconnaît les champs des tables visibles dans les deux langues et l'ancien alias Package ; refuse les en-têtes inconnus ou ambigus avant toute copie.
 Public Function MigrationData_ColumnMap(ByVal tbl As ListObject) As Object
     If tbl.name = FIN_TABLE Or tbl.name = FIN_EXPENSES Then
         Set MigrationData_ColumnMap = SchemaBuildColumnKeyMap(tbl, tbl.name): Exit Function
@@ -60,6 +76,8 @@ Public Function MigrationData_ColumnMap(ByVal tbl As ListObject) As Object
     Set MigrationData_ColumnMap = result
 End Function
 
+
+' Capture les données migrables après contrôle de version, d'état d'import et de système de dates. Valide les entrées puis complète la capture avec formats, largeurs et empreinte de contenu.
 Public Function MigrationData_Read(ByVal source As Workbook, ByVal target As Workbook) As Object
     Dim snapshot As Object, tables As Object, block As Object, settings As Object
     Dim tableName As Variant, tbl As ListObject, targetTbl As ListObject, keys As Variant
@@ -140,6 +158,8 @@ Failed:
     Err.Raise errorNumber, "MigrationData_Read/" & phase, errorDescription
 End Function
 
+
+' Lit l'historique d'alarmes s'il est compatible ; une incompatibilité de validation le rend indisponible avec son diagnostic, sans masquer les autres erreurs techniques.
 Private Function MigrationData_ReadOptionalHistory(ByVal tbl As ListObject, ByVal keys As Variant) As Object
     Dim block As Object, diagnostic As String, number As Long, origin As String
     On Error GoTo Incompatible
@@ -158,6 +178,8 @@ Incompatible:
     Set MigrationData_ReadOptionalHistory = block
 End Function
 
+
+' Fournit les champs attendus des instantanés Dashboard ou, pour une autre table, l'ordre de ses en-têtes physiques.
 Private Function MigrationData_PhysicalKeys(ByVal tbl As ListObject) As Variant
     Dim keys() As Variant, i As Long
     If tbl.Name = "tbl_DASHBOARD_SNAPSHOTS" Then
@@ -171,6 +193,8 @@ Private Function MigrationData_PhysicalKeys(ByVal tbl As ListObject) As Variant
     MigrationData_PhysicalKeys = keys
 End Function
 
+
+' Extrait et compacte les lignes utiles d'une table en préservant les formules des entrées WBS. Refuse les formules ailleurs et complète les champs historiques explicitement pris en charge.
 Private Function MigrationData_ReadBlock(ByVal tbl As ListObject, ByVal keys As Variant, Optional ByVal wbs As Boolean = False) As Object
     Dim block As Object, map As Object, data As Variant, formulas As Variant, output() As Variant
     Dim r As Long, c As Long, n As Long, count As Long, key As String, Index As Long, value As Variant
@@ -287,6 +311,8 @@ Private Function MigrationData_ReadBlock(ByVal tbl As ListObject, ByVal keys As 
     Set MigrationData_ReadBlock = block
 End Function
 
+
+' Repère les cellules réellement porteuses de formules dans les entrées WBS pour conserver leur expression plutôt que leur seule valeur calculée.
 Private Function MigrationData_PrepareInputFormulas(ByVal tbl As ListObject, ByVal map As Object, ByVal keys As Variant, ByVal count As Long, ByRef formulas As Variant) As Object
     Dim result As Object, flags() As Boolean, columnRange As Range, area As Range
     Dim c As Long, r As Long, firstRow As Long, lastRow As Long, coverage As Variant
@@ -317,6 +343,8 @@ Private Function MigrationData_PrepareInputFormulas(ByVal tbl As ListObject, ByV
     Set MigrationData_PrepareInputFormulas = result
 End Function
 
+
+' Retrouve la formule préservée d'une cellule de capture, ou un texte vide si cette cellule n'en porte pas.
 Private Function MigrationData_Formula(ByVal block As Object, ByVal row As Long, ByVal column As Long) As String
     Dim identity As String, formulas As Object
     If Not block.exists("Formulas") Then Exit Function
@@ -325,6 +353,8 @@ Private Function MigrationData_Formula(ByVal block As Object, ByVal row As Long,
     If formulas.exists(identity) Then MigrationData_Formula = CStr(formulas(identity))
 End Function
 
+
+' Représente le contenu à comparer par sa formule si elle existe, sinon par sa valeur typée.
 Private Function MigrationData_ContentToken(ByVal block As Object, ByRef values As Variant, ByVal row As Long, ByVal column As Long) As String
     Dim formula As String
     formula = MigrationData_Formula(block, row, column)
@@ -336,6 +366,8 @@ Private Function MigrationData_ContentToken(ByVal block As Object, ByRef values 
 End Function
 
 
+
+' Résout la position d'un champ dans une capture de table et signale explicitement une clé absente.
 Public Function MigrationData_Index(ByVal block As Object, ByVal field As String) As Long
     Dim keys As Variant, i As Long
     keys = block("Keys")
@@ -345,6 +377,8 @@ Public Function MigrationData_Index(ByVal block As Object, ByVal field As String
     Err.Raise 5, "MigrationData_Index", field
 End Function
 
+
+' Vérifie identifiants WBS, rattachements des contraintes, types, calendriers, dates et registres historiques avant d'autoriser leur transfert.
 Private Sub MigrationData_Validate(ByVal snapshot As Object)
     Dim tables As Object, block As Object, ids As Object, wbsIds As Object, data As Variant
     Dim r As Long, c As Long, id As String, wbs As String, kind As String, field As Variant, seen As Object
@@ -391,6 +425,8 @@ Private Sub MigrationData_Validate(ByVal snapshot As Object)
     Next field
 End Sub
 
+
+' Contrôle l'identité et l'unicité des acquittements, instantanés ou alarmes, ainsi que les dates et états analytiques attendus selon le registre.
 Private Sub MigrationData_ValidateLedger(ByVal block As Object, ByVal tableName As String)
     Dim data As Variant, seen As Object, r As Long, id As String
     data = block("Values")
@@ -418,12 +454,16 @@ Private Sub MigrationData_ValidateLedger(ByVal block As Object, ByVal tableName 
     Next r
 End Sub
 
+
+' Accepte une date vide ou un numéro Excel dans la plage admise pour la migration, sans imposer ici une valeur entière.
 Private Sub MigrationData_Date(ByVal value As Variant, ByVal field As String)
     If IsEmpty(value) Or Len(CStr(value)) = 0 Then Exit Sub
     If Not IsNumeric(value) Then Migration_Reject "MIGRATION.INVALID", field
     If CDbl(value) < 1 Or CDbl(value) >= 2958466# Then Migration_Reject "MIGRATION.INVALID", field
 End Sub
 
+
+' Calcule une empreinte déterministe des contenus de tables, des paramètres retenus et du domaine financier, en tenant compte des formules WBS préservées.
 Public Function MigrationData_Digest(ByVal snapshot As Object) As String
     Dim parts() As String, tables As Object, block As Object, tableName As Variant
     Dim data As Variant, r As Long, c As Long, value As String, total As Long, n As Long
@@ -454,6 +494,8 @@ Public Function MigrationData_Digest(ByVal snapshot As Object) As String
     MigrationData_Digest = DeterministicDigest_SHA256Hex(Join(parts, ""))
 End Function
 
+
+' Encode une valeur vide, textuelle, booléenne ou numérique de manière stable pour les comparaisons et l'empreinte de migration.
 Private Function MigrationData_ValueToken(ByVal value As Variant) As String
     If IsEmpty(value) Then
         MigrationData_ValueToken = "S:"
@@ -468,6 +510,8 @@ Private Function MigrationData_ValueToken(ByVal value As Variant) As String
     End If
 End Function
 
+
+' Remplace les données des tables cibles par la capture, restaure les formules WBS et leurs formats puis les finances. Désactive temporairement la propagation automatique des formules de table et vérifie les nombres de lignes écrites.
 Public Sub MigrationData_Write(ByVal snapshot As Object, ByVal wb As Workbook)
     Dim tables As Object, block As Object, tableName As Variant, tbl As ListObject, map As Object
     Dim values As Variant, output() As Variant, keys As Variant, r As Long, c As Long, n As Long
@@ -529,6 +573,8 @@ Failed:
     Err.Raise errorNumber, errorSource, errorDescription
 End Sub
 
+
+' Compare les contenus relus par identité de ligne, les préférences, les finances et les formats capturés. L'ajout ou la mise à jour de l'acquittement d'accueil n'est toléré que si l'appelant l'autorise.
 Public Sub MigrationData_VerifyPreserved(ByVal expected As Object, ByVal actual As Object, Optional ByVal allowWelcomeAck As Boolean = False)
     Dim name As Variant, before As Object, after As Object, rows As Object
     Dim a As Variant, b As Variant, keys As Variant, r As Long, c As Long, targetRow As Long, identity As String
@@ -587,6 +633,8 @@ Public Sub MigrationData_VerifyPreserved(ByVal expected As Object, ByVal actual 
     If expected.exists("ColumnWidths") Then MigrationData_VerifyColumnWidths expected("ColumnWidths"), actual("ColumnWidths")
 End Sub
 
+
+' Résout les champs dont les largeurs doivent être conservées, en utilisant la reconnaissance spécifique des titres financiers lorsque nécessaire.
 Private Function MigrationData_WidthColumns(ByVal tbl As ListObject) As Object
     If tbl.name = FIN_TABLE Or tbl.name = FIN_EXPENSES Then
         Set MigrationData_WidthColumns = Finance_Map(tbl)
@@ -595,6 +643,8 @@ Private Function MigrationData_WidthColumns(ByVal tbl As ListObject) As Object
     End If
 End Function
 
+
+' Capture les largeurs positives des colonnes WBS, contraintes et finances, ainsi que celles de la synthèse financière lorsqu'elle existe.
 Private Function MigrationData_ReadColumnWidths(ByVal wb As Workbook) As Object
     Dim result As Object, widths As Object, map As Object, tbl As ListObject, ws As Worksheet
     Dim tableName As Variant, key As Variant, width As Double, i As Long, keys As Variant
@@ -631,6 +681,8 @@ Private Function MigrationData_ReadColumnWidths(ByVal wb As Workbook) As Object
     Set MigrationData_ReadColumnWidths = result
 End Function
 
+
+' Rétablit les largeurs capturées sur les champs de la cible en conservant leur état masqué et en évitant les écritures inutiles.
 Public Sub MigrationData_ApplyColumnWidths(ByVal snapshot As Object, ByVal wb As Workbook)
     Dim bundle As Object, widths As Object, map As Object, tbl As ListObject, ws As Worksheet
     Dim owner As Variant, key As Variant, target As Range, wasHidden As Boolean
@@ -662,6 +714,8 @@ Public Sub MigrationData_ApplyColumnWidths(ByVal snapshot As Object, ByVal wb As
     Next owner
 End Sub
 
+
+' Vérifie que les propriétaires et champs capturés existent encore et que leurs largeurs restent dans la tolérance prévue.
 Private Sub MigrationData_VerifyColumnWidths(ByVal expected As Object, ByVal actual As Object)
     Dim owner As Variant, key As Variant, before As Object, after As Object
     For Each owner In expected.keys
@@ -675,6 +729,8 @@ Private Sub MigrationData_VerifyColumnWidths(ByVal expected As Object, ByVal act
 End Sub
 
 ' Formats travel with the existing input schema and task ID, never whole rows.
+
+' Capture par identifiant de tâche les propriétés de présentation des entrées WBS, en réutilisant les profils des cellules de même contexte de style.
 Private Function MigrationData_ReadWbsFormats(ByVal tbl As ListObject) As Object
     Dim result As Object, map As Object, rows As Object, key As Variant, data As Variant
     Dim styles As Object, styleIds As Variant, styleId As String, p As Variant, r As Long, identity As String
@@ -707,6 +763,8 @@ Private Function MigrationData_ReadWbsFormats(ByVal tbl As ListObject) As Object
     Set MigrationData_ReadWbsFormats = result
 End Function
 
+
+' Distingue un style selon ses voisins pour ne pas réutiliser à tort un profil sur les bords d'une zone mise en forme.
 Private Function MigrationData_StyleContext(ByRef ids As Variant, ByVal row As Long, ByVal column As Long) As String
     Dim result As String
     result = CStr(ids(row, column))
@@ -718,6 +776,8 @@ Private Function MigrationData_StyleContext(ByRef ids As Variant, ByVal row As L
     MigrationData_StyleContext = result
 End Function
 
+
+' Lit en une fois les styles de la plage WBS depuis son export XML, en respectant les styles hérités des lignes et colonnes et en isolant les cellules à mise en forme interne.
 Private Function MigrationData_WbsStyleIds(ByVal cells As Range) As Variant
     Dim doc As Object, table As Object, node As Object, cell As Object
     Dim ids() As String, columns() As String, r As Long, c As Long, i As Long, span As Long
@@ -764,6 +824,8 @@ Private Function MigrationData_WbsStyleIds(ByVal cells As Range) As Variant
     MigrationData_WbsStyleIds = ids
 End Function
 
+
+' Lit un attribut de style XML et utilise la valeur héritée fournie lorsque l'attribut est absent ou vide.
 Private Function MigrationData_StyleAttribute(ByVal node As Object, ByVal key As String, ByVal defaultValue As String) As String
     Dim value As Variant
     value = node.getAttribute("ss:" & key)
@@ -776,6 +838,8 @@ Private Function MigrationData_StyleAttribute(ByVal node As Object, ByVal key As
     End If
 End Function
 
+
+' Capture police, remplissage et bordures utiles à la préservation WBS, normalise les propriétés sans effet et refuse une mise en forme de caractères hétérogène.
 Private Function MigrationData_FormatProfile(ByVal cells As Range) As Variant
     ' Font 0..2, fill 3..7, six borders 8..31, then bold/italic/font name 32..34.
     Dim p(0 To 34) As Variant, f As font, fill As Interior, edge As border
@@ -810,6 +874,8 @@ Private Function MigrationData_FormatProfile(ByVal cells As Range) As Variant
     MigrationData_FormatProfile = p
 End Function
 
+
+' Détermine si un profil peut être appliqué à plusieurs lignes ensemble sans altérer ses diagonales ni ses bordures horizontales.
 Private Function MigrationData_FormatCanGroup(ByVal p As Variant) As Boolean
     Dim j As Long
     If p(8) <> xlLineStyleNone Or p(12) <> xlLineStyleNone Then Exit Function
@@ -819,6 +885,8 @@ Private Function MigrationData_FormatCanGroup(ByVal p As Variant) As Boolean
     MigrationData_FormatCanGroup = True
 End Function
 
+
+' Représente les propriétés d'un profil de présentation pour repérer les suites de cellules identiques à traiter en bloc.
 Private Function MigrationData_FormatToken(ByVal p As Variant) As String
     Dim i As Long, result As String
     For i = LBound(p) To UBound(p)
@@ -827,6 +895,8 @@ Private Function MigrationData_FormatToken(ByVal p As Variant) As String
     MigrationData_FormatToken = result
 End Function
 
+
+' Rétablit les profils WBS par identifiant de tâche, en regroupant les lignes consécutives lorsque leurs bordures permettent une application commune.
 Private Sub MigrationData_WriteWbsFormats(ByVal formats As Object, ByVal tbl As ListObject)
     Dim map As Object, rows As Object, data As Variant, key As Variant
     Dim r As Long, last As Long, identity As String, p As Variant, nextProfile As Variant, token As String
@@ -856,6 +926,8 @@ Private Sub MigrationData_WriteWbsFormats(ByVal formats As Object, ByVal tbl As 
     Next key
 End Sub
 
+
+' Applique un profil capturé à une plage, y compris les bordures intérieures nécessaires lorsqu'elle couvre plusieurs lignes.
 Private Sub MigrationData_ApplyFormat(ByVal cells As Range, ByVal p As Variant)
     Dim axes As Variant, edge As border, i As Long, at As Long
     With cells.font
@@ -883,6 +955,8 @@ Private Sub MigrationData_ApplyFormat(ByVal cells As Range, ByVal p As Variant)
     Next i
 End Sub
 
+
+' Compare les propriétés capturées pour chaque champ et identifiant WBS et situe précisément la première différence constatée.
 Private Sub MigrationData_VerifyWbsFormats(ByVal expected As Object, ByVal actual As Object)
     Dim key As Variant, identity As Variant, rows As Object, result As Object, a As Variant, b As Variant, i As Long
     For Each key In expected.keys
@@ -900,6 +974,8 @@ Private Sub MigrationData_VerifyWbsFormats(ByVal expected As Object, ByVal actua
     Next key
 End Sub
 
+
+' Lit les finances selon la version source : domaine enregistré récent, anciennes tables financières ou domaine initial vide. Écarte les résultats dérivés historiques qui ne doivent pas être repris comme entrées.
 Private Function MigrationData_ReadFinance(ByVal wb As Workbook, ByVal version As Long) As Object
     Dim result As Object, rows As Collection, expenses As Collection, d As Object, graph As Object
     Set result = CreateObject("Scripting.Dictionary")
@@ -928,6 +1004,8 @@ Private Function MigrationData_ReadFinance(ByVal wb As Workbook, ByVal version A
     Set MigrationData_ReadFinance = result
 End Function
 
+
+' Enregistre le domaine financier dans la cible, reconstitue ses vues et restaure devise, vocabulaire et langue ; actualise la présentation si la cible est le classeur exécutant le code.
 Private Sub MigrationData_WriteFinance(ByVal bundle As Object, ByVal wb As Workbook)
     Dim ws As Worksheet, graph As Object, rows As Collection, expenses As Collection, emptyRows As New Collection
     Set ws = wb.Worksheets("FINANCE"): ws.Unprotect
@@ -948,10 +1026,14 @@ Private Sub MigrationData_WriteFinance(ByVal bundle As Object, ByVal wb As Workb
     End If
 End Sub
 
+
+' Réunit vocabulaire, langue et contenu du domaine financier pour vérifier que les entrées financières ont été préservées.
 Private Function MigrationData_FinanceToken(ByVal bundle As Object) As String
     MigrationData_FinanceToken = CStr(bundle("Vocabulary")) & "|" & CStr(bundle("Language")) & "|" & FinanceStore_Token(bundle("Domain"))
 End Function
 
+
+' Choisit l'identité stable d'une ligne selon sa table : tâche, instantané, événement ou combinaison définissant un acquittement.
 Private Function MigrationData_RowIdentity(ByVal block As Object, ByRef data As Variant, ByVal row As Long, ByVal tableName As String) As String
     Select Case tableName
         Case "tbl_WBS", "tbl_CONSTRAINTS"

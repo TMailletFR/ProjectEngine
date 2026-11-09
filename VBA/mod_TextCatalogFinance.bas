@@ -1,6 +1,16 @@
 Attribute VB_Name = "mod_TextCatalogFinance"
 Option Explicit
 
+' Nom et mission : mod_TextCatalogFinance fournit les textes français et anglais du domaine financier.
+' Responsabilité : définit les libellés, aides et diagnostics Finance, avec les variantes de vocabulaire débutant et expert des colonnes.
+' Entrées : aucune donnée financière de projet ; les définitions sont déclarées dans ce composant.
+' Sorties : tableau de clés stables et de leurs textes anglais et français destiné au catalogue commun.
+' Interactions : alimente TextCatalog, consulté par les services, tableaux et formulaires Finance pour composer leur présentation.
+' Limites : ne choisit pas la langue active et ne calcule ni budgets ni dépenses ; les règles mentionnées dans les aides restent appliquées par les services Finance.
+
+
+
+' Rassemble les textes Finance de commandes, validations, aides et colonnes, dont les variantes débutant ou expert, sans lire ni modifier les données financières.
 Public Function TextCatalogFinance_Definitions() As Variant
     Dim defs As New Collection, fields As Variant, en As Variant, fr As Variant, ee As Variant, fe As Variant
     Dim i As Long, result() As Variant, key As Variant
@@ -175,8 +185,8 @@ Public Function TextCatalogFinance_Definitions() As Variant
     Add defs, "HELP.BUDGET", "Optional input: planned amount for this activity, in the selected currency. Non-negative, up to two decimal places. Blank = unknown; zero = declared zero. Example: 12000.50. Not derived from Progress or Weight.", "Saisie optionnelle : montant prévu pour cette activité, dans la devise choisie. Positif ou nul, deux décimales maximum. Vide = inconnu ; zéro = zéro déclaré. Exemple : 12000,50. Jamais déduit de l'avancement ou du poids."
     Add defs, "HELP.PROFILE", "Input with a Linear default. Start: all budget in the start month. End: all in the finish month. Linear: distributed over calendar days between calculated dates, inclusive, then summed by month. Milestone/one day: all in that month. No currency conversion.", "Saisie avec Linéaire par défaut. Début : tout le budget au mois de démarrage. Fin : tout au mois de fin. Linéaire : prorata des jours calendaires entre dates calculées incluses, regroupé par mois. Jalon/un jour : tout sur ce mois. Aucune conversion de devise."
     Add defs, "HELP.ACTUAL", "Automatic: signed sum of confirmed dated expenses for this activity. Use Manage expenses; negative credit notes are allowed. Blank = no recorded expense, not a declared zero. No deduction from physical progress.", "Automatique : somme signée des dépenses datées confirmées de l'activité. Utilisez Gérer les dépenses ; les avoirs négatifs sont permis. Vide = aucune dépense renseignée, pas un zéro déclaré. Aucun lien de calcul avec l'avancement."
-    Add defs, "HELP.ETC", "Optional input: your estimate of future spending still required. Non-negative, up to two decimals. Blank = unknown. It is NOT automatically budget minus actual cost. Example: 4500.", "Saisie optionnelle : votre estimation des dépenses futures encore nécessaires. Positive ou nulle, deux décimales maximum. Vide = inconnu. Ce n'est PAS automatiquement le budget moins le réalisé. Exemple : 4500."
-    Add defs, "HELP.EAC", "Automatic: recorded cost + estimated remaining cost, only when both are known. English expert acronym EAC means Estimate at Completion. Not inferred from physical progress.", "Automatique : coût constaté + reste à dépenser estimé, seulement si les deux sont connus. Terme anglais : Estimate at Completion (EAC). Jamais déduit de l'avancement physique."
+    Add defs, "HELP.ETC", "Optional input: your estimate of future spending still required, up to two decimals. Negative adjustments are accepted. Blank = unknown and stays blank. It is NOT automatically budget minus actual cost. Example: 4500.", "Saisie optionnelle : votre estimation des dépenses futures encore nécessaires, deux décimales maximum. Les ajustements négatifs sont acceptés. Vide = inconnu et reste vide. Ce n'est PAS automatiquement le budget moins le réalisé. Exemple : 4500."
+    Add defs, "HELP.EAC", "Automatic: recorded cost + estimated remaining cost. A missing component counts as zero in this calculation only; EAC stays blank when both are blank. English acronym: Estimate at Completion. Not inferred from physical progress.", "Automatique : coût constaté + reste à dépenser estimé. Une composante vide vaut zéro pour ce calcul uniquement ; EAC reste vide si les deux sont vides. Terme anglais : Estimate at Completion. Jamais déduit de l'avancement physique."
     Add defs, "HELP.VARIANCE", "Automatic: estimated final cost minus budget, only when both are known. Positive = expected overrun; negative = expected saving. Blank = insufficient inputs.", "Automatique : coût final estimé moins budget, seulement si les deux sont connus. Positif = dépassement prévu ; négatif = économie prévue. Vide = données insuffisantes."
     Add defs, "HELP.DIAGNOSTIC", "Automatic at Finance refresh: explains a budget not distributed because dates are missing/invalid, or recorded spending above budget. Blank = none of these warnings; it is not a freshness certificate.", "Automatique à l'actualisation Finance : explique un budget non réparti faute de dates valides, ou un coût constaté supérieur au budget. Vide = aucun de ces avertissements ; ce n'est pas une certification de fraîcheur."
     Add defs, "HELP.TASK_TYPE", "Hidden technical projection retained for compatibility. No manual input.", "Projection technique masquée conservée pour compatibilité. Aucune saisie manuelle."
@@ -204,6 +214,8 @@ Public Function TextCatalogFinance_Definitions() As Variant
     TextCatalogFinance_Definitions = result
 End Function
 
+
+' Ajoute au jeu de définitions une clé préfixée FINANCE avec ses deux traductions afin de conserver une convention commune de nommage.
 Private Sub Add(ByVal defs As Collection, ByVal key As String, ByVal en As String, ByVal fr As String)
     defs.Add Array("FINANCE." & key, en, fr)
 End Sub

@@ -1,27 +1,15 @@
 Attribute VB_Name = "mod_SCurveDiagnosticsService"
 Option Explicit
 
-'===============================================================================
-' MODULE : mod_SCurveDiagnosticsService
-' DOMAINE / DOMAIN : S-Curve
-'
-' FR
-' Possede le workflow specialise indique par son nom et expose ses contrats stables.
-' Ne possede pas les domaines appeles en dependance.
-'
-' EN
-' Owns the named specialized workflow and exposes its stable contracts.
-' Does not own the domains it calls as dependencies.
-'
-' CONTRATS / CONTRACTS : SCurve_AddConsoleMessage, SCurve_AddGroupedMessage, SCurve_LogGroupedWarningEvents
-' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : Aucun / None
-'===============================================================================
+' Nom et mission : mod_SCurveDiagnosticsService prépare les diagnostics des courbes en S pour la console et l'historique.
+' Responsabilité : compose messages simples ou groupés, journalise les avertissements par tâche et rassemble leurs références d'acquittement.
+' Entrées : clés de textes, sévérité, identifiants concernés, correspondance WBS et éventuels reçus d'historique.
+' Sorties : messages ajoutés à la collection appelante, événements journalisés et jetons d'acquittement.
+' Interactions : réutilise TextCatalog, PlanningMessageText, les constructeurs CalcBridge et le journal commun EventHistory.
+' Limites : ne décide pas quelles tâches sont admissibles aux courbes et ne modifie ni poids ni dates ; ces règles restent dans le moteur SCurve.
 
 
-'------------------------------------------------------------------------------
-' FR: Ajoute un message console S-Curve simple sans modifier la logique de calcul.
-' EN: Adds a simple S-Curve console message without changing calculation logic.
-'------------------------------------------------------------------------------
+' Ajoute à la collection de l'appelant un diagnostic traduit de courbe en S avec ses arguments et son éventuelle identité d'événement.
 Public Sub SCurve_AddConsoleMessage( _
     ByVal consoleMessages As Collection, _
     ByVal msgType As String, _
@@ -40,10 +28,7 @@ Public Sub SCurve_AddConsoleMessage( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute un diagnostic S-Curve groupe avec contexte ID/WBS et ACK eventuel.
-' EN: Adds a grouped S-Curve diagnostic with ID/WBS context and optional ACK.
-'------------------------------------------------------------------------------
+' Confie au constructeur commun un diagnostic regroupant les tâches concernées, leur WBS et les références d'acquittement ; n'ajoute rien pour un groupe vide.
 Public Sub SCurve_AddGroupedMessage( _
     ByVal consoleMessages As Collection, _
     ByVal msgType As String, _
@@ -63,10 +48,7 @@ Public Sub SCurve_AddGroupedMessage( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Journalise les warnings S-Curve groupes et retourne les tokens ACK.
-' EN: Logs grouped S-Curve warnings and returns ACK tokens.
-'------------------------------------------------------------------------------
+' Journalise un avertissement bilingue par tâche avec identité stable, conserve éventuellement son reçu et retourne les jetons nécessaires à l'acquittement du groupe.
 Public Function SCurve_LogGroupedWarningEvents( _
     ByVal idsDict As Object, _
     ByVal idToWbs As Object, _
@@ -129,11 +111,7 @@ Public Function SCurve_LogGroupedWarningEvents( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit la collection S Curve Diagnostics Build Inline List a partir des donnees fournies par l'appelant.
-' EN: Builds the S Curve Diagnostics Build Inline List collection from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Compose une liste abrégée d'identifiants et indique combien d'éléments supplémentaires ne sont pas affichés.
 Private Function SCurveDiagnostics_BuildInlineList(ByVal idsDict As Object, ByVal maxItems As Long) As String
 
     Dim result As String
@@ -163,11 +141,7 @@ Private Function SCurveDiagnostics_BuildInlineList(ByVal idsDict As Object, ByVa
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit la collection S Curve Diagnostics Build Inline WBS List a partir des donnees fournies par l'appelant.
-' EN: Builds the S Curve Diagnostics Build Inline WBS List collection from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Compose une liste abrégée de codes WBS pour les identifiants concernés, avec un tiret pour une correspondance manquante et le nombre d'éléments omis.
 Private Function SCurveDiagnostics_BuildInlineWBSList(ByVal idsDict As Object, ByVal idToWbs As Object, ByVal maxItems As Long) As String
 
     Dim result As String

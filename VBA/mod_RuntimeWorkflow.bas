@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_RuntimeWorkflow"
 Option Explicit
 
+' Nom et mission : mod_RuntimeWorkflow suit l'emboîtement des opérations de planning et leurs résultats de commande.
+' Responsabilité : possède la pile des contextes, les messages d'affichage différé, les modes d'affichage et les bilans successifs des commandes exécutées.
+' Entrées : débuts et fins d'opérations, gravités observées, changements de saisie et collections de messages à différer.
+' Sorties : identifiants de contexte, dernier résultat de commande, indications d'affichage et messages différés remis à l'appelant.
+' Interactions : vérifie l'autorisation de schéma, informe le suivi du déplacement Gantt en fin d'opération et déclenche la projection d'historique en attente.
+' Limites : ne calcule ni dates ni diagnostics ; l'autorisation générale d'affichage reste permissive et le report vers l'opération racine concerne des commandes précises.
+
+
 '===============================================================================
-' MODULE : mod_RuntimeWorkflow
 ' DOMAINE / DOMAIN : Runtime Workflow
 '
 ' FR
@@ -29,6 +36,8 @@ Private mCommandResults As Object
 Private mCommandSequence As Long
 
 ' Terminal receipts belong to the execution owner, not to tutorial pagination.
+
+' Empile un bilan de commande en cours avec un identifiant séquentiel, sans avertissement et avec des entrées déclarées courantes.
 Public Function WorkflowCommand_Begin(ByVal command As String) As Long
     Dim receipt As Object
     If mCommandRuns Is Nothing Then Set mCommandRuns = New Collection
@@ -44,6 +53,8 @@ Public Function WorkflowCommand_Begin(ByVal command As String) As Long
     WorkflowCommand_Begin = mCommandSequence
 End Function
 
+
+' Marque les derniers résultats enregistrés comme antérieurs à une modification des entrées.
 Public Sub WorkflowCommand_InputsChanged()
     Dim key As Variant
     If mCommandResults Is Nothing Then Exit Sub
@@ -52,6 +63,8 @@ Public Sub WorkflowCommand_InputsChanged()
     Next key
 End Sub
 
+
+' Reporte un arrêt ou un avertissement sur toutes les commandes actuellement imbriquées pour que le parent ne perde pas ce résultat.
 Public Sub WorkflowCommand_Observe(ByVal severity As String)
     Dim receipt As Object
     If mCommandRuns Is Nothing Then Exit Sub
@@ -63,6 +76,8 @@ Public Sub WorkflowCommand_Observe(ByVal severity As String)
     Next receipt
 End Sub
 
+
+' Fait observer aux commandes en cours la gravité de chaque message de la collection fournie.
 Public Sub WorkflowCommand_ObserveMessages(ByVal messages As Collection)
     Dim item As Variant
     If messages Is Nothing Then Exit Sub
@@ -73,6 +88,8 @@ Public Sub WorkflowCommand_ObserveMessages(ByVal messages As Collection)
     Next item
 End Sub
 
+
+' Clôt le bilan appartenant au sommet de pile, détermine son résultat et le mémorise par commande. Propage un échec ou un avertissement aux commandes parentes.
 Public Sub WorkflowCommand_End(ByVal runId As Long, ByVal completed As Boolean, _
                                Optional ByVal failure As String = "")
     Dim receipt As Object, parent As Object
@@ -100,6 +117,8 @@ Public Sub WorkflowCommand_End(ByVal runId As Long, ByVal completed As Boolean, 
     Next parent
 End Sub
 
+
+' Retourne le dernier bilan d'une commande, ou le plus récent parmi elle et une commande équivalente, avec son statut et la validité des entrées.
 Public Function WorkflowCommand_LastResult(ByVal command As String, Optional ByVal equivalentCommand As String = "") As Variant
     Dim receipt As Object, equivalentReceipt As Object
     WorkflowCommand_LastResult = Array(0&, command, "NONE", False)
@@ -121,10 +140,7 @@ Public Function WorkflowCommand_LastResult(ByVal command As String, Optional ByV
     WorkflowCommand_LastResult = Array(CLng(receipt("RunId")), command, CStr(receipt("Status")), CBool(receipt("InputsCurrent")))
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Ouvre le cycle de traitement Planning Workflow.
-' EN: Begins the Planning Workflow processing cycle.
-'------------------------------------------------------------------------------
+' Crée et empile un contexte relié à son parent et à sa racine ; la première opération devient responsable de l'affichage racine.
 Public Function BeginPlanningWorkflow(Optional ByVal sourceProcedure As String = "") As String
 
     Dim ctx As Object
@@ -174,10 +190,7 @@ Public Function BeginPlanningWorkflow(Optional ByVal sourceProcedure As String =
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Ferme le cycle de traitement Planning Workflow.
-' EN: Ends the Planning Workflow processing cycle.
-'------------------------------------------------------------------------------
+' Dépile l'opération courante ; à la sortie de la racine, réconcilie la surveillance Gantt et projette l'historique en attente.
 Public Sub EndPlanningWorkflow()
 
     EnsurePlanningWorkflowStack
@@ -200,10 +213,7 @@ Public Sub EndPlanningWorkflow()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Vide ou reinitialise Planning Workflow Context.
-' EN: Clears or resets Planning Workflow Context.
-'------------------------------------------------------------------------------
+' Vide la pile, les messages différés et les niveaux de modes d'affichage sans réinitialiser les bilans de commandes.
 Private Sub ClearPlanningWorkflowContext()
 
     Set gPlanningWorkflowStack = New Collection
@@ -214,20 +224,14 @@ Private Sub ClearPlanningWorkflowContext()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ouvre le cycle de traitement Planning Workflow Stop Only Display.
-' EN: Begins the Planning Workflow Stop Only Display processing cycle.
-'------------------------------------------------------------------------------
+' Entre dans un niveau où la console doit limiter l'affichage aux messages bloquants.
 Public Sub BeginPlanningWorkflowStopOnlyDisplay()
 
     gPlanningWorkflowStopOnlyDisplayDepth = gPlanningWorkflowStopOnlyDisplayDepth + 1
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ferme le cycle de traitement Planning Workflow Stop Only Display.
-' EN: Ends the Planning Workflow Stop Only Display processing cycle.
-'------------------------------------------------------------------------------
+' Quitte un niveau d'affichage limité aux arrêts sans laisser son compteur devenir négatif.
 Public Sub EndPlanningWorkflowStopOnlyDisplay()
 
     If gPlanningWorkflowStopOnlyDisplayDepth > 0 Then
@@ -236,30 +240,21 @@ Public Sub EndPlanningWorkflowStopOnlyDisplay()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Indique si Planning Workflow Stop Only Display est vrai pour le contexte courant.
-' EN: Returns whether Planning Workflow Stop Only Display is true for the current context.
-'------------------------------------------------------------------------------
+' Indique si au moins une demande imbriquée limite encore l'affichage aux arrêts.
 Public Function IsPlanningWorkflowStopOnlyDisplay() As Boolean
 
     IsPlanningWorkflowStopOnlyDisplay = (gPlanningWorkflowStopOnlyDisplayDepth > 0)
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Ouvre le cycle de traitement Planning Workflow Final Display.
-' EN: Begins the Planning Workflow Final Display processing cycle.
-'------------------------------------------------------------------------------
+' Ouvre une phase d'affichage final qui dispense du report habituel vers la racine.
 Public Sub BeginPlanningWorkflowFinalDisplay()
 
     gPlanningWorkflowFinalDisplayDepth = gPlanningWorkflowFinalDisplayDepth + 1
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ferme le cycle de traitement Planning Workflow Final Display.
-' EN: Ends the Planning Workflow Final Display processing cycle.
-'------------------------------------------------------------------------------
+' Ferme un niveau de phase d'affichage final en protégeant le compteur contre les sorties surnuméraires.
 Public Sub EndPlanningWorkflowFinalDisplay()
 
     If gPlanningWorkflowFinalDisplayDepth > 0 Then
@@ -268,21 +263,14 @@ Public Sub EndPlanningWorkflowFinalDisplay()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Indique si Planning Workflow Final Display est vrai pour le contexte courant.
-' EN: Returns whether Planning Workflow Final Display is true for the current context.
-'------------------------------------------------------------------------------
+' Indique si une phase d'affichage final est encore active.
 Public Function IsPlanningWorkflowFinalDisplay() As Boolean
 
     IsPlanningWorkflowFinalDisplay = (gPlanningWorkflowFinalDisplayDepth > 0)
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Reinitialise Reset Planning Workflow Context Safe dans le perimetre possede par le composant.
-' EN: Resets Reset Planning Workflow Context Safe within the state owned by the component.
-'------------------------------------------------------------------------------
-
+' Trace la raison d'une remise à zéro puis abandonne les contextes et messages différés devenus incohérents.
 Public Sub ResetPlanningWorkflowContextSafe(Optional ByVal reason As String = "")
 
     TracePlanningWorkflow "Reset workflow context. Reason: " & Trim$(reason)
@@ -290,10 +278,7 @@ Public Sub ResetPlanningWorkflowContextSafe(Optional ByVal reason As String = ""
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree Planning Workflow Started si necessaire.
-' EN: Ensures or creates Planning Workflow Started when needed.
-'------------------------------------------------------------------------------
+' Exige un classeur autorisé à l'écriture et ouvre un contexte seulement s'il n'en existe pas ; le résultat indique à l'appelant s'il doit en assurer la fermeture.
 Public Function EnsurePlanningWorkflowStarted(Optional ByVal sourceProcedure As String = "") As Boolean
 
     WorkbookSchema_RequireWritable
@@ -311,10 +296,7 @@ Public Function EnsurePlanningWorkflowStarted(Optional ByVal sourceProcedure As 
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si Planning Workflow Active est vrai pour le contexte courant.
-' EN: Returns whether Planning Workflow Active is true for the current context.
-'------------------------------------------------------------------------------
+' Vérifie et répare au besoin la pile avant d'indiquer si une opération de planning est active.
 Public Function IsPlanningWorkflowActive() As Boolean
 
     EnsurePlanningWorkflowStack
@@ -325,10 +307,7 @@ Public Function IsPlanningWorkflowActive() As Boolean
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne Current Planning Workflow depuis le contexte runtime workflow.
-' EN: Returns Current Planning Workflow from the runtime workflow context.
-'------------------------------------------------------------------------------
+' Récupère le contexte au sommet d'une pile contrôlée, ou Nothing lorsqu'aucune opération n'est active.
 Private Function GetCurrentPlanningWorkflow() As Object
 
     EnsurePlanningWorkflowStack
@@ -344,10 +323,7 @@ Private Function GetCurrentPlanningWorkflow() As Object
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Valide Planning Workflow Stack et signale les incoherences detectees.
-' EN: Validates Planning Workflow Stack and reports detected inconsistencies.
-'------------------------------------------------------------------------------
+' Contrôle la continuité des profondeurs, des parents et de la racine pour tous les contextes empilés.
 Private Function ValidatePlanningWorkflowStack() As Boolean
 
     Dim i As Long
@@ -390,10 +366,7 @@ Private Function ValidatePlanningWorkflowStack() As Boolean
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si Root Planning Workflow est vrai pour le contexte courant.
-' EN: Returns whether Root Planning Workflow is true for the current context.
-'------------------------------------------------------------------------------
+' Indique si l'opération courante est racine ; l'absence de contexte est également considérée comme un appel racine.
 Public Function IsRootPlanningWorkflow() As Boolean
 
     Dim ctx As Object
@@ -407,20 +380,14 @@ Public Function IsRootPlanningWorkflow() As Boolean
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne Planning Workflow Display Owner Id depuis le contexte runtime workflow.
-' EN: Returns Planning Workflow Display Owner Id from the runtime workflow context.
-'------------------------------------------------------------------------------
+' Expose l'identifiant mémorisé comme responsable de l'affichage de l'opération racine.
 Private Function GetPlanningWorkflowDisplayOwnerId() As String
 
     GetPlanningWorkflowDisplayOwnerId = gPlanningWorkflowDisplayOwnerId
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si Current Workflow Display est vrai pour le contexte courant.
-' EN: Returns whether Current Workflow Display is true for the current context.
-'------------------------------------------------------------------------------
+' Autorise toujours l'affichage à ce stade et trace les demandes sans contexte ou venant d'un enfant ; n'impose pas une exclusivité de la racine.
 Public Function CanCurrentWorkflowDisplay(Optional ByVal sourceProcedure As String = "") As Boolean
 
     Dim ctx As Object
@@ -446,10 +413,7 @@ Public Function CanCurrentWorkflowDisplay(Optional ByVal sourceProcedure As Stri
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si Should Defer Current Workflow Display To Root est vrai pour le contexte courant.
-' EN: Returns whether Should Defer Current Workflow Display To Root is true for the current context.
-'------------------------------------------------------------------------------
+' Reporte l'affichage pour Run_Full_Update ou les enfants de Run_Gantt_Lock_Changes, sauf pendant la phase d'affichage final.
 Public Function ShouldDeferCurrentWorkflowDisplayToRoot(Optional ByVal sourceProcedure As String = "") As Boolean
 
     Dim ctx As Object
@@ -478,11 +442,7 @@ Public Function ShouldDeferCurrentWorkflowDisplayToRoot(Optional ByVal sourcePro
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Traite la collection Defer Planning Workflow Display Messages sans modifier les donnees d'entree.
-' EN: Handles the Defer Planning Workflow Display Messages collection without mutating input data.
-'------------------------------------------------------------------------------
-
+' Ajoute les messages fournis à la file d'affichage différé sans les copier ni les journaliser.
 Public Sub DeferPlanningWorkflowDisplayMessages(ByVal messages As Collection)
 
     Dim item As Variant
@@ -498,11 +458,7 @@ Public Sub DeferPlanningWorkflowDisplayMessages(ByVal messages As Collection)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Traite la collection Drain Planning Workflow Deferred Display Messages sans modifier les donnees d'entree.
-' EN: Handles the Drain Planning Workflow Deferred Display Messages collection without mutating input data.
-'------------------------------------------------------------------------------
-
+' Transfère les messages différés à la collection de l'appelant puis vide la file d'attente.
 Public Sub DrainPlanningWorkflowDeferredDisplayMessages(ByVal targetMessages As Collection)
 
     Dim item As Variant
@@ -520,10 +476,7 @@ Public Sub DrainPlanningWorkflowDeferredDisplayMessages(ByVal targetMessages As 
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne Current Planning Workflow Id depuis le contexte runtime workflow.
-' EN: Returns Current Planning Workflow Id from the runtime workflow context.
-'------------------------------------------------------------------------------
+' Fournit l'identifiant de l'opération courante ou un texte vide hors opération.
 Public Function GetCurrentPlanningWorkflowId() As String
 
     Dim ctx As Object
@@ -537,10 +490,7 @@ Public Function GetCurrentPlanningWorkflowId() As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne Current Planning Root Workflow Id depuis le contexte runtime workflow.
-' EN: Returns Current Planning Root Workflow Id from the runtime workflow context.
-'------------------------------------------------------------------------------
+' Fournit l'identifiant racine partagé par les opérations imbriquées pour relier leurs traces.
 Public Function GetCurrentPlanningRootWorkflowId() As String
 
     Dim ctx As Object
@@ -554,10 +504,7 @@ Public Function GetCurrentPlanningRootWorkflowId() As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne Current Planning Workflow Depth depuis le contexte runtime workflow.
-' EN: Returns Current Planning Workflow Depth from the runtime workflow context.
-'------------------------------------------------------------------------------
+' Donne le niveau d'imbrication courant, avec zéro lorsqu'aucune opération n'est active.
 Public Function GetCurrentPlanningWorkflowDepth() As Long
 
     Dim ctx As Object
@@ -571,10 +518,7 @@ Public Function GetCurrentPlanningWorkflowDepth() As Long
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne Root Planning Workflow depuis le contexte runtime workflow.
-' EN: Returns Root Planning Workflow from the runtime workflow context.
-'------------------------------------------------------------------------------
+' Récupère le premier contexte de la pile, qui représente l'opération englobante.
 Private Function GetRootPlanningWorkflow() As Object
 
     EnsurePlanningWorkflowStack
@@ -586,10 +530,7 @@ Private Function GetRootPlanningWorkflow() As Object
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree Planning Workflow Stack si necessaire.
-' EN: Ensures or creates Planning Workflow Stack when needed.
-'------------------------------------------------------------------------------
+' Crée la collection de contextes lors de sa première utilisation sans ouvrir d'opération.
 Private Sub EnsurePlanningWorkflowStack()
 
     If gPlanningWorkflowStack Is Nothing Then
@@ -598,10 +539,7 @@ Private Sub EnsurePlanningWorkflowStack()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree Planning Workflow Deferred Messages si necessaire.
-' EN: Ensures or creates Planning Workflow Deferred Messages when needed.
-'------------------------------------------------------------------------------
+' Prépare la collection d'attente avant tout ajout ou transfert de messages différés.
 Private Sub EnsurePlanningWorkflowDeferredMessages()
 
     If gPlanningWorkflowDeferredDisplayMessages Is Nothing Then
@@ -610,10 +548,7 @@ Private Sub EnsurePlanningWorkflowDeferredMessages()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Valide Planning Workflow Context et signale les incoherences detectees.
-' EN: Validates Planning Workflow Context and reports detected inconsistencies.
-'------------------------------------------------------------------------------
+' Vérifie les champs obligatoires d'un contexte et leur accord avec la profondeur, le parent et la racine attendus.
 Private Function ValidatePlanningWorkflowContext( _
     ByVal ctx As Object, _
     ByVal expectedDepth As Long, _
@@ -661,11 +596,7 @@ Private Function ValidatePlanningWorkflowContext( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Workflow Context Has Key sans modifier les donnees d'entree.
-' EN: Returns the Workflow Context Has Key map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Contrôle l'accès à un champ du contexte et trace son absence ou son impossibilité de lecture.
 Private Function WorkflowContextHasKey(ByVal ctx As Object, ByVal keyName As String) As Boolean
 
     On Error GoTo MissingKey
@@ -681,22 +612,14 @@ MissingKey:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la valeur Trace Planning Workflow a la trace technique uniquement lorsque l'instrumentation est active.
-' EN: Adds the Trace Planning Workflow value to the technical trace only when instrumentation is enabled.
-'------------------------------------------------------------------------------
-
+' Écrit une trace de diagnostic dans la fenêtre d'exécution VBA, sans message utilisateur ni stockage dans l'historique.
 Private Sub TracePlanningWorkflow(ByVal messageText As String)
 
     Debug.Print "PlanningWorkflow: " & messageText
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Construit la valeur Planning Workflow ID a partir des donnees fournies par l'appelant.
-' EN: Builds the Planning Workflow ID value from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Compose un identifiant d'opération à partir de l'heure, de la séquence de session et du nom de la procédure appelante.
 Private Function BuildPlanningWorkflowId(ByVal sourceProcedure As String) As String
 
     Dim cleanSource As String
@@ -711,11 +634,7 @@ Private Function BuildPlanningWorkflowId(ByVal sourceProcedure As String) As Str
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Clean Planning Workflow ID Part sans modifier les donnees d'entree.
-' EN: Returns the Clean Planning Workflow ID Part value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Remplace les caractères non alphanumériques du nom source par des soulignements pour l'intégrer à l'identifiant de contexte.
 Private Function CleanPlanningWorkflowIdPart(ByVal value As String) As String
 
     Dim i As Long

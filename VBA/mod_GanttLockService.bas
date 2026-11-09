@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_GanttLockService"
 Option Explicit
 
+' Nom et mission : mod_GanttLockService applique à la WBS les changements saisis et simulés dans le Gantt.
+' Responsabilité : sélectionner les écarts explicites, les vérifier par un test, sauvegarder les champs concernés, lancer le planning commun et comparer le résultat obtenu à la simulation.
+' Entrées : saisies de dates et d'avancement du Gantt, valeurs WBS et CALC, résultats de simulation et mode scénario éventuel.
+' Sorties : prévisions et avancement WBS modifiés, messages de validation, nettoyage des tests appliqués ou restauration des valeurs sauvegardées.
+' Interactions : le service Test prépare les résultats ; Run_Planning_Update assure la mise à jour normale ; les services de scénario et de commit Gantt traitent leurs responsabilités respectives.
+' Limites : les champs de test vides ne doivent pas effacer la WBS ; la comparaison porte sur les champs explicitement saisis et le retour arrière métier explicite ne couvre pas indistinctement toute exception.
+
+
 '===============================================================================
-' MODULE : mod_GanttLockService
 ' DOMAINE / DOMAIN : Gantt
 '
 ' FR
@@ -31,11 +38,7 @@ Private Const COL_TEST_START As Long = 5
 Private Const COL_TEST_FINISH As Long = 6
 Private Const COL_TEST_PROGRESS As Long = 9
 
-'------------------------------------------------------------------------------
-' FR: Orchestre Gantt Lock Service Run Lock Changes en preservant l'ordre contractuel des etapes du domaine.
-' EN: Orchestrates Gantt Lock Service Run Lock Changes while preserving the domain's contractual step order.
-'------------------------------------------------------------------------------
-
+' Teste les changements explicites puis les applique à WBS après sauvegarde, exécute le planning commun et compare les valeurs attendues. Restaure les sauvegardes si le contrôle détecte une erreur ou un écart ; un scénario actif est confié à la création de planning de scénario.
 Public Sub GanttLockService_RunLockChanges()
 
     Dim wsWBS As Worksheet
@@ -243,15 +246,8 @@ SafeExit:
     Resume CleanExit
 
 End Sub
-'=====================================================
-' HELPERS - LOCK FLOW
-'=====================================================
 
-'------------------------------------------------------------------------------
-' FR: Valide Validate Lock Source Columns et applique la politique d'erreur definie par le composant.
-' EN: Validates Validate Lock Source Columns and applies the component's defined failure policy.
-'------------------------------------------------------------------------------
-
+' Exige les colonnes nécessaires à l'application et au contrôle des changements dans WBS et CALC avant de poursuivre le verrouillage.
 Private Sub ValidateLockSourceColumns(ByVal mapWBS As Object, ByVal mapCalc As Object)
 
     Dim reqWBS As Variant
@@ -290,11 +286,7 @@ Private Sub ValidateLockSourceColumns(ByVal mapWBS As Object, ByVal mapCalc As O
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Construit la map Modified Test Changes Map a partir des donnees fournies par l'appelant.
-' EN: Builds the Modified Test Changes Map map from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Associe les saisies de test aux ID canoniques, exclut les synthèses et conserve uniquement les champs renseignés qui diffèrent de la base, avec des indicateurs de présence explicites.
 Private Function BuildModifiedTestChangesMap( _
     ByVal wsGantt As Worksheet, _
     ByVal tblWBS As ListObject, _
@@ -379,11 +371,7 @@ NextRow:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Backup WBS Lock Columns sans modifier les donnees d'entree.
-' EN: Returns the Backup WBS Lock Columns map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Sauvegarde par ID les prévisions, l'avancement et le calendrier WBS avant l'application des changements ; la restauration associée ne réécrit que les trois premiers champs.
 Private Function BackupWBSLockColumns(ByVal tblWBS As ListObject, ByVal mapWBS As Object) As Object
 
     Dim d As Object
@@ -416,13 +404,7 @@ Private Function BackupWBSLockColumns(ByVal tblWBS As ListObject, ByVal mapWBS A
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Traite la map Restore WBS Lock Columns sans modifier les donnees d'entree.
-' EN: Handles the Restore WBS Lock Columns map without mutating input data.
-' FR - Effet de bord : ecrit dans une table Excel detenue par le workflow.
-' EN - Side effect: writes to an Excel table owned by the workflow.
-'------------------------------------------------------------------------------
-
+' Rétablit les dates prévisionnelles et l'avancement des tâches retrouvées par ID depuis la sauvegarde, sans modifier le calendrier mémorisé.
 Private Sub RestoreWBSLockColumns(ByVal tblWBS As ListObject, ByVal mapWBS As Object, ByVal backup As Object)
 
     Dim r As Long
@@ -448,13 +430,7 @@ Private Sub RestoreWBSLockColumns(ByVal tblWBS As ListObject, ByVal mapWBS As Ob
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Apply Modified Test Changes To WBS sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Apply Modified Test Changes To WBS without changing the business rules that produce the data.
-' FR - Effet de bord : ecrit dans une table Excel detenue par le workflow.
-' EN - Side effect: writes to an Excel table owned by the workflow.
-'------------------------------------------------------------------------------
-
+' Reporte uniquement les champs de test déclarés présents dans les prévisions et l'avancement WBS. Une date de test vide signifie conserver la prévision, jamais l'effacer.
 Private Sub ApplyModifiedTestChangesToWBS( _
     ByVal tblWBS As ListObject, _
     ByVal mapWBS As Object, _
@@ -510,11 +486,7 @@ Private Sub ApplyModifiedTestChangesToWBS( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Calc Table Has Errors sans modifier les donnees d'entree.
-' EN: Returns the Calc Table Has Errors map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Recherche un marqueur ERROR dans les lignes CALC après la mise à jour pour déclencher le retour arrière prévu par le verrouillage.
 Private Function CalcTableHasErrors(ByVal tblCalc As ListObject, ByVal mapCalc As Object) As Boolean
 
     Dim arr As Variant
@@ -533,11 +505,7 @@ Private Function CalcTableHasErrors(ByVal tblCalc As ListObject, ByVal mapCalc A
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Backup Gantt Test Inputs sans modifier les donnees d'entree.
-' EN: Returns the Backup Gantt Test Inputs map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Sauvegarde par WBS les dates et pourcentages de test des lignes qui contiennent au moins une saisie, avant la mise à jour du planning.
 Private Function BackupGanttTestInputs(ByVal wsGantt As Worksheet) As Object
 
     Dim d As Object
@@ -577,13 +545,7 @@ NextRow:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Traite la map Restore Gantt Test Inputs From Backup sans modifier les donnees d'entree.
-' EN: Handles the Restore Gantt Test Inputs From Backup map without mutating input data.
-' FR - Effet de bord : ecrit dans une table Excel detenue par le workflow.
-' EN - Side effect: writes to an Excel table owned by the workflow.
-'------------------------------------------------------------------------------
-
+' Retrouve les lignes Gantt par WBS et y remet les saisies de test sauvegardées avec les formats de dates et pourcentages courants.
 Private Sub RestoreGanttTestInputsFromBackup(ByVal wsGantt As Worksheet, ByVal backup As Object)
 
     Dim wbsToRow As Object
@@ -635,13 +597,7 @@ Private Sub RestoreGanttTestInputsFromBackup(ByVal wsGantt As Worksheet, ByVal b
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Reinitialise Clear Gantt Test Inputs For Changed Tasks dans le perimetre possede par le composant.
-' EN: Resets Clear Gantt Test Inputs For Changed Tasks within the state owned by the component.
-' FR - Effet de bord : efface uniquement les donnees ou objets cibles du contrat.
-' EN - Side effect: clears only data or objects targeted by the contract.
-'------------------------------------------------------------------------------
-
+' Efface les trois saisies de test des tâches effectivement appliquées et remet leurs fonds de saisie, en reliant les ID WBS aux lignes Gantt.
 Private Sub ClearGanttTestInputs_ForChangedTasks( _
     ByVal wsGantt As Worksheet, _
     ByVal appliedChanges As Object)
@@ -692,12 +648,7 @@ Private Sub ClearGanttTestInputs_ForChangedTasks( _
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Traite la map Rollback Failed Lock sans modifier les donnees d'entree.
-' EN: Handles the Rollback Failed Lock map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Restaure les prévisions et l'avancement sauvegardés, relance le moteur de calcul commun puis remet les saisies de test ; ne possède pas de renderer de retour arrière.
 Private Sub GanttLive_RollbackFailedLock( _
     ByVal tblWBS As ListObject, _
     ByVal mapWBS As Object, _
@@ -721,11 +672,7 @@ Private Sub GanttLive_RollbackFailedLock( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Traite la map Finalize Successful Lock sans modifier les donnees d'entree.
-' EN: Handles the Finalize Successful Lock map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Nettoie les tests appliqués et le mode simulé, invalide les états locaux concernés puis exige une mise à jour locale par le service Gantt commun. Signale un échec si ce service ne rend pas le Gantt disponible.
 Private Sub GanttLive_FinalizeSuccessfulLock( _
     ByVal wsGantt As Worksheet, _
     ByVal appliedChanges As Object)
@@ -750,11 +697,7 @@ Private Sub GanttLive_FinalizeSuccessfulLock( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Construit la map Simulated Lock Result Map a partir des donnees fournies par l'appelant.
-' EN: Builds the Simulated Lock Result Map map from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Conserve pour les tâches modifiées les résultats simulés à comparer et les indicateurs désignant les champs que l'utilisateur a réellement saisis.
 Private Function BuildSimulatedLockResultMap(ByVal appliedChanges As Object) As Object
 
     Dim d As Object
@@ -802,11 +745,7 @@ Private Function BuildSimulatedLockResultMap(ByVal appliedChanges As Object) As 
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Lock Results Match Simulated Result sans modifier les donnees d'entree.
-' EN: Returns the Lock Results Match Simulated Result map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Compare les lignes WBS retrouvées aux résultats simulés pour les seuls champs explicitement saisis ; ce contrôle ne vérifie pas à lui seul le rendu ni l'exhaustivité des ID attendus.
 Private Function LockResultsMatchSimulatedResult( _
     ByVal tblWBS As ListObject, _
     ByVal mapWBS As Object, _

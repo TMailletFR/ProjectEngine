@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_TextCatalog"
 Option Explicit
 
+' Nom et mission : mod_TextCatalog fournit le catalogue commun de textes français et anglais de ProjectEngine.
+' Responsabilité : assemble les définitions des domaines, recherche les traductions, remplace les paramètres nommés et conserve les diagnostics du catalogue en session.
+' Entrées : clés de messages, langue explicitement demandée, couples nom/valeur et définitions fournies par les modules de textes.
+' Sorties : texte traduit ou marqueur de manque, inventaires de validation et compteurs de construction et de consultation.
+' Interactions : appelle les fournisseurs TextCatalog de chaque domaine et VisibleTableSchema pour les en-têtes ; les messages de démarrage du catalogue évitent une construction récursive.
+' Limites : ne choisit pas la langue métier d'un domaine et ne dessine aucune interface ; le recours à l'anglais est diagnostiqué et ne remplace pas la validation des traductions.
+
+
 '===============================================================================
-' MODULE : mod_TextCatalog
 ' DOMAINE / DOMAIN : Localization foundation
 '
 ' Resolves symbolic text keys without owning language selection. Domain owners
@@ -26,6 +33,8 @@ Private mLookupCount As Long
 ' Returns the requested translation, then canonical English, then a visible
 ' missing-text marker. Language ownership always remains with the caller.
 '------------------------------------------------------------------------------
+
+' Recherche une traduction après construction différée du catalogue. Signale une clé inconnue ou un recours linguistique et renvoie l'anglais disponible, sinon un marqueur de texte manquant.
 Public Function TextCatalog_Get(ByVal messageKey As String, ByVal languageKey As String) As String
 
     Dim normalizedKey As String
@@ -73,6 +82,8 @@ End Function
 ' Formats a localized template with named arguments. The caller creates the
 ' argument dictionary through TextCatalog_Arguments or an equivalent object.
 '------------------------------------------------------------------------------
+
+' Remplace les paramètres du modèle traduit par les valeurs nommées et relève les paramètres absents ou superflus. Les valeurs insérées restent du texte opaque et ne sont pas interprétées à nouveau.
 Public Function TextCatalog_Format( _
     ByVal messageKey As String, _
     ByVal languageKey As String, _
@@ -136,6 +147,8 @@ End Function
 '------------------------------------------------------------------------------
 ' Creates a binary-compare named-argument dictionary from name/value pairs.
 '------------------------------------------------------------------------------
+
+' Construit le dictionnaire des paramètres d'un message à partir de couples nom/valeur, en refusant les couples incomplets et les noms vides ou répétés.
 Public Function TextCatalog_Arguments(ParamArray nameValuePairs() As Variant) As Object
 
     Dim arguments As Object
@@ -173,6 +186,8 @@ End Function
 '------------------------------------------------------------------------------
 ' Validates uniqueness, completeness and placeholder parity for FR and EN.
 '------------------------------------------------------------------------------
+
+' Contrôle que chaque clé possède des textes français et anglais non vides avec les mêmes paramètres nommés ; renvoie PASS ou les anomalies.
 Public Function TextCatalog_ValidateAll() As String
 
     Dim validationErrors As Collection
@@ -217,20 +232,28 @@ Public Function TextCatalog_ValidateAll() As String
 
 End Function
 
+
+' Garantit que le catalogue est construit puis expose le nombre de constructions réussies en session.
 Public Function TextCatalog_BuildCount() As Long
     TextCatalog_EnsureBuilt
     TextCatalog_BuildCount = mBuildCount
 End Function
 
+
+' Expose le nombre de consultations de texte effectuées depuis la dernière remise à zéro.
 Public Function TextCatalog_LookupCount() As Long
     TextCatalog_LookupCount = mLookupCount
 End Function
 
+
+' Indique combien d'anomalies de recherche ou de formatage ont été enregistrées en mémoire.
 Public Function TextCatalog_DiagnosticCount() As Long
     TextCatalog_EnsureDiagnostics
     TextCatalog_DiagnosticCount = mDiagnostics.count
 End Function
 
+
+' Retourne un diagnostic du catalogue par son rang et refuse un indice hors limites.
 Public Function TextCatalog_Diagnostic(ByVal Index As Long) As String
     TextCatalog_EnsureDiagnostics
     If Index < 1 Or Index > mDiagnostics.count Then
@@ -242,6 +265,8 @@ End Function
 
 ' Release-audit inventory. Equal translations are not automatically defects:
 ' technical tokens and canonical business values may legitimately be identical.
+
+' Liste les clés dont les textes français et anglais sont identiques pour permettre leur revue humaine, sans les déclarer automatiquement erronées.
 Public Function TextCatalog_IdenticalTranslationKeys() As String
 
     Dim messageKey As Variant
@@ -263,6 +288,8 @@ Public Function TextCatalog_IdenticalTranslationKeys() As String
     TextCatalog_IdenticalTranslationKeys = result
 End Function
 
+
+' Produit l'inventaire des traductions identiques avec leur texte, en représentant les retours de ligne sur une seule ligne d'export.
 Public Function TextCatalog_IdenticalTranslationInventory() As String
 
     Dim messageKey As Variant
@@ -286,6 +313,8 @@ Public Function TextCatalog_IdenticalTranslationInventory() As String
 End Function
 
 ' Harness-only reset. Product language changes never call this procedure.
+
+' Vide explicitement le catalogue, ses diagnostics et ses compteurs pour repartir d'une session de test propre.
 Public Sub TextCatalog_ResetForTests()
     Set mTextsByKey = Nothing
     Set mDiagnostics = Nothing
@@ -295,6 +324,8 @@ Public Sub TextCatalog_ResetForTests()
     mLookupCount = 0
 End Sub
 
+
+' Assemble une seule fois les fournisseurs de textes dans un dictionnaire candidat avant de le publier en mémoire. Refuse une construction récursive et abandonne le candidat en cas d'erreur.
 Private Sub TextCatalog_EnsureBuilt()
 
     Dim candidateTexts As Object
@@ -357,6 +388,8 @@ BuildFailed:
 
 End Sub
 
+
+' Ajoute les textes anglais et français d'un fournisseur au catalogue candidat, en refusant les définitions non structurées et les clés déjà présentes.
 Private Sub TextCatalog_ImportDefinitions( _
     ByVal targetTexts As Object, _
     ByVal providerName As String, _
@@ -389,10 +422,14 @@ Private Sub TextCatalog_ImportDefinitions( _
 
 End Sub
 
+
+' Uniformise les clés de messages en majuscules sans espaces périphériques avant leur recherche.
 Private Function TextCatalog_NormalizeMessageKey(ByVal messageKey As String) As String
     TextCatalog_NormalizeMessageKey = UCase$(Trim$(messageKey))
 End Function
 
+
+' Nettoie la clé de langue demandée et interprète une langue vide comme une demande d'anglais.
 Private Function TextCatalog_NormalizeLanguageKey(ByVal languageKey As String) As String
     Dim normalized As String
     normalized = UCase$(Trim$(languageKey))
@@ -400,10 +437,14 @@ Private Function TextCatalog_NormalizeLanguageKey(ByVal languageKey As String) A
     TextCatalog_NormalizeLanguageKey = normalized
 End Function
 
+
+' Compose un marqueur visible contenant la clé et la langue lorsque le catalogue ne peut fournir de texte.
 Private Function TextCatalog_MissingMarker(ByVal messageKey As String, ByVal languageKey As String) As String
     TextCatalog_MissingMarker = MISSING_TEXT_PREFIX & messageKey & "/" & languageKey & "]"
 End Function
 
+
+' Recense sans doublon les noms placés entre accolades dans un modèle de message.
 Private Function TextCatalog_ExtractPlaceholders(ByVal value As String) As Object
 
     Dim result As Object
@@ -432,6 +473,8 @@ Private Function TextCatalog_ExtractPlaceholders(ByVal value As String) As Objec
 
 End Function
 
+
+' Trie les paramètres d'un texte pour comparer leurs ensembles entre les deux langues, indépendamment de leur ordre d'apparition.
 Private Function TextCatalog_PlaceholderSignature(ByVal value As String) As String
 
     Dim placeholders As Object
@@ -457,15 +500,21 @@ Private Function TextCatalog_PlaceholderSignature(ByVal value As String) As Stri
 
 End Function
 
+
+' Ajoute un code et son détail au journal en mémoire du catalogue.
 Private Sub TextCatalog_RecordDiagnostic(ByVal diagnosticCode As String, ByVal detail As String)
     TextCatalog_EnsureDiagnostics
     mDiagnostics.Add diagnosticCode & ":" & detail
 End Sub
 
+
+' Crée la collection de diagnostics au premier besoin sans construire les textes.
 Private Sub TextCatalog_EnsureDiagnostics()
     If mDiagnostics Is Nothing Then Set mDiagnostics = New Collection
 End Sub
 
+
+' Compte les éléments reçus dans les arguments variables, y compris le cas où aucun élément n'est fourni.
 Private Function TextCatalog_ParamArrayLength(ByVal values As Variant) As Long
     On Error GoTo EmptyArray
     TextCatalog_ParamArrayLength = UBound(values) - LBound(values) + 1
@@ -474,6 +523,8 @@ EmptyArray:
     TextCatalog_ParamArrayLength = 0
 End Function
 
+
+' Assemble les lignes d'une collection en un texte séparé, notamment pour rendre les anomalies de validation.
 Private Function TextCatalog_JoinCollection(ByVal values As Collection, ByVal separator As String) As String
 
     Dim parts() As String

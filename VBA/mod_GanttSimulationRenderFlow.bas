@@ -1,33 +1,15 @@
 Attribute VB_Name = "mod_GanttSimulationRenderFlow"
 Option Explicit
 
-'===============================================================================
-' MODULE : mod_GanttSimulationRenderFlow
-' DOMAINE / DOMAIN : Gantt
-'
-' FR
-' Relie les demandes de rendu simulation au refresh Gantt sans posseder le renderer.
-' Ne doit pas contourner les contrats publics des autres domaines.
-'
-' EN
-' Connects simulation render requests to Gantt refresh without owning the renderer.
-' Must not bypass public contracts owned by other domains.
-'
-' CONTRATS / CONTRACTS : GanttLive_AbortTestEngine, GanttLive_SafeExit_TestEngine
-' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : Aucun / None
-'===============================================================================
+' Nom et mission : mod_GanttSimulationRenderFlow regroupe deux sorties de simulation liées à la présentation Gantt.
+' Responsabilité : relâche la conservation des saisies TEST et, selon la sortie utilisée, retire la demande de rendu ou réactive la feuille Gantt.
+' Entrées : appel de sortie des services de simulation et éventuelle feuille Gantt fournie.
+' Sorties : conservation des saisies désactivée, demande de rendu éventuellement effacée et feuille éventuellement activée.
+' Interactions : utilise les contrats d'état de GanttViewState et GanttSimulationState ; est appelé par les services TEST ou SCENARIO.
+' Limites : ne dessine rien, ne lance pas de refresh, n'efface pas les résultats de simulation et ne restaure pas à lui seul un état métier antérieur.
 
 
-
-
-'=====================================================
-' HELPERS – TEST RENDER FLOW
-'=====================================================
-
-'------------------------------------------------------------------------------
-' FR: Sort proprement d'une simulation echouee en relachant la preservation des inputs TEST.
-' EN: Cleanly aborts a failed simulation by releasing TEST input preservation.
-'------------------------------------------------------------------------------
+' Relâche la conservation des saisies TEST puis active la feuille fournie si elle existe ; ne relance pas le rendu et n'annule pas les données de simulation.
 Public Sub GanttLive_AbortTestEngine(ByVal wsGantt As Worksheet)
 
     SetGanttPreserveTestInputs False
@@ -38,13 +20,7 @@ Public Sub GanttLive_AbortTestEngine(ByVal wsGantt As Worksheet)
 
 End Sub
 
-
-
-
-'------------------------------------------------------------------------------
-' FR: Nettoie les flags de preservation et de rendu live apres erreur TEST/SCENARIO.
-' EN: Cleans preservation and live-render flags after a TEST/SCENARIO error.
-'------------------------------------------------------------------------------
+' Désactive la conservation des saisies et efface la demande de rendu simulé en attente après une sortie en erreur, sans reconstruire le Gantt.
 Public Sub GanttLive_SafeExit_TestEngine()
 
     SetGanttPreserveTestInputs False

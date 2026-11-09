@@ -1,28 +1,15 @@
 Attribute VB_Name = "mod_CoreBridgeOutputWriter"
 Option Explicit
 
-'===============================================================================
-' MODULE : mod_CoreBridgeOutputWriter
-' DOMAINE / DOMAIN : Core Bridge
-'
-' FR
-' Ecrit les sorties Core Full/Partial dans CALC puis repousse les champs autorises vers WBS.
-' Ne doit pas contourner les contrats publics des autres domaines.
-'
-' EN
-' Writes Full/Partial Core outputs to CALC and then pushes authorized fields back to WBS.
-' Must not bypass public contracts owned by other domains.
-'
-' CONTRATS / CONTRACTS : ApplyCalcDateFormats, WriteCoreOutputsToCalc_Partial, Push_Calculated_Back_To_WBS_Partial, WriteCoreOutputsToCalc, Push_Calculated_Back_To_WBS
-' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : Aucun / None
-'===============================================================================
+' Nom et mission : mod_CoreBridgeOutputWriter publie les résultats du moteur planning dans CALC et reporte les champs autorisés dans WBS.
+' Responsabilité : écrire les sorties complètes ou ciblées, rapprocher les tâches par identifiant et préserver les formules WBS gérées lors du retour complet.
+' Entrées : tableau de résultats en mémoire, tables CALC et WBS, correspondance de colonnes et ensemble facultatif de tâches affectées.
+' Sorties : dates, durées et erreurs du moteur dans CALC ; dates, logique et indicateurs disponibles dans les colonnes WBS explicitement prévues.
+' Interactions : le schéma résout les colonnes localisées, WBSWriteGuard encadre les écritures, DataSync compare les valeurs et WBSFormulaWriter restaure les formules communes.
+' Limites : ne calcule pas les résultats et ne dessine pas le Gantt. Le retour partiel publie quatre champs seulement ; le retour complet possède une liste plus large et évite les colonnes déjà identiques.
 
 
-'------------------------------------------------------------------------------
-' FR: Actualise Apply Calc Date Formats sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Apply Calc Date Formats without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Présente les dates d'entrée et de sortie CALC au format jour/mois/année et la marge d'échéance en entier.
 Public Sub ApplyCalcDateFormats(ByVal tblCalc As ListObject)
 
     On Error Resume Next
@@ -42,11 +29,7 @@ Public Sub ApplyCalcDateFormats(ByVal tblCalc As ListObject)
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Ecrit Core Outputs To Calc Partial vers le stockage cible.
-' EN: Writes Core Outputs To Calc Partial to the target storage.
-'------------------------------------------------------------------------------
+' Écrit seulement pour les identifiants affectés les dates et durées calculées ainsi que les indicateurs et messages d'erreur, en retrouvant leur ligne dans le tableau du moteur.
 Public Sub WriteCoreOutputsToCalc_Partial( _
     ByVal tblCalc As ListObject, _
     ByVal mapCalc As Object, _
@@ -103,11 +86,7 @@ Public Sub WriteCoreOutputsToCalc_Partial( _
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Pousse Calculated Back To WBS Partial vers sa table ou feuille cible.
-' EN: Pushes Calculated Back To WBS Partial to its target table or sheet.
-'------------------------------------------------------------------------------
+' Reporte début, fin, logique et marge d'échéance des seules tâches affectées dans une autorisation WBS ciblée. Efface ces champs si une tâche affectée n'a plus de ligne CALC correspondante.
 Public Sub Push_Calculated_Back_To_WBS_Partial(ByVal impactedIds As Object)
 
     Dim perfScope As clsPerfScope
@@ -254,10 +233,7 @@ SafeExit:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ecrit en bloc les sorties du moteur Core dans tbl_CALC sans recalcul metier.
-' EN: Bulk-writes Core engine outputs to tbl_CALC without business recalculation.
-'------------------------------------------------------------------------------
+' Extrait les cinq colonnes de résultat du tableau du moteur et les écrit en colonnes complètes dans CALC, sans remplacer ses entrées.
 Public Sub WriteCoreOutputsToCalc( _
     ByVal tblCalc As ListObject, _
     ByVal mapCalc As Object, _
@@ -299,10 +275,7 @@ Public Sub WriteCoreOutputsToCalc( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Projette en bloc les sorties CALC autorisees vers WBS puis restaure les formules WBS gerees.
-' EN: Bulk-projects authorized CALC outputs to WBS, then restores managed WBS formulas.
-'------------------------------------------------------------------------------
+' Prépare les sorties WBS par correspondance d'identifiant, écrit uniquement les colonnes différentes ou contenant des formules, puis rétablit les trois formules WBS gérées. Limite les écritures à la liste de champs explicitement autorisée.
 Public Sub Push_Calculated_Back_To_WBS()
 
     Dim perfScope As clsPerfScope
@@ -528,10 +501,7 @@ SafeExit:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute une erreur du Full Output Writer a la collection de console.
-' EN: Adds a Full Output Writer error to the console collection.
-'------------------------------------------------------------------------------
+' Ajoute à la collection de console un diagnostic traduit de publication des résultats, sans décider de son affichage.
 Private Sub CoreBridgeOutputWriter_AddConsoleMessage( _
     ByVal consoleMessages As Collection, _
     ByVal msgType As String, _

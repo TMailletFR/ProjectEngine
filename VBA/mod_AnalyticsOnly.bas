@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_AnalyticsOnly"
 Option Explicit
 
+' Nom et mission : mod_AnalyticsOnly permet d'activer les analyses et de les recalculer séparément des dates du planning.
+' Responsabilité : il possède l'option d'activation, son interrupteur sur feuille, l'orchestration des analyses seules et l'effacement de leurs colonnes de sortie.
+' Entrées : résultats CALC existants, liens canoniques, réseau compilé éventuellement partagé et choix d'activation.
+' Sorties : indicateurs analytiques CALC et WBS actualisés ou vidés, statut analytique et messages de diagnostic.
+' Interactions : le pont de calcul exécute les analyses et les échéances, la projection WBS reprend les résultats et les autorisations d'écriture encadrent leur effacement.
+' Limites : il ne relance pas le calcul des dates métier ; une défaillance laisse le statut non confirmé et marque le calcul comme à actualiser plutôt que d'annoncer des analyses valides.
+
+
 '===============================================================================
-' MODULE : mod_AnalyticsOnly
 ' DOMAINE / DOMAIN : Analytics
 '
 ' FR
@@ -70,10 +77,7 @@ Private Const ANALYTICS_LABEL_SHAPE As String = "lbl_WBS_Analytics_Toggle"
 Private Const ANALYTICS_BG_SHAPE As String = "shp_WBS_Analytics_BG"
 Private Const ANALYTICS_KNOB_SHAPE As String = "shp_WBS_Analytics_Knob"
 
-'------------------------------------------------------------------------------
-' FR: Indique si Analytics Enabled est vrai pour le contexte courant.
-' EN: Returns whether Analytics Enabled is true for the current context.
-'------------------------------------------------------------------------------
+' Fournit l'option d'activation des analyses, initialement active tant qu'aucun choix n'a été établi en mémoire.
 Public Function IsAnalyticsEnabled() As Boolean
 
     If Not gAnalyticsStateInitialized Then
@@ -85,10 +89,7 @@ Public Function IsAnalyticsEnabled() As Boolean
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Analytics Enabled dans le contexte analytics.
-' EN: Updates Analytics Enabled in the analytics context.
-'------------------------------------------------------------------------------
+' Enregistre le choix d'activation sans exécuter lui-même de calcul ni effacer de résultat.
 Public Sub SetAnalyticsEnabled(ByVal enabledValue As Boolean)
 
     gAnalyticsEnabled = enabledValue
@@ -96,10 +97,7 @@ Public Sub SetAnalyticsEnabled(ByVal enabledValue As Boolean)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Bascule l'etat Analytics et met a jour les sorties associees.
-' EN: Toggles Analytics state and updates related outputs.
-'------------------------------------------------------------------------------
+' Bascule l'option, actualise le contrôle puis lance les analyses seules ou efface leurs sorties, avant de présenter les diagnostics.
 Public Sub Toggle_Analytics()
 
     Dim enabledNow As Boolean
@@ -133,10 +131,7 @@ ErrHandler:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree Analytics Toggle si necessaire.
-' EN: Ensures or creates Analytics Toggle when needed.
-'------------------------------------------------------------------------------
+' Prépare les formes du contrôle d'analyses et synchronise leur apparence avec l'option courante.
 Public Sub Ensure_Analytics_Toggle()
 
     On Error GoTo SafeExit
@@ -147,10 +142,7 @@ Public Sub Ensure_Analytics_Toggle()
 SafeExit:
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Rafraichit Analytics Toggle Visual a partir de l'etat courant.
-' EN: Refreshes Analytics Toggle Visual from the current state.
-'------------------------------------------------------------------------------
+' Actualise le libellé traduit, la couleur et la position du curseur, en recréant les formes nécessaires si elles manquent.
 Public Sub Refresh_Analytics_Toggle_Visual()
 
     Dim ws As Worksheet
@@ -216,11 +208,7 @@ Public Sub Refresh_Analytics_Toggle_Visual()
 SafeExit:
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Lance le workflow Analytics Only.
-' EN: Runs the Analytics Only workflow.
-'------------------------------------------------------------------------------
+' Calcule les analyses et marges d'échéance depuis CALC, reprend les résultats dans WBS et ne confirme le statut ON qu'à la fin. Réutilise liens et réseau fournis et marque le calcul à actualiser en cas d'échec.
 Public Sub Run_Analytics_Only( _
     Optional ByVal consoleMessages As Collection = Nothing, _
     Optional ByVal executionNetwork As clsCompiledExecutionNetwork = Nothing, _
@@ -298,10 +286,7 @@ ErrHandler:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Vide ou reinitialise Analytics Outputs.
-' EN: Clears or resets Analytics Outputs.
-'------------------------------------------------------------------------------
+' Vide les seules colonnes analytiques de CALC et WBS, sous autorisation d'écriture pour WBS, puis publie OFF ; un échec est signalé et marque l'état de calcul comme à actualiser.
 Public Sub Clear_Analytics_Outputs(Optional ByVal consoleMessages As Collection = Nothing)
 
     Dim wsCalc As Worksheet
@@ -382,12 +367,7 @@ ErrHandler:
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Retourne la map Analytics Only Table Has Negative Float sans modifier les donnees d'entree.
-' EN: Returns the Analytics Only Table Has Negative Float map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Détecte une marge totale ou libre négative dans les résultats CALC pour ajouter un avertissement après l'analyse.
 Private Function AnalyticsOnly_TableHasNegativeFloat( _
     ByVal tblCalc As ListObject, _
     ByVal mapCalc As Object) As Boolean
@@ -421,11 +401,7 @@ Private Function AnalyticsOnly_TableHasNegativeFloat( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Analytics Only Negative Float Warning Message sans modifier les donnees d'entree.
-' EN: Returns the Analytics Only Negative Float Warning Message value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Résout le message commun expliquant la présence de marges négatives.
 Private Function AnalyticsOnly_NegativeFloatWarningMessage() As String
 
     AnalyticsOnly_NegativeFloatWarningMessage = _
@@ -433,11 +409,7 @@ Private Function AnalyticsOnly_NegativeFloatWarningMessage() As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Analytics Column Names sans modifier les donnees d'entree.
-' EN: Returns the Analytics Column Names value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Délimite les indicateurs analytiques à effacer, dont chemins, marges courantes, marges REX et marge d'échéance.
 Private Function AnalyticsColumnNames() As Variant
 
     AnalyticsColumnNames = Array( _
@@ -453,6 +425,8 @@ Private Function AnalyticsColumnNames() As Variant
 
 End Function
 
+
+' Traduit les clés analytiques en titres WBS courants pour ouvrir une autorisation d'écriture limitée aux bons champs.
 Private Function AnalyticsVisibleColumnTitles(ByVal columnKeys As Variant) As Variant
     Dim titles() As Variant
     Dim i As Long
@@ -465,6 +439,8 @@ Private Function AnalyticsVisibleColumnTitles(ByVal columnKeys As Variant) As Va
     AnalyticsVisibleColumnTitles = titles
 End Function
 
+
+' Vide une colonne analytique WBS résolue par son schéma, sans changer son titre ni sa structure.
 Private Sub ClearVisibleWBSColumn(ByVal tblWBS As ListObject, ByVal columnKey As String)
     Dim col As ListColumn
 
@@ -472,10 +448,7 @@ Private Sub ClearVisibleWBSColumn(ByVal tblWBS As ListObject, ByVal columnKey As
     If Not col.DataBodyRange Is Nothing Then col.DataBodyRange.ClearContents
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Vide ou reinitialise List Column If Exists.
-' EN: Clears or resets List Column If Exists.
-'------------------------------------------------------------------------------
+' Efface les valeurs d'une colonne technique si elle existe, sans échouer pour une colonne absente.
 Private Sub ClearListColumnIfExists(ByVal tbl As ListObject, ByVal columnName As String)
 
     Dim col As ListColumn
@@ -492,10 +465,7 @@ Private Sub ClearListColumnIfExists(ByVal tbl As ListObject, ByVal columnName As
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree Analytics Toggle Shapes si necessaire.
-' EN: Ensures or creates Analytics Toggle Shapes when needed.
-'------------------------------------------------------------------------------
+' Installe ou repositionne le libellé, la piste et le curseur de l'interrupteur d'analyses et les relie à la commande commune de bascule.
 Private Sub Ensure_Analytics_Toggle_Shapes()
 
     Dim ws As Worksheet

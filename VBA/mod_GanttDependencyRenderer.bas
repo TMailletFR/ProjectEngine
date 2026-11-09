@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_GanttDependencyRenderer"
 Option Explicit
 
+' Nom et mission : mod_GanttDependencyRenderer transforme les dépendances calculées en tracés lisibles entre les tâches du Gantt.
+' Responsabilité : possède les règles de passage des liens FS, SS et FF, leurs points d'attache et les index permettant une reprise ciblée.
+' Entrées : réseau canonique de dépendances, dates affichées normales ou simulées, lignes des tâches et géométrie de la chronologie.
+' Sorties : tracés logiques destinés à SVG ou segments Excel créés et ajustés ; index des liens et segments réutilisables.
+' Interactions : charge le réseau par ParsedPlanningNetwork_LoadCanonical, utilise la géométrie temporelle commune et confie la publication SVG à mod_GanttDependencySvg.
+' Limites : ne calcule pas les dates métier ; les échelles agrégées masquent les dépendances. Le harnais de flèche terminale est un outil de test explicite qui crée puis supprime ses formes.
+
+
 '===============================================================================
-' MODULE : mod_GanttDependencyRenderer
 ' DOMAINE / DOMAIN : Gantt
 '
 ' FR
@@ -66,11 +73,7 @@ Private gDependenciesVisible As Boolean
 Private gDependencyHarnessSequence As Long
 Private gActiveLogicalRoute As clsGanttDependencyRoute
 
-'------------------------------------------------------------------------------
-' FR: Reinitialise Gantt Dependency Clear Expanded Links Cache dans le perimetre possede par le composant.
-' EN: Resets Gantt Dependency Clear Expanded Links Cache within the state owned by the component.
-'------------------------------------------------------------------------------
-
+' Oublie les dépendances chargées et invalide les tracés SVG pour que la prochaine construction reparte du réseau canonique.
 Public Sub GanttDependency_ClearExpandedLinksCache()
     Set gExpandedLinks = Nothing
     GanttDependencySvg_Invalidate "ExpandedLinksCache", True
@@ -80,6 +83,8 @@ End Sub
 ' Reroutes only links adjacent to affected task IDs. The index is built during
 ' a canonical Day render and remains workbook-local until explicit invalidation.
 '------------------------------------------------------------------------------
+
+' Reprend les liens entrants et sortants des seules tâches concernées, puis publie SVG ou ajuste les segments Excel. Signale le motif d'impossibilité à l'appelant au lieu de déclarer une reprise locale réussie.
 Public Function GanttDependency_DrawAffectedLinks( _
     ByVal wsGantt As Worksheet, _
     ByVal mapWBS As Object, _
@@ -308,6 +313,8 @@ FailedWithoutError:
 
 End Function
 
+
+' Recrée les registres des spécifications, des liens par tâche et des segments par lien avant leur alimentation.
 Private Sub GanttDependency_ResetLocalIndex()
 
     Set gLinkSpecsByPrefix = CreateObject("Scripting.Dictionary")
@@ -317,6 +324,8 @@ Private Sub GanttDependency_ResetLocalIndex()
 
 End Sub
 
+
+' Enregistre les extrémités, le type et le décalage d'un lien, puis le rattache aux index entrants et sortants de ses tâches.
 Private Sub GanttDependency_RegisterLink( _
     ByVal shapePrefix As String, _
     ByVal predId As String, _
@@ -340,6 +349,8 @@ Private Sub GanttDependency_RegisterLink( _
 
 End Sub
 
+
+' Ajoute un lien à l'ensemble associé à une tâche pour retrouver rapidement ses dépendances incidentes.
 Private Sub GanttDependency_IndexLink( _
     ByVal indexByTask As Object, _
     ByVal taskId As String, _
@@ -358,6 +369,8 @@ Private Sub GanttDependency_IndexLink( _
 
 End Sub
 
+
+' Rattache le nom d'un segment Excel au lien identifié par son préfixe, afin de le retrouver sans parcourir toutes les formes.
 Private Sub GanttDependency_RegisterSegment(ByVal shapeName As String)
 
     Dim prefix As String
@@ -381,6 +394,8 @@ Private Sub GanttDependency_RegisterSegment(ByVal shapeName As String)
 
 End Sub
 
+
+' Réunit sans doublon les liens associés aux tâches touchées à partir d'un index entrant ou sortant.
 Private Sub GanttDependency_CollectAffectedLinkPrefixes( _
     ByVal affectedIds As Object, _
     ByVal sourceIndex As Object, _
@@ -403,6 +418,8 @@ Private Sub GanttDependency_CollectAffectedLinkPrefixes( _
 
 End Sub
 
+
+' Marque pour reprise SVG les liens incidents aux tâches modifiées et expose leur nombre ; signale l'absence d'index nécessaire.
 Public Function GanttDependency_MarkAffectedLinksDirty( _
     ByVal affectedIds As Object, _
     Optional ByRef dirtyCount As Long = 0) As Boolean
@@ -444,6 +461,8 @@ Failed:
 
 End Function
 
+
+' Abandonne les index locaux et les informations de visibilité, puis invalide aussi les tracés SVG devenus non fiables.
 Public Sub GanttDependency_InvalidateLocalIndex(Optional ByVal reason As String = "")
 
     Set gLinkSpecsByPrefix = Nothing
@@ -460,6 +479,8 @@ Public Sub GanttDependency_InvalidateLocalIndex(Optional ByVal reason As String 
 
 End Sub
 
+
+' Reconstruit les index à partir du réseau canonique et des noms de segments existants. Peut recharger le cache SVG et rapprocher les spécifications anciennes des liens actualisés.
 Public Function GanttDependency_PrimeLocalIndex( _
     ByVal wsGantt As Worksheet, _
     Optional ByVal refreshFromCalc As Boolean = False) As Boolean
@@ -549,6 +570,8 @@ Failed:
 
 End Function
 
+
+' Compare les extrémités, le type et le décalage de deux liens pour déterminer si leur tracé peut être conservé.
 Private Function GanttDependency_LinkSpecsEqual( _
     ByVal leftSpec As Object, _
     ByVal rightSpec As Object) As Boolean
@@ -562,29 +585,7 @@ Private Function GanttDependency_LinkSpecsEqual( _
 
 End Function
 
-
-
-'------------------------------------------------------------------------------
-' FR:
-' Dessine les liens de dependance depuis le cache tbl_LOGIC_LINKS expanse,
-' en sautant les modes Week/Month.
-'
-' EN:
-' Draws dependency links from the expanded tbl_LOGIC_LINKS cache,
-' skipping Week/Month aggregated modes.
-'
-' Entrees / Inputs:
-' - data WBS, rowById, hasChildren, maps base/test, mode TEST et timeline Day.
-'
-' Sorties / Outputs:
-' - Shapes DEP_* composees de segments avec fleches.
-'
-' Appele par / Called by:
-' - RunGanttRefreshCore.
-'
-' Notes:
-' - Fortement couple a CALC/tbl_LOGIC_LINKS et a la geometrie des task bars.
-'------------------------------------------------------------------------------
+' Coordonne le rendu des dépendances : masque aux échelles agrégées, réutilise ou publie SVG en priorité, puis emploie les segments historiques si nécessaire.
 Public Sub DrawDependencyLinks( _
     ByVal wsGantt As Worksheet, _
     ByVal mapWBS As Object, _
@@ -691,9 +692,8 @@ Public Sub DrawDependencyLinks( _
                 If rowById.Exists(predId) And rowById.Exists(CStr(succId)) Then
 
                     '==================================================
-                    ' NOUVELLE RÈGLE :
-                    ' on accepte aussi l'affichage des liens parent -> parent
-                    ' si le lien existe dans CALC, on le dessine
+                    'Les liens du réseau canonique peuvent aussi relier deux parents.
+                    'Ils sont dessinés si les tâches sont présentes et leurs dates affichées exploitables.
                     '==================================================
                     linkIndex = linkIndex + 1
                     shapePrefix = "DEP_" & predId & "_" & CStr(succId) & "_" & CStr(linkIndex)
@@ -737,6 +737,8 @@ SafeExit:
     Set gActiveLogicalRoute = Nothing
 End Sub
 
+
+' Rapproche les segments Excel indexés des tracés attendus en contrôlant géométrie, flèches et visibilité. En synthèse masquée, le contrôle dispense de comparer les coordonnées.
 Public Function GanttDependency_HistoricalRoutesAreCurrent(ByVal ws As Worksheet, ByVal routes As Object, Optional ByVal respectSummaryVisibility As Boolean = True) As Boolean
     Dim routeKey As Variant, route As clsGanttDependencyRoute, segment As Object
     Dim names As Object, used As Object, shapeName As Variant, shp As Shape
@@ -777,6 +779,8 @@ Public Function GanttDependency_HistoricalRoutesAreCurrent(ByVal ws As Worksheet
 Failed:
 End Function
 
+
+' Parcourt les liens affichables, reconstruit les tracés invalidés et conserve les autres avant de demander une publication SVG commune.
 Private Function GanttDependency_TryDrawSvgFull( _
     ByVal wsGantt As Worksheet, _
     ByVal mapWBS As Object, _
@@ -852,6 +856,8 @@ Failed:
 
 End Function
 
+
+' Crée le conteneur d'un tracé avec l'identité et les caractéristiques du lien, avant que les règles de routage y ajoutent des segments.
 Private Function GanttDependency_CreateLogicalRoute( _
     ByVal spec As Object, _
     ByVal shapePrefix As String) As clsGanttDependencyRoute
@@ -866,6 +872,8 @@ Private Function GanttDependency_CreateLogicalRoute( _
 
 End Function
 
+
+' Résout les seuls noms de segments déjà indexés pour préparer leur réutilisation ; abandonne ce chargement si l'un manque.
 Private Function GanttDependency_LoadIndexedExistingSegments(ByVal ws As Worksheet) As Boolean
 
     Dim prefix As Variant
@@ -897,6 +905,8 @@ Private Function GanttDependency_LoadIndexedExistingSegments(ByVal ws As Workshe
 
 End Function
 
+
+' Change la visibilité des segments retrouvés par l'index ; à défaut d'index, utilise les formes déjà chargées dans le registre existant.
 Private Sub GanttDependency_SetIndexedVisibility(ByVal ws As Worksheet, ByVal makeVisible As Boolean)
 
     Dim prefix As Variant
@@ -942,10 +952,8 @@ Private Sub GanttDependency_SetIndexedVisibility(ByVal ws As Worksheet, ByVal ma
     Profiler_RecordOperation "GanttDiffDependencyVisibilityUpdated", changedCount, 0#
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Calcule ou dessine une partie des liens de dependance visibles dans le GANTT.
-' EN: Computes or draws part of the dependency links visible in GANTT.
-'------------------------------------------------------------------------------
+
+' Lit et normalise le type fourni par un lien ; retient FS si l'information est absente ou illisible.
 Private Function GetLinkTypeFromItem(ByVal linkItem As Variant) As String
 
     On Error GoTo SafeExit
@@ -962,10 +970,8 @@ SafeExit:
     GetLinkTypeFromItem = "FS"
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Calcule ou dessine une partie des liens de dependance visibles dans le GANTT.
-' EN: Computes or draws part of the dependency links visible in GANTT.
-'------------------------------------------------------------------------------
+
+' Récupère le décalage numérique du lien, ou zéro lorsqu'il n'est pas fourni sous une forme exploitable.
 Private Function GetLinkLagFromItem(ByVal linkItem As Variant) As Double
 
     On Error GoTo SafeExit
@@ -983,27 +989,8 @@ SafeExit:
     GetLinkLagFromItem = 0#
 
 End Function
-'------------------------------------------------------------------------------
-' FR:
-' Route un lien FS/SS/FF entre deux taches en choisissant les ancres,
-' les points d'entree et le chemin visuel adapte au lag.
-'
-' EN:
-' Routes one FS/SS/FF link between two tasks by choosing anchors,
-' entry points, and a visual path suited to lag.
-'
-' Entrees / Inputs:
-' - IDs pred/succ, type de lien, lag, cache d'ancres, maps base/test.
-'
-' Sorties / Outputs:
-' - Segments DEP_* horizontaux/verticaux formant le connecteur.
-'
-' Appele par / Called by:
-' - DrawDependencyLinks.
-'
-' Notes:
-' - Zone a ne pas refactoriser brutalement: nombreuses regles visuelles FS same-day/negative.
-'------------------------------------------------------------------------------
+
+' Choisit les points d'attache et le tracé selon le type de dépendance, les dates affichées et la place réelle entre les tâches ; n'émet rien sans dates utilisables.
 Private Sub DrawSingleDependencyLink( _
     ByVal wsGantt As Worksheet, _
     ByVal mapWBS As Object, _
@@ -1166,10 +1153,8 @@ Private Sub DrawSingleDependencyLink( _
     End Select
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Cached Task Anchor Point By Type dans le workflow de rendu GANTT.
-' EN: Runs the Get Cached Task Anchor Point By Type helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+
+' Réutilise le point de début ou de fin d'une tâche dans le cache de cette construction, et ne le recalcule qu'à sa première demande.
 Private Sub GetCachedTaskAnchorPointByType( _
     ByVal anchorCache As Object, _
     ByVal ws As Worksheet, _
@@ -1206,10 +1191,8 @@ Private Sub GetCachedTaskAnchorPointByType( _
     If Not anchorCache Is Nothing Then anchorCache(cacheKey) = Array(xOut, yOut)
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Cached Task Top Entry Point dans le workflow de rendu GANTT.
-' EN: Runs the Get Cached Task Top Entry Point helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+
+' Mémorise le point d'entrée supérieur d'une tâche pour éviter de relire sa géométrie à chaque lien.
 Private Sub GetCachedTaskTopEntryPoint( _
     ByVal anchorCache As Object, _
     ByVal ws As Worksheet, _
@@ -1244,10 +1227,8 @@ Private Sub GetCachedTaskTopEntryPoint( _
     If Not anchorCache Is Nothing Then anchorCache(cacheKey) = Array(xOut, yOut)
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Cached Task Bottom Entry Point dans le workflow de rendu GANTT.
-' EN: Runs the Get Cached Task Bottom Entry Point helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+
+' Mémorise le point d'entrée inférieur d'une tâche pendant le tracé des dépendances incidentes.
 Private Sub GetCachedTaskBottomEntryPoint( _
     ByVal anchorCache As Object, _
     ByVal ws As Worksheet, _
@@ -1281,10 +1262,8 @@ Private Sub GetCachedTaskBottomEntryPoint( _
     If Not anchorCache Is Nothing Then anchorCache(cacheKey) = Array(xOut, yOut)
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Cached Task Start Mid Entry Point dans le workflow de rendu GANTT.
-' EN: Runs the Get Cached Task Start Mid Entry Point helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+
+' Partage le point d'entrée au milieu du bord gauche entre les liens d'une même construction.
 Private Sub GetCachedTaskStartMidEntryPoint( _
     ByVal anchorCache As Object, _
     ByVal ws As Worksheet, _
@@ -1320,10 +1299,8 @@ Private Sub GetCachedTaskStartMidEntryPoint( _
     If Not anchorCache Is Nothing Then anchorCache(cacheKey) = Array(xOut, yOut)
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Retourne une decision de rendu ou d'etat utilisee par le workflow GANTT.
-' EN: Returns a rendering or state decision used by the GANTT workflow.
-'------------------------------------------------------------------------------
+
+' Décide si l'espace horizontal réel permet une flèche arrivant par la gauche, avec un seuil adapté à la largeur d'un jour.
 Private Function HasRoomForFsMidLeftEntry( _
     ByVal predX As Double, _
     ByVal succMidLeftX As Double, _
@@ -1338,10 +1315,8 @@ Private Function HasRoomForFsMidLeftEntry( _
     HasRoomForFsMidLeftEntry = ((succMidLeftX - predX) >= minNeeded)
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Calcule ou dessine une partie des liens de dependance visibles dans le GANTT.
-' EN: Computes or draws part of the dependency links visible in GANTT.
-'------------------------------------------------------------------------------
+
+' Émet un trajet en deux segments avec arrivée verticale lorsque l'espace ne permet pas une entrée latérale.
 Private Sub RouteDependencyLink_FS_SameDay( _
     ByVal wsGantt As Worksheet, _
     ByVal shapePrefix As String, _
@@ -1354,10 +1329,8 @@ Private Sub RouteDependencyLink_FS_SameDay( _
     DrawLinkSegment wsGantt, shapePrefix & "_2", succX, predY, succX, succY, True
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Task Start Mid Entry Point dans le workflow de rendu GANTT.
-' EN: Runs the Get Task Start Mid Entry Point helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+
+' Obtient l'entrée au milieu du côté gauche par le calcul commun des attaches latérales.
 Private Sub GetTaskStartMidEntryPoint( _
     ByVal ws As Worksheet, _
     ByVal mapWBS As Object, _
@@ -1377,10 +1350,8 @@ Private Sub GetTaskStartMidEntryPoint( _
         "LEFT", xOut, yOut, baseById, testById, isTestMode
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Calcule ou dessine une partie des liens de dependance visibles dans le GANTT.
-' EN: Computes or draws part of the dependency links visible in GANTT.
-'------------------------------------------------------------------------------
+
+' Trace une liaison fin-début vers le bord gauche, directement si la place suffit ou par un couloir au-dessus ou au-dessous des tâches.
 Private Sub RouteDependencyLink_FS_Normal( _
     ByVal wsGantt As Worksheet, _
     ByVal shapePrefix As String, _
@@ -1475,10 +1446,8 @@ Private Sub RouteDependencyLink_FS_Normal( _
     End If
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Calcule ou dessine une partie des liens de dependance visibles dans le GANTT.
-' EN: Computes or draws part of the dependency links visible in GANTT.
-'------------------------------------------------------------------------------
+
+' Fait contourner les tâches par la gauche à une liaison fin-début dont l'écart de dates corrigé du décalage est négatif.
 Private Sub RouteDependencyLink_FS_Negative( _
     ByVal wsGantt As Worksheet, _
     ByVal shapePrefix As String, _
@@ -1507,10 +1476,8 @@ Private Sub RouteDependencyLink_FS_Negative( _
     DrawLinkSegment wsGantt, shapePrefix & "_4", leftX, succY, succX, succY, True
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Calcule ou dessine une partie des liens de dependance visibles dans le GANTT.
-' EN: Computes or draws part of the dependency links visible in GANTT.
-'------------------------------------------------------------------------------
+
+' Relie les débuts par un couloir vertical placé à gauche des deux attaches, en l'écartant davantage si l'écart est négatif.
 Private Sub RouteDependencyLink_SS( _
     ByVal wsGantt As Worksheet, _
     ByVal shapePrefix As String, _
@@ -1534,10 +1501,8 @@ Private Sub RouteDependencyLink_SS( _
     DrawLinkSegment wsGantt, shapePrefix & "_3", busX, succY, succX, succY, True
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Calcule ou dessine une partie des liens de dependance visibles dans le GANTT.
-' EN: Computes or draws part of the dependency links visible in GANTT.
-'------------------------------------------------------------------------------
+
+' Relie les attaches de fin retenues par un couloir à gauche, avec un détour supplémentaire lorsque l'écart corrigé est négatif.
 Private Sub RouteDependencyLink_FF( _
     ByVal wsGantt As Worksheet, _
     ByVal shapePrefix As String, _
@@ -1561,10 +1526,8 @@ Private Sub RouteDependencyLink_FF( _
     DrawLinkSegment wsGantt, shapePrefix & "_3", busX, succY, succX, succY, True
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Retourne le point d'entree bas d'une tache ou d'un jalon.
-' EN: Returns the bottom entry point of a task or milestone.
-'------------------------------------------------------------------------------
+
+' Calcule une arrivée sous la barre, ou sous le marqueur court, et limite son abscisse aux bornes de la chronologie.
 Private Sub GetTaskBottomEntryPoint( _
     ByVal ws As Worksheet, _
     ByVal mapWBS As Object, _
@@ -1613,10 +1576,8 @@ Private Sub GetTaskBottomEntryPoint( _
     If xOut > timelineRightBound Then xOut = timelineRightBound
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Task Top Entry Point dans le workflow de rendu GANTT.
-' EN: Runs the Get Task Top Entry Point helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+
+' Calcule une arrivée au-dessus de la barre ou du marqueur court, avec un léger décalage horizontal et un bornage dans la chronologie.
 Private Sub GetTaskTopEntryPoint( _
     ByVal ws As Worksheet, _
     ByVal mapWBS As Object, _
@@ -1668,10 +1629,8 @@ Private Sub GetTaskTopEntryPoint( _
     If xOut > timelineRightBound Then xOut = timelineRightBound
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Calcule ou dessine une partie des liens de dependance visibles dans le GANTT.
-' EN: Computes or draws part of the dependency links visible in GANTT.
-'------------------------------------------------------------------------------
+
+' Applique aux segments Excel le trait gris commun et ajoute ou retire la pointe de flèche demandée.
 Private Sub FormatDependencyLine(ByVal shp As Shape, ByVal withArrow As Boolean)
 
     With shp.Line
@@ -1686,10 +1645,8 @@ Private Sub FormatDependencyLine(ByVal shp As Shape, ByVal withArrow As Boolean)
     End With
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Calcule ou dessine une partie des liens de dependance visibles dans le GANTT.
-' EN: Computes or draws part of the dependency links visible in GANTT.
-'------------------------------------------------------------------------------
+
+' Alimente le tracé logique actif ou crée et ajuste un segment Excel selon le même trajet. Un segment terminal quasi nul transmet sa flèche au segment précédent.
 Private Sub DrawLinkSegment( _
     ByVal ws As Worksheet, _
     ByVal shapeName As String, _
@@ -1783,6 +1740,8 @@ Private Sub DrawLinkSegment( _
 
 End Sub
 
+
+' Retient la plus petite coordonnée pour calculer les emprises et les couloirs de passage des liens.
 Private Function MinDouble(ByVal firstValue As Double, ByVal secondValue As Double) As Double
     If firstValue < secondValue Then
         MinDouble = firstValue
@@ -1791,6 +1750,8 @@ Private Function MinDouble(ByVal firstValue As Double, ByVal secondValue As Doub
     End If
 End Function
 
+
+' Retient la plus grande valeur pour dimensionner les détours et respecter les espacements minimaux des liens.
 Private Function MaxDouble(ByVal firstValue As Double, ByVal secondValue As Double) As Double
     If firstValue > secondValue Then
         MaxDouble = firstValue
@@ -1799,6 +1760,8 @@ Private Function MaxDouble(ByVal firstValue As Double, ByVal secondValue As Doub
     End If
 End Function
 
+
+' Reporte la flèche d'un segment terminal supprimé car trop court sur le dernier segment précédent encore présent.
 Private Sub GanttDependency_TransferTerminalArrow( _
     ByVal ws As Worksheet, _
     ByVal terminalShapeName As String)
@@ -1849,6 +1812,8 @@ End Sub
 ' Deterministic proof hook for terminal-arrow ownership. It creates and removes
 ' only two exact harness shapes on GANTT and does not touch the dependency index.
 '------------------------------------------------------------------------------
+
+' Outil de test explicite : crée deux segments temporaires pour mesurer la conservation d'une flèche quand le dernier est très court, puis supprime ces formes.
 Public Function GanttDependencyHarness_TerminalArrowCase( _
     ByVal terminalDeltaX As Double, _
     ByVal terminalDeltaY As Double) As Variant
@@ -1920,10 +1885,7 @@ CleanExit:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Masque ou affiche les segments existants sans detruire leur identite.
-' EN: Hides or shows existing segments without destroying their identity.
-'------------------------------------------------------------------------------
+' Applique la visibilité demandée aux segments déjà chargés, sans rechercher d'autres formes dans la feuille.
 Private Sub GanttDependency_SetExistingVisibility( _
     ByVal ws As Worksheet, _
     ByVal visibleValue As Boolean)
@@ -1949,10 +1911,7 @@ Private Sub GanttDependency_SetExistingVisibility( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Supprime les segments DEP absents de la topologie graphique attendue.
-' EN: Deletes DEP segments absent from the expected graphical topology.
-'------------------------------------------------------------------------------
+' Supprime les segments chargés qui n'ont pas été déclarés nécessaires pendant la construction courante.
 Private Sub GanttDependency_DeleteStaleSegments(ByVal ws As Worksheet)
 
     Dim shapeName As Variant
@@ -1973,25 +1932,7 @@ Private Sub GanttDependency_DeleteStaleSegments(ByVal ws As Worksheet)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR:
-' Recharge le cache global des liens GANTT depuis tbl_LOGIC_LINKS avant dessin des dependances.
-'
-' EN:
-' Reloads the global GANTT link cache from tbl_LOGIC_LINKS before dependency rendering.
-'
-' Entrees / Inputs:
-' - tbl_LOGIC_LINKS via BuildExpandedLinksCacheFromLogicLinksTable.
-'
-' Sorties / Outputs:
-' - gExpandedLinks remplace par le cache courant.
-'
-' Appele par / Called by:
-' - DrawDependencyLinks.
-'
-' Notes:
-' - Couplage direct CALC -> renderer; candidat a extraction Bridge/LinkProvider.
-'------------------------------------------------------------------------------
+' Charge une seule fois les dépendances depuis le réseau canonique tant que le cache n'est pas invalidé.
 Private Sub EnsureExpandedLinksCacheFromCalc()
 
     If gExpandedLinks Is Nothing Then
@@ -1999,10 +1940,8 @@ Private Sub EnsureExpandedLinksCacheFromCalc()
     End If
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Calcule ou dessine une partie des liens de dependance visibles dans le GANTT.
-' EN: Computes or draws part of the dependency links visible in GANTT.
-'------------------------------------------------------------------------------
+
+' Regroupe par successeur les liens FS, SS et FF du réseau canonique avec leur décalage et leur saisie d'origine, en ignorant les extrémités vides.
 Private Function BuildExpandedLinksCacheFromLogicLinksTable() As Object
 
     Dim perfScope As clsPerfScope
@@ -2059,10 +1998,8 @@ SafeExit:
     Set BuildExpandedLinksCacheFromLogicLinksTable = d
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Calcule ou dessine une partie des liens de dependance visibles dans le GANTT.
-' EN: Computes or draws part of the dependency links visible in GANTT.
-'------------------------------------------------------------------------------
+
+' Indique si le cache contient au moins une entrée de successeur exploitable pour le parcours des liens.
 Private Function HasExpandedLinksAvailable() As Boolean
 
     On Error GoTo SafeExit
@@ -2077,10 +2014,8 @@ SafeExit:
     HasExpandedLinksAvailable = False
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Calcule ou dessine une partie des liens de dependance visibles dans le GANTT.
-' EN: Computes or draws part of the dependency links visible in GANTT.
-'------------------------------------------------------------------------------
+
+' Traduit SS en début-début, FF en fin-fin et les autres valeurs en fin-début pour sélectionner les attaches.
 Private Sub GetLinkAnchorTypes( _
     ByVal linkType As String, _
     ByRef predAnchorType As String, _
@@ -2101,10 +2036,8 @@ Private Sub GetLinkAnchorTypes( _
     End Select
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Calcule ou dessine une partie des liens de dependance visibles dans le GANTT.
-' EN: Computes or draws part of the dependency links visible in GANTT.
-'------------------------------------------------------------------------------
+
+' Choisit la date affichée de début ou de fin dans les données normales ou simulées utilisées par le rendu.
 Private Function GetLinkReferenceDate( _
     ByVal taskId As String, _
     ByVal anchorType As String, _
@@ -2122,6 +2055,8 @@ Private Function GetLinkReferenceDate( _
 
 End Function
 
+
+' Repère un jalon ou une tâche rendue sur un jour au plus afin d'adapter l'arrivée d'une dépendance fin-fin.
 Private Function GanttDependency_IsPointMarkerTarget( _
     ByRef dataArr As Variant, _
     ByVal mapWBS As Object, _
@@ -2149,10 +2084,8 @@ Private Function GanttDependency_IsPointMarkerTarget( _
     GanttDependency_IsPointMarkerTarget = (CDbl(finishValue) - CDbl(startValue) + 1 <= 1)
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Task Anchor Point dans le workflow de rendu GANTT.
-' EN: Runs the Get Task Anchor Point helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+
+' Calcule une attache latérale selon les dates affichées, la nature synthèse ou marqueur court et les limites de la chronologie.
 Private Sub GetTaskAnchorPoint( _
     ByVal ws As Worksheet, _
     ByVal mapWBS As Object, _
@@ -2224,10 +2157,8 @@ Private Sub GetTaskAnchorPoint( _
     If xOut > timelineRightBound Then xOut = timelineRightBound
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Task Anchor Point By Type dans le workflow de rendu GANTT.
-' EN: Runs the Get Task Anchor Point By Type helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+
+' Convertit le choix début ou fin en bord gauche ou droit et délègue au calcul commun des attaches latérales.
 Private Sub GetTaskAnchorPointByType( _
     ByVal ws As Worksheet, _
     ByVal mapWBS As Object, _
@@ -2248,10 +2179,8 @@ Private Sub GetTaskAnchorPointByType( _
                              xOut, yOut, baseById, testById, isTestMode
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Task Finish Entry Point dans le workflow de rendu GANTT.
-' EN: Runs the Get Task Finish Entry Point helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+
+' Calcule l'entrée au milieu du bord droit d'une barre ou d'un marqueur court, bornée à la zone temporelle.
 Private Sub GetTaskFinishEntryPoint( _
     ByVal ws As Worksheet, _
     ByVal mapWBS As Object, _
@@ -2301,10 +2230,8 @@ Private Sub GetTaskFinishEntryPoint( _
     If xOut > timelineRightBound Then xOut = timelineRightBound
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Task Left X dans le workflow de rendu GANTT.
-' EN: Runs the Get Task Left X helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+
+' Projette la date demandée sur le bord gauche de sa période dans la chronologie commune.
 Private Function GetTaskLeftX( _
     ByVal ws As Worksheet, _
     ByVal projectStart As Variant, _
@@ -2313,10 +2240,8 @@ Private Function GetTaskLeftX( _
     GetTaskLeftX = TimelineLeft(ws, projectStart, taskDate)
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Task Right X dans le workflow de rendu GANTT.
-' EN: Runs the Get Task Right X helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+
+' Projette la date de fin sur la limite suivant sa période pour placer le bord droit d'une tâche.
 Private Function GetTaskRightX( _
     ByVal ws As Worksheet, _
     ByVal projectStart As Variant, _
@@ -2325,10 +2250,8 @@ Private Function GetTaskRightX( _
     GetTaskRightX = TimelineRightAfterFinish(ws, projectStart, taskDate)
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Task Mid X dans le workflow de rendu GANTT.
-' EN: Runs the Get Task Mid X helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+
+' Obtient le centre horizontal de la période contenant la date, notamment pour positionner les marqueurs courts.
 Public Function GetTaskMidX( _
     ByVal ws As Worksheet, _
     ByVal projectStart As Variant, _
@@ -2337,10 +2260,8 @@ Public Function GetTaskMidX( _
     GetTaskMidX = TimelineDateRangeMidX(ws, projectStart, taskDate, taskDate)
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Execute le helper Get Task Anchor Point By Side dans le workflow de rendu GANTT.
-' EN: Runs the Get Task Anchor Point By Side helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+
+' Calcule l'attache gauche, droite ou centrale d'une tâche à partir des dates affichées, en tenant compte des synthèses et des marqueurs courts.
 Private Sub GetTaskAnchorPointBySide( _
     ByVal ws As Worksheet, _
     ByVal mapWBS As Object, _

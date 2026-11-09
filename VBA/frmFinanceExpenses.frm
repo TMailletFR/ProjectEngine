@@ -14,6 +14,14 @@ Attribute VB_Creatable = False
 Attribute VB_PredeclaredId = True
 Attribute VB_Exposed = False
 Option Explicit
+
+' Nom et mission : frmFinanceExpenses présente l'éditeur de dépenses d'un projet Finance individuel.
+' Responsabilité : maintient les dépenses en brouillon, les filtres de lecture et la sélection de l'écriture à modifier.
+' Entrées : activités et dépenses du périmètre, révision initiale, saisies de date, montant et commentaire, et résultats de la saisie groupée.
+' Sorties : liste filtrée, brouillon enrichi ou corrigé et demande d'enregistrement Finance lors de la confirmation.
+' Interactions : Finance contrôle les saisies, les dates et la révision ; frmFinanceBulk fournit des écritures groupées ; FinanceUI et PEConsolePresentation assurent la présentation.
+' Limites : réservé à un projet individuel ; les changements de lignes ne sont pas persistés avant confirmation et le formulaire ne calcule pas lui-même les indicateurs financiers.
+
 Private mRows As Collection, mExpenses As Collection, mPE As PEConsolePresentation
 Private mIndex As Long
 Private mFiltering As Boolean, mSelectedReference As String
@@ -38,6 +46,8 @@ Attribute mDefault.VB_VarHelpID = -1
 Private WithEvents mCancel As MSForms.CommandButton
 Attribute mCancel.VB_VarHelpID = -1
 
+
+' Exige un projet individuel, charge et valide les brouillons, puis construit la liste filtrable et l'éditeur de dépenses avec le contexte du projet.
 Public Sub Prepare(Optional ByVal selectedReference As String = "")
     Dim d As Object, a() As Variant, i As Long
     Finance_RequireIndividual
@@ -90,6 +100,8 @@ Public Sub Prepare(Optional ByVal selectedReference As String = "")
     SelectionState
 End Sub
 
+
+' Recharge toutes les activités du brouillon dans le sélecteur et retrouve la référence demandée, ou choisit la première disponible. Aucun filtre de recherche n'est effectivement appliqué ici.
 Private Sub FilterActivities()
     Dim keys As New Collection, labels As New Collection, d As Object, query As String, a() As Variant, i As Long, selected As Long
     query = "": selected = -1
@@ -114,6 +126,8 @@ Private Sub FilterActivities()
     SelectionState
 End Sub
 
+
+' Remplit en une fois la liste des dépenses correspondant aux filtres, en conservant leur indice réel dans le brouillon et en signalant les références historiques.
 Private Sub Rebuild()
     Dim n As Long, r As Long, a() As Variant, symbol As String, entry As PEFinanceRow
     If mList Is Nothing Then Exit Sub
@@ -137,6 +151,8 @@ Private Sub Rebuild()
     mList.list = a
 End Sub
 
+
+' Teste si un texte contient la recherche ; pour les montants, neutralise les espaces et la différence entre virgule et point décimal.
 Private Function ContainsFilter(ByVal value As String, ByVal query As String, Optional ByVal money As Boolean = False) As Boolean
     If money Then
         value = Replace$(Replace$(Replace$(value, ChrW$(160), ""), " ", ""), ",", ".")
@@ -145,6 +161,8 @@ Private Function ContainsFilter(ByVal value As String, ByVal query As String, Op
     ContainsFilter = (Len(Trim$(query)) = 0 Or InStr(1, value, Trim$(query), vbTextCompare) > 0)
 End Function
 
+
+' Soumet une dépense aux quatre filtres cumulés : WBS, date, montant et commentaire.
 Private Function MatchesFilters(ByVal entry As PEFinanceRow, ByVal symbol As String) As Boolean
     If Not ContainsFilter(CStr(entry("WBS")), mFilterWBS.text) Then Exit Function
     If Not ContainsFilter(Format$(CDate(entry("DATE")), "yyyy-mm-dd") & " " & Format$(CDate(entry("DATE")), "dd/mm/yyyy"), mFilterDate.text) Then Exit Function
@@ -153,6 +171,8 @@ Private Function MatchesFilters(ByVal entry As PEFinanceRow, ByVal symbol As Str
     MatchesFilters = True
 End Function
 
+
+' Alimente les suggestions de chaque filtre avec au plus cent valeurs distinctes des dépenses, tout en conservant les recherches déjà saisies.
 Private Sub PopulateFilters()
     Dim options(0 To 3) As Object, entry As PEFinanceRow, values As Variant, i As Long, key As Variant, name As Variant, control As MSForms.ComboBox, text As String, symbol As String
     mFiltering = True
@@ -174,19 +194,29 @@ Private Sub PopulateFilters()
     mFiltering = False
 End Sub
 
+
+' Refiltre la liste après une modification de la recherche WBS, hors rechargement interne des contrôles.
 Private Sub mFilterWBS_Change()
     If Not mFiltering Then Rebuild
 End Sub
+
+' Actualise les dépenses visibles lorsque la recherche de date change.
 Private Sub mFilterDate_Change()
     If Not mFiltering Then Rebuild
 End Sub
+
+' Relance le filtrage sur le montant saisi lorsque les contrôles ne sont pas en cours de remplissage.
 Private Sub mFilterAmount_Change()
     If Not mFiltering Then Rebuild
 End Sub
+
+' Refait la liste selon le commentaire recherché, sans réagir aux mises à jour internes du filtre.
 Private Sub mFilterComment_Change()
     If Not mFiltering Then Rebuild
 End Sub
 
+
+' Retrouve l'identifiant financier de l'activité sélectionnée ; signale une sélection absente ou une référence devenue introuvable.
 Private Function SelectedFinancialId() As Long
     Dim row As Object, reference As String
     If mActivity.ListIndex < 0 Then Err.Raise 5, "Finance", Finance_Text("SELECT_ACTIVITY")
@@ -197,6 +227,8 @@ Private Function SelectedFinancialId() As Long
     Err.Raise 5, "Finance", Finance_Text("SOURCE_CHANGED")
 End Function
 
+
+' Ajoute, modifie ou supprime des dépenses dans le brouillon et reçoit les lignes de saisie groupée. Vérifie la révision avant de déléguer l'enregistrement final à Finance.
 Public Sub PEInvoke(ByVal name As String)
     Dim d As Object, v As Variant, parts As Variant, value As Date, i As Long, selected As Object, savedIndex As Long
     Dim pending As Collection
@@ -254,6 +286,8 @@ Public Sub PEInvoke(ByVal name As String)
 Failed: FinanceUI_Error
 End Sub
 
+
+' Compose un avertissement de dépense future avec le nom du projet et l'identité de l'activité correspondante.
 Private Function FutureDateMessage(ByVal expense As Object) As String
     Dim row As Object, identity As String
     For Each row In mRows
@@ -264,11 +298,15 @@ Private Function FutureDateMessage(ByVal expense As Object) As String
     Next row
     FutureDateMessage = mProjectName & vbCrLf & Replace(Finance_Text("FUTURE_EXPENSE"), "{IDs}", identity)
 End Function
+
+' Mémorise la référence d'activité choisie et réévalue les commandes possibles sans modifier une dépense.
 Private Sub mActivity_Change()
     If mFiltering Then Exit Sub
     If mActivity.ListIndex >= 0 Then mSelectedReference = CStr(mActivity.list(mActivity.ListIndex, 0))
     SelectionState
 End Sub
+
+' Charge la dépense sélectionnée dans les champs d'édition et repositionne le sélecteur sur son activité.
 Private Sub mList_Click()
     If mList.ListIndex < 0 Then mIndex = 0: SelectionState: Exit Sub
     mIndex = CLng(mList.list(mList.ListIndex, 0))
@@ -282,6 +320,8 @@ Private Sub mList_Click()
     mAmount.text = CStr(mExpenses(mIndex)("AMOUNT")): mComment.text = CStr(mExpenses(mIndex)("COMMENT"))
     SelectionState
 End Sub
+
+' Affiche les valeurs de référence non modifiables de l'écriture courante et active les commandes selon la présence d'une dépense ou d'une activité sélectionnée.
 Private Sub SelectionState()
     If mReferenceDate Is Nothing Then Exit Sub
     If Not mPE Is Nothing Then mPE.BeginUpdate
@@ -296,12 +336,18 @@ Private Sub SelectionState()
     Me.controls("new").enabled = (mActivity.ListIndex >= 0)
     If Not mPE Is Nothing Then mPE.Sync
 End Sub
+
+' Raccorde l'annulation clavier à la commande définie par la présentation partagée.
 Private Sub mCancel_Click()
     mPE.InvokeCancel
 End Sub
+
+' Transmet l'action clavier par défaut au moteur commun des boutons.
 Private Sub mDefault_Click()
     mPE.InvokeDefault
 End Sub
+
+' Masque l'éditeur sur fermeture par la croix sans valider les dépenses ; détache la présentation lors du déchargement effectif.
 Private Sub UserForm_QueryClose(Cancel As Integer, CloseMode As Integer)
     PEConsole_WheelDetach Me
     If CloseMode = 0 Then Cancel = True: Me.Hide
@@ -310,50 +356,80 @@ Private Sub UserForm_QueryClose(Cancel As Integer, CloseMode As Integer)
         Set mPE = Nothing
     End If
 End Sub
+
+' Informe la présentation du bouton actuellement survolé.
 Public Sub PEHover(ByVal name As String)
     If Not mPE Is Nothing Then mPE.Hover name
 End Sub
+
+' Retire le survol des boutons lorsque la souris passe sur le fond de l'éditeur.
 Private Sub UserForm_MouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
     PEHover ""
 End Sub
+
+' Affiche le focus clavier sur l'ajout d'une dépense.
 Private Sub peFocus_new_Enter()
     If Not mPE Is Nothing Then mPE.FocusChanged "new", True
 End Sub
+
+' Retire le focus visuel de la commande d'ajout.
 Private Sub peFocus_new_Exit(ByVal Cancel As MSForms.ReturnBoolean)
     If Not mPE Is Nothing Then mPE.FocusChanged "new", False
 End Sub
+
+' Met en évidence la commande de modification de l'écriture sélectionnée.
 Private Sub peFocus_saveRow_Enter()
     If Not mPE Is Nothing Then mPE.FocusChanged "saveRow", True
 End Sub
+
+' Signale la perte de focus de la modification sans enregistrer la ligne.
 Private Sub peFocus_saveRow_Exit(ByVal Cancel As MSForms.ReturnBoolean)
     If Not mPE Is Nothing Then mPE.FocusChanged "saveRow", False
 End Sub
+
+' Affiche le focus sur la suppression de dépense sans la déclencher.
 Private Sub peFocus_delete_Enter()
     If Not mPE Is Nothing Then mPE.FocusChanged "delete", True
 End Sub
+
+' Efface l'état de focus de la suppression.
 Private Sub peFocus_delete_Exit(ByVal Cancel As MSForms.ReturnBoolean)
     If Not mPE Is Nothing Then mPE.FocusChanged "delete", False
 End Sub
+
+' Signale à la présentation le focus sur la confirmation des dépenses.
 Private Sub peFocus_confirm_Enter()
     If Not mPE Is Nothing Then mPE.FocusChanged "confirm", True
 End Sub
+
+' Retire l'indicateur de focus de la confirmation.
 Private Sub peFocus_confirm_Exit(ByVal Cancel As MSForms.ReturnBoolean)
     If Not mPE Is Nothing Then mPE.FocusChanged "confirm", False
 End Sub
+
+' Met en évidence l'annulation pour la navigation au clavier.
 Private Sub peFocus_cancel_Enter()
     If Not mPE Is Nothing Then mPE.FocusChanged "cancel", True
 End Sub
+
+' Efface le focus de l'annulation sans fermer l'éditeur.
 Private Sub peFocus_cancel_Exit(ByVal Cancel As MSForms.ReturnBoolean)
     If Not mPE Is Nothing Then mPE.FocusChanged "cancel", False
 End Sub
+
+' Retire la gestion de molette et libère la référence de présentation à la destruction du formulaire.
 Private Sub UserForm_Terminate()
     PEConsole_WheelDetach Me
     Set mPE = Nothing
 End Sub
 
+
+' Active le défilement à la molette des listes et sélecteurs de cet éditeur.
 Private Sub UserForm_Activate()
     PEConsole_WheelAttach Me
 End Sub
+
+' Détache le traitement de la molette lorsque l'éditeur perd l'activation.
 Private Sub UserForm_Deactivate()
     PEConsole_WheelDetach Me
 End Sub

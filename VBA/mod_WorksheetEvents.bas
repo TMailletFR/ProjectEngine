@@ -1,29 +1,15 @@
 Attribute VB_Name = "mod_WorksheetEvents"
 Option Explicit
 
-'===============================================================================
-' MODULE : mod_WorksheetEvents
-' DOMAINE / DOMAIN : Workbook / Sheet Events
-'
-' FR
-' Dispatch les changements de feuille Excel vers leur domaine.
-' Ne doit pas contourner les contrats publics des autres domaines.
-'
-' EN
-' Dispatches Excel sheet changes to their functional domain.
-' Must not bypass public contracts owned by other domains.
-'
-' CONTRATS / CONTRACTS : Handle_Worksheet_Change
-' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : Aucun / None
-'===============================================================================
+' Nom et mission : mod_WorksheetEvents répartit les changements de cellules du classeur vers les services responsables de chaque feuille.
+' Responsabilité : filtre les événements étrangers au classeur et choisit le traitement WBS, Gantt, tableau de bord, contraintes, Finance ou historique.
+' Entrées : feuille et plage modifiées transmises par la gestion commune des événements Excel.
+' Sorties : appels aux gestionnaires de domaine ; invalidation des résultats de commande pour les changements WBS et contraintes et observation du tutoriel WBS.
+' Interactions : clsAppEvents lui transmet les changements ; Finance peut prendre en charge une feuille de dépenses avant le choix par nom.
+' Limites : ne possède aucune règle de calcul ni de rendu ; chaque service appelé conserve la responsabilité de sa validation et de ses effets métier.
 
 
-' Central dispatcher for native Excel worksheet edits.
-' Runtime/macro messages stay in the CalcBridge/EventHistory pipeline.
-'------------------------------------------------------------------------------
-' FR: Dispatche un changement de feuille vers le domaine fonctionnel concerne.
-' EN: Dispatches a sheet change to the matching functional domain.
-'------------------------------------------------------------------------------
+' Écarte les changements hors ThisWorkbook, laisse Finance traiter ses feuilles de dépenses puis distribue l'événement au service de la feuille. Signale aussi les entrées WBS ou contraintes modifiées et les éditions observées par le tutoriel.
 Public Sub Handle_Worksheet_Change(ByVal Sh As Object, ByVal target As Range)
 
     If Sh Is Nothing Then Exit Sub

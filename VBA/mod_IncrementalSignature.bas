@@ -1,27 +1,15 @@
 Attribute VB_Name = "mod_IncrementalSignature"
 Option Explicit
 
-'===============================================================================
-' MODULE : mod_IncrementalSignature
-' DOMAINE / DOMAIN : Shared Infrastructure
-'
-' FR
-' Possede les champs, leur ordre, normalisation et serialisation de la signature incrementale.
-' Ne doit pas contourner les contrats publics des autres domaines.
-'
-' EN
-' Owns the fields, ordering, normalization and serialization of the incremental signature.
-' Must not bypass public contracts owned by other domains.
-'
-' CONTRATS / CONTRACTS : IncrementalSignature_RequiredColumns, IncrementalSignature_BuildRow
-' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : Aucun / None
-'===============================================================================
+' Nom et mission : mod_IncrementalSignature définit la représentation comparable des entrées de chaque tâche pour le calcul incrémental.
+' Responsabilité : possède les champs retenus, leur ordre et la normalisation des dates, nombres, booléens et textes de la signature.
+' Entrées : ligne CALC déjà chargée en mémoire et index canonique de ses colonnes.
+' Sorties : liste des colonnes requises et texte de signature déterminé par les entrées de la tâche.
+' Interactions : est utilisé par la détection incrémentale et la mémorisation d'état ; réutilise la normalisation commune des calendriers.
+' Limites : ne lit ni n'écrit Excel, ne recalcule pas les dates et ne décide pas seul si l'état antérieur autorise un calcul incrémental.
 
 
-'------------------------------------------------------------------------------
-' FR: Retourne les colonnes CALC du contrat de signature incrementale, dans leur ordre canonique.
-' EN: Returns the CALC columns in the incremental signature contract, in canonical order.
-'------------------------------------------------------------------------------
+' Énumère dans l'ordre canonique les entrées CALC indispensables à la signature, de l'identité aux contraintes de dates.
 Public Function IncrementalSignature_RequiredColumns() As Variant
 
     IncrementalSignature_RequiredColumns = Array( _
@@ -48,10 +36,7 @@ Public Function IncrementalSignature_RequiredColumns() As Variant
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit la signature incrementale canonique d'une ligne CALC sans lire ni modifier Excel.
-' EN: Builds the canonical incremental signature for a CALC row without reading or writing Excel.
-'------------------------------------------------------------------------------
+' Sérialise les entrées métier d'une ligne dans un ordre et des formats communs pour détecter les changements, sans accès ni modification Excel.
 Public Function IncrementalSignature_BuildRow( _
     ByRef arrCalc As Variant, _
     ByVal rowIdx As Long, _
@@ -85,11 +70,7 @@ Public Function IncrementalSignature_BuildRow( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Normalise ou formate Normalize Value selon le contrat canonique du composant.
-' EN: Normalizes or formats Normalize Value according to the component contract.
-'------------------------------------------------------------------------------
-
+' Oriente chaque valeur vers la normalisation adaptée à son rôle dans la signature, en traitant séparément le texte des prédécesseurs.
 Private Function IncrementalSignature_NormalizeValue( _
     ByVal v As Variant, _
     Optional ByVal valueKind As String = "TEXT") As String
@@ -109,11 +90,7 @@ Private Function IncrementalSignature_NormalizeValue( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Normalise ou formate Normalize Boolean selon le contrat canonique du composant.
-' EN: Normalizes or formats Normalize Boolean according to the component contract.
-'------------------------------------------------------------------------------
-
+' Rapproche les variantes françaises, anglaises et numériques des booléens tout en conservant les valeurs non reconnues pour la comparaison.
 Private Function IncrementalSignature_NormalizeBoolean(ByVal v As Variant) As String
 
     Dim s As String
@@ -142,11 +119,7 @@ Private Function IncrementalSignature_NormalizeBoolean(ByVal v As Variant) As St
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Normalise ou formate Normalize Date selon le contrat canonique du composant.
-' EN: Normalizes or formats Normalize Date according to the component contract.
-'------------------------------------------------------------------------------
-
+' Uniformise les dates reconnues ou les numéros Excel positifs au format année-mois-jour compact ; conserve le texte si la conversion échoue.
 Private Function IncrementalSignature_NormalizeDate(ByVal v As Variant) As String
 
     If IsEmpty(v) Then Exit Function
@@ -170,11 +143,7 @@ Fallback:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Normalise ou formate Normalize Number selon le contrat canonique du composant.
-' EN: Normalizes or formats Normalize Number according to the component contract.
-'------------------------------------------------------------------------------
-
+' Ramène les nombres à une représentation sans décimales superflues et conserve le texte des valeurs non numériques.
 Private Function IncrementalSignature_NormalizeNumber(ByVal v As Variant) As String
 
     If IsEmpty(v) Then Exit Function
@@ -189,11 +158,7 @@ Private Function IncrementalSignature_NormalizeNumber(ByVal v As Variant) As Str
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Normalise ou formate Normalize Text selon le contrat canonique du composant.
-' EN: Normalizes or formats Normalize Text according to the component contract.
-'------------------------------------------------------------------------------
-
+' Retire les espaces de début et fin et, pour les prédécesseurs si demandé, tous les espaces afin de comparer leur contenu utile.
 Private Function IncrementalSignature_NormalizeText( _
     ByVal v As Variant, _
     Optional ByVal removeSpaces As Boolean = False) As String

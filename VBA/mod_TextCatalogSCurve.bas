@@ -1,6 +1,16 @@
 Attribute VB_Name = "mod_TextCatalogSCurve"
 Option Explicit
 
+' Nom et mission : mod_TextCatalogSCurve fournit les textes bilingues des courbes d'avancement S-Curve.
+' Responsabilité : il définit les noms des séries, les diagnostics de données bloquantes et les avertissements expliquant les tâches exclues.
+' Entrées : définitions statiques de clés, textes anglais et français, avec paramètres de diagnostic éventuels.
+' Sorties : tableau des traductions à enregistrer dans le catalogue commun.
+' Interactions : TextCatalog résout ces définitions pour le moteur S-Curve, sa projection et les messages de diagnostic.
+' Limites : il ne choisit pas les tâches participantes, ne calcule pas leurs poids et ne dessine pas le graphique ; ces décisions restent dans les services S-Curve.
+
+
+
+' Rassemble les titres et noms de séries S-Curve avec les erreurs de schéma et les diagnostics de poids, de dates ou de types de tâches exclus.
 Public Function TextCatalogSCurve_Definitions() As Variant
     Dim definitions(0 To 32) As Variant
     definitions(0) = Array("SCURVE.CHART.TITLE", "S-Curve", "S-Curve")

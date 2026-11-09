@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_GanttRefreshPipeline"
 Option Explicit
 
+' Nom et mission : mod_GanttRefreshPipeline organise la projection du planning courant dans la feuille Gantt.
+' Responsabilité : il choisit le travail de rendu nécessaire, coordonne disposition, tâches et dépendances, puis conserve les signatures et dimensions du rendu terminé.
+' Entrées : données WBS et CALC, résultats de simulation éventuels, choix de vue, géométrie physique et état différentiel du rendu précédent.
+' Sorties : projection graphique actualisée, étendue publiée, périmètre réellement exécuté et état de succès ou description de l'erreur capturée.
+' Interactions : GanttEngine l'appelle derrière le commit commun ; les modules de disposition, projection des tâches, registre de formes et dépendances SVG réalisent leurs étapes respectives.
+' Limites : il ne calcule pas les dates métier et ne possède pas la navigation ; il peut élargir le rendu si les préconditions locales échouent, et ses indicateurs seuls ne constituent pas une preuve visuelle complète.
+
+
 '===============================================================================
-' MODULE : mod_GanttRefreshPipeline
 ' DOMAINE / DOMAIN : Gantt
 '
 ' FR
@@ -64,24 +71,32 @@ Private gLastRefreshSucceeded As Boolean
 Private gLastRefreshEffectiveScope As String
 Private gLastRefreshErrorDescription As String
 
+
+' Expose si la dernière exécution du flux de rendu a atteint sa fin avec succès, pour que le moteur appelant puisse vérifier son résultat.
 Public Function GanttRefresh_LastRunSucceeded() As Boolean
 
     GanttRefresh_LastRunSucceeded = gLastRefreshSucceeded
 
 End Function
 
+
+' Fournit le périmètre de travail effectivement retenu par le dernier rendu, qui peut être plus large que la demande initiale.
 Public Function GanttRefresh_LastEffectiveScope() As String
 
     GanttRefresh_LastEffectiveScope = gLastRefreshEffectiveScope
 
 End Function
 
+
+' Fournit la dernière erreur capturée dans le rendu sans imposer à l'appelant de la déduire de l'état des formes.
 Public Function GanttRefresh_LastErrorDescription() As String
 
     GanttRefresh_LastErrorDescription = gLastRefreshErrorDescription
 
 End Function
 
+
+' Retrouve les dimensions du rendu validé depuis sa signature en mémoire ou son nom de plage persistant ; ne les reconstruit pas par exploration de la feuille.
 Public Function GanttRefresh_GetRenderedExtent(ByRef slotCount As Long, ByRef rowCount As Long) As Boolean
     Dim parts As Variant
     Dim rendered As Range
@@ -108,30 +123,7 @@ Public Function GanttRefresh_GetRenderedExtent(ByRef slotCount As Long, ByRef ro
 MissingExtent:
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR:
-' Orchestre le rendu GANTT: charge WBS/CALC, choisit base ou simulation,
-' prepare le layout, dessine les shapes, liens, today line, contraintes et etat UI.
-'
-' EN:
-' Orchestrates GANTT rendering: loads WBS/CALC, chooses base or simulation,
-' prepares layout, draws shapes, links, today line, constraints, and UI state.
-'
-' Entrees / Inputs:
-' - Mode displayOnly/full, statut nouvelle feuille, option d'activation.
-' - tbl_WBS, tbl_CALC, maps GanttLive base/test, etats de toggles.
-'
-' Sorties / Outputs:
-' - GANTT visuel coherent; flags live consommes; watcher Drag reconcilie.
-' - Messages console en cas d'erreur VBA de rendu.
-'
-' Appele par / Called by:
-' - CommitGanttUpdate via mod_GanttEngine.
-'
-' Notes:
-' - Procedure la plus sensible du module; elle coordonne rendu, UI, live TEST, contraintes et Drag.
-'------------------------------------------------------------------------------
+' Coordonne le rendu en choisissant absence de travail, projection locale ou reconstruction selon les données et l'état physique. Propage la création d'une nouvelle feuille à la préparation complète, puis restaure les états Excel capturés et expose tout échec à l'appelant.
 Public Sub RunGanttRefreshCore( _
     ByVal displayOnly As Boolean, _
     ByVal isNewSheet As Boolean, _
@@ -155,7 +147,6 @@ Public Sub RunGanttRefreshCore( _
     Dim totalDays As Long
 
     Dim rowCount As Long
-    Dim renderableRowCount As Long
     Dim ganttRow As Long
     Dim r As Long
 
@@ -258,11 +249,7 @@ Public Sub RunGanttRefreshCore( _
 
     dataArr = tblWBS.DataBodyRange.value
     rowCount = UBound(dataArr, 1)
-    renderableRowCount = CountRenderableGanttRows(dataArr, mapWBS)
-    If renderableRowCount < 1 Then
-        Gantt_SafeEmptyState
-        GoTo SafeExit
-    End If
+    ' No S selection is a valid Summary view; the shared UI projection hides its rows.
 
     If displayOnly And Not wasGanttSheetCreated Then
         If Not GanttLocal_HasCommittedSnapshot() Then
@@ -389,8 +376,8 @@ Public Sub RunGanttRefreshCore( _
         End If
     End If
 
-    'A local transaction is decided before building a global expected registry
-    'or scanning the worksheet Shapes collection.
+    'La décision locale précède la construction du registre global attendu.
+    'Les contrôles physiques déjà effectués peuvent toutefois parcourir les formes de la feuille.
     If displayOnly And Not forceTimelineLayout And Not forceCanonicalRebuild And _
        (timelineSignature = gLastTimelineSignature Or timelineCompatibleChange) Then
         Set localChangeSet = GanttLocal_BuildChangeSet( _
@@ -550,13 +537,7 @@ LocalDecisionComplete:
     DrawTodayLine wsGantt, projectStart, totalDays, rowCount
     GanttShapeRegistry_EndRenderSession wsGantt
 
-    dependencyLocalApplied = GanttRefresh_RouteDependenciesStage( _
-        wsGantt, mapWBS, dataArr, hasChildren, rowById, projectStart, totalDays, _
-        baseById, testById, isTestMode, Nothing, (Not displayOnly Or forceCanonicalRebuild), _
-        localFallbackReason)
-    If Not dependencyLocalApplied Then Err.Raise 5, "RunGanttRefreshCore", _
-        PlanningMessageText_Format("GANTT.ERROR.DEPENDENCY_ROUTING", _
-            TextCatalog_Arguments("Details", localFallbackReason), TextCatalog_Arguments("Details", localFallbackReason))
+    ' Finalize row visibility and heights before publishing the dependency image.
     ApplyGanttUiState wsGantt, (Not displayOnly Or forceCanonicalRebuild Or _
         GetGanttViewMode() = GANTT_VIEW_SUMMARY), _
         (Not displayOnly Or forceCanonicalRebuild)
@@ -564,6 +545,13 @@ LocalDecisionComplete:
         GanttConstraint_ClearOverlay wsGantt, rowCount, totalDays
     End If
     If renderConstraintMarkers Or renderDeadlineMarkers Then DrawConstraintMarkers_Gantt wsGantt, dataArr, mapWBS, hasChildren, projectStart, totalDays, constraintById, renderConstraintMarkers, renderDeadlineMarkers
+    dependencyLocalApplied = GanttRefresh_RouteDependenciesStage( _
+        wsGantt, mapWBS, dataArr, hasChildren, rowById, projectStart, totalDays, _
+        baseById, testById, isTestMode, Nothing, (Not displayOnly Or forceCanonicalRebuild), _
+        localFallbackReason)
+    If Not dependencyLocalApplied Then Err.Raise 5, "RunGanttRefreshCore", _
+        PlanningMessageText_Format("GANTT.ERROR.DEPENDENCY_ROUTING", _
+            TextCatalog_Arguments("Details", localFallbackReason), TextCatalog_Arguments("Details", localFallbackReason))
 
     GanttLocal_CaptureFullSnapshot _
         dataArr, mapWBS, hasChildren, baseById, testById, isTestMode, _
@@ -630,6 +618,8 @@ SafeExit:
 
 End Sub
 
+
+' Publie dans un nom masqué la plage temporelle effectivement rendue, sans réécrire ce repère lorsque ses dimensions sont déjà correctes.
 Private Sub GanttRefresh_PublishRenderedExtent(ByVal ws As Worksheet, ByVal rowCount As Long, ByVal slotCount As Long)
     Dim published As Range
     If rowCount < 1 Or slotCount < 1 Then Exit Sub
@@ -648,6 +638,8 @@ Private Sub GanttRefresh_PublishRenderedExtent(ByVal ws As Worksheet, ByVal rowC
         RefersTo:="=" & ws.Cells(5, 11).Resize(rowCount, slotCount).Address(External:=True), Visible:=False
     Profiler_RecordOperation "GanttRenderedExtentPublications", 1, 0#
 End Sub
+
+' Confie au même moteur de tâches le dessin de toutes les lignes ou du seul ensemble affecté, en conservant la mesure de cette étape.
 Private Sub GanttRefresh_ProjectTasksStage( _
     ByVal wsGantt As Worksheet, _
     ByRef dataArr As Variant, _
@@ -676,6 +668,8 @@ Private Sub GanttRefresh_ProjectTasksStage( _
 
 End Sub
 
+
+' Oriente le tracé des dépendances vers une reconstruction complète ou les seuls liens affectés, et renvoie la raison d'un refus de traitement local.
 Private Function GanttRefresh_RouteDependenciesStage( _
     ByVal wsGantt As Worksheet, _
     ByVal mapWBS As Object, _
@@ -714,10 +708,7 @@ Private Function GanttRefresh_RouteDependenciesStage( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Invalide le cache de post-condition differentielle apres une mutation externe.
-' EN: Invalidates the differential post-condition cache after an external mutation.
-'------------------------------------------------------------------------------
+' Oublie les signatures de rendu et invalide les états locaux des tâches, des formes et des dépendances devenus non réutilisables.
 Public Sub GanttRefresh_InvalidateDifferentialState(Optional ByVal reason As String = "")
 
     gLastRenderSignature = ""
@@ -732,6 +723,8 @@ Public Sub GanttRefresh_InvalidateDifferentialState(Optional ByVal reason As Str
     End If
 
 End Sub
+
+' Invalide seulement la signature du contenu rendu, sans effacer les autres états locaux qui peuvent encore servir à une mise à jour ciblée.
 Public Sub GanttRefresh_MarkRenderSignatureDirty(Optional ByVal reason As String = "")
 
     gLastRenderSignature = ""
@@ -741,10 +734,7 @@ Public Sub GanttRefresh_MarkRenderSignatureDirty(Optional ByVal reason As String
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Applique uniquement le style analytique des shapes existantes.
-' EN: Applies only analytical styling to existing shapes.
-'------------------------------------------------------------------------------
+' Actualise le style analytique des tâches affectées sans redessiner leur géométrie lorsqu'elle est fiable. Réhydrate au besoin leurs références graphiques et revient au commit commun si un traitement plus large est nécessaire.
 Public Sub GanttRefresh_ApplyAnalyticsStyleOnly()
 
     Dim wsWBS As Worksheet
@@ -890,6 +880,8 @@ Fallback:
 
 End Sub
 
+
+' Convertit les identifiants de tâches affectées en indices de lignes du tableau source utilisés par la projection locale.
 Private Function GanttRefresh_BuildChangedRowsForIds( _
     ByVal changedIds As Object, _
     ByVal rowById As Object) As Object
@@ -917,10 +909,7 @@ Private Function GanttRefresh_BuildChangedRowsForIds( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit la signature du modele visuel courant sans lire les shapes.
-' EN: Builds the current visual-model signature without reading shapes.
-'------------------------------------------------------------------------------
+' Capture les paramètres, contraintes, liens et dimensions physiques susceptibles d'invalider un rendu local, avec une lecture groupée des dimensions uniformes et détaillée des dimensions mixtes.
 Private Function GanttRefresh_BuildRenderContext( _
     ByVal ws As Worksheet, ByVal rowCount As Long, ByVal slotCount As Long) As String
 
@@ -1012,6 +1001,8 @@ Private Function GanttRefresh_BuildRenderContext( _
     GanttRefresh_BuildRenderContext = Join(tokens, vbLf)
 End Function
 
+
+' Représente une valeur de contexte avec son type et sa longueur, en distinguant explicitement Null et vide pour les comparaisons.
 Private Function GanttRefresh_ContextToken(ByVal value As Variant) As String
     Dim contextText As String
     If IsNull(value) Then
@@ -1024,6 +1015,8 @@ Private Function GanttRefresh_ContextToken(ByVal value As Variant) As String
     GanttRefresh_ContextToken = CStr(VarType(value)) & ":" & CStr(Len(contextText)) & ":" & contextText
 End Function
 
+
+' Réunit le contexte temporel et les signatures des lignes affichées pour reconnaître une projection dont le contenu n'a pas changé.
 Private Function GanttRefresh_BuildRenderSignature( _
     ByRef dataArr As Variant, _
     ByVal mapWBS As Object, _
@@ -1065,10 +1058,7 @@ Private Function GanttRefresh_BuildRenderSignature( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Lit un champ optionnel du buffer WBS pour la signature de rendu.
-' EN: Reads an optional WBS buffer field for the render signature.
-'------------------------------------------------------------------------------
+' Lit un champ textuel du tableau source lorsqu'il figure dans la correspondance des colonnes, sinon rend un texte vide.
 Private Function GanttRefresh_ArrayText( _
     ByRef dataArr As Variant, _
     ByVal dataRow As Long, _
@@ -1082,10 +1072,7 @@ Private Function GanttRefresh_ArrayText( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit la signature de la projection horizontale.
-' EN: Builds the horizontal projection signature.
-'------------------------------------------------------------------------------
+' Décrit l'échelle et les bornes de la chronologie ainsi que ses nombres de périodes et de lignes, pour comparer deux rendus.
 Private Function GanttRefresh_BuildTimelineSignature( _
     ByVal projectStart As Variant, _
     ByVal projectFinish As Variant, _
@@ -1100,6 +1087,8 @@ Private Function GanttRefresh_BuildTimelineSignature( _
 
 End Function
 
+
+' Autorise un ajustement de fin de chronologie sans remise en cause des ancrages existants lorsque l'échelle, l'origine gauche et le nombre de lignes sont inchangés.
 Private Function GanttRefresh_IsTimelineSubsetCompatible( _
     ByVal previousSignature As String, _
     ByVal currentSignature As String) As Boolean
@@ -1122,6 +1111,8 @@ Private Function GanttRefresh_IsTimelineSubsetCompatible( _
 
 End Function
 
+
+' Réinitialise la signature temporelle depuis l'état normal uniquement si sa plage correspond exactement à celle demandée et qu'une capture locale existe déjà.
 Private Sub GanttRefresh_PrimeColdTimelineSignature( _
     ByRef dataArr As Variant, _
     ByVal mapWBS As Object, _
@@ -1173,10 +1164,7 @@ Failed:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Normalise une valeur pour une signature runtime non persistante.
-' EN: Normalizes one value for a non-persistent runtime signature.
-'------------------------------------------------------------------------------
+' Convertit les dates et nombres en représentation numérique pour les signatures et distingue une valeur absente par un marqueur réservé.
 Private Function GanttRefresh_SignatureValue(ByVal value As Variant) As String
 
     If HasValue(value) Then
@@ -1191,12 +1179,7 @@ Private Function GanttRefresh_SignatureValue(ByVal value As Variant) As String
 
 End Function
 
-
-
-'------------------------------------------------------------------------------
-' FR: Nettoie, restaure ou normalise une partie de l'etat visuel GANTT.
-' EN: Cleans, restores, or normalizes part of the GANTT visual state.
-'------------------------------------------------------------------------------
+' Ne réalise actuellement aucune action : la restauration de la navigation appartient à la façade du workflow, et non au moteur de rendu.
 Private Sub RestoreGanttCallerVisualContext(ByVal ws As Worksheet, ByVal selectionAddress As String)
 
     'Navigation is owned by the workflow facade, not by the renderer.

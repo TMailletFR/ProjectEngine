@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_GanttConstraintRenderer"
 Option Explicit
 
+' Nom et mission : mod_GanttConstraintRenderer montre les contraintes de dates et échéances sur le Gantt.
+' Responsabilité : traduit les contraintes déjà calculées en bordures et croix rouges, et gère la réutilisation ou le retrait de ses formes CSTR_.
+' Entrées : contraintes CALC par identifiant, lignes WBS, dates affichées, échelle temporelle et options de présentation.
+' Sorties : repères de contraintes sur les lignes visibles admissibles et compteurs de créations, modifications et suppressions.
+' Interactions : utilise les identités canoniques, les règles de types de tâches et la géométrie commune du Gantt ; reçoit ses données du pipeline ou de la commande d'affichage des contraintes.
+' Limites : ne calcule pas les dates du planning et ne dessine ni les tâches ni leurs dépendances ; le nettoyage concerne ses croix et les bordures de la zone temporelle fournie.
+
+
 '===============================================================================
-' MODULE : mod_GanttConstraintRenderer
 ' DOMAINE / DOMAIN : Gantt
 '
 ' FR
@@ -55,10 +62,7 @@ Private gCstrDeleted As Long
 Private gCstrSkipped As Long
 Private gCstrTypeMismatchRecreated As Long
 
-'------------------------------------------------------------------------------
-' FR: Gere l'affichage ou la lecture des contraintes visuelles GANTT sans modifier le moteur de calcul.
-' EN: Handles GANTT visual constraint display or lookup without changing the calculation engine.
-'------------------------------------------------------------------------------
+' Charge les contraintes actives et, sur demande, les échéances CALC par identifiant, en écartant les récapitulatifs et tâches LOE du marquage.
 Public Function BuildGanttConstraintMapFromCalc(Optional ByVal includeDeadline As Boolean = False) As Object
 
     Dim perfScope As clsPerfScope
@@ -141,10 +145,8 @@ NextRow:
     Set BuildGanttConstraintMapFromCalc = d
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Verifie qu'une source Excel expose les colonnes attendues par le rendu GANTT.
-' EN: Validates that an Excel source exposes the columns expected by GANTT rendering.
-'------------------------------------------------------------------------------
+
+' Arrête la préparation des repères si une colonne CALC indispensable manque, avec le nom de la colonne et de l'appelant.
 Private Sub RequireGanttCalcColumn( _
     ByVal mapCalc As Object, _
     ByVal colName As String, _
@@ -157,10 +159,8 @@ Private Sub RequireGanttCalcColumn( _
     End If
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Gere l'affichage ou la lecture des contraintes visuelles GANTT sans modifier le moteur de calcul.
-' EN: Handles GANTT visual constraint display or lookup without changing the calculation engine.
-'------------------------------------------------------------------------------
+
+' Projette contraintes et échéances en bordures et croix sur les tâches feuilles visibles non LOE ; réconcilie ses croix existantes même à la sortie d'erreur.
 Public Sub DrawConstraintMarkers_Gantt( _
     ByVal ws As Worksheet, _
     ByRef dataArr As Variant, _
@@ -282,13 +282,7 @@ Failed:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR:
-' Retire uniquement l'overlay de contraintes et restaure la grille timeline.
-'
-' EN:
-' Removes only the constraint overlay and restores the timeline grid.
-'------------------------------------------------------------------------------
+' Supprime uniquement les formes CSTR_ et remet en pointillés les bordures intérieures de la zone temporelle indiquée, sans supprimer les tâches ni les dépendances.
 Public Sub GanttConstraint_ClearOverlay( _
     ByVal ws As Worksheet, _
     ByVal rowCount As Long, _
@@ -322,10 +316,7 @@ Public Sub GanttConstraint_ClearOverlay( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Reconstruit uniquement l'overlay Constraints depuis la projection courante.
-' EN: Rebuilds only the Constraints overlay from the current projection.
-'------------------------------------------------------------------------------
+' Recharge la projection courante et reconstruit seulement les repères de contraintes et échéances autorisés par le mode de simulation et les analytics.
 Public Function GanttConstraint_RefreshCurrentOverlay(ByVal ws As Worksheet) As Boolean
 
     Dim perfScope As clsPerfScope
@@ -388,10 +379,7 @@ Failed:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Efface l'overlay courant complet: Shapes CSTR_* et bordures de cellules.
-' EN: Clears the complete current overlay: CSTR_* shapes and cell borders.
-'------------------------------------------------------------------------------
+' Déduit la zone temporelle de la feuille puis retire ses croix et rétablit les bordures intérieures via le nettoyage commun.
 Public Sub GanttConstraint_ClearCurrentOverlay(ByVal ws As Worksheet)
 
     Dim lastRow As Long
@@ -411,10 +399,8 @@ Public Sub GanttConstraint_ClearCurrentOverlay(ByVal ws As Worksheet)
     GanttConstraint_ClearOverlay ws, rowCount, totalDays
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Gere l'affichage ou la lecture des contraintes visuelles GANTT sans modifier le moteur de calcul.
-' EN: Handles GANTT visual constraint display or lookup without changing the calculation engine.
-'------------------------------------------------------------------------------
+
+' Retrouve la cellule de la date de contrainte à l'échelle affichée, sans retourner de cible en dehors de la période du Gantt.
 Private Function GetConstraintTargetCell_Gantt( _
     ByVal ws As Worksheet, _
     ByVal ganttRow As Long, _
@@ -441,10 +427,8 @@ Private Function GetConstraintTargetCell_Gantt( _
     Set GetConstraintTargetCell_Gantt = ws.cells(ganttRow, targetCol)
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Gere l'affichage ou la lecture des contraintes visuelles GANTT sans modifier le moteur de calcul.
-' EN: Handles GANTT visual constraint display or lookup without changing the calculation engine.
-'------------------------------------------------------------------------------
+
+' Marque le côté gauche, droit ou les quatre côtés de la cellule de contrainte selon le symbole demandé.
 Private Sub ApplyConstraintCellBorder_Gantt( _
     ByVal ws As Worksheet, _
     ByVal ganttRow As Long, _
@@ -471,10 +455,8 @@ Private Sub ApplyConstraintCellBorder_Gantt( _
     End Select
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Gere l'affichage ou la lecture des contraintes visuelles GANTT sans modifier le moteur de calcul.
-' EN: Handles GANTT visual constraint display or lookup without changing the calculation engine.
-'------------------------------------------------------------------------------
+
+' Accentue une limite de contrainte par une bordure rouge épaisse et continue.
 Private Sub ApplyConstraintOneBorder_Gantt(ByVal borderObj As Border)
 
     With borderObj
@@ -484,10 +466,8 @@ Private Sub ApplyConstraintOneBorder_Gantt(ByVal borderObj As Border)
     End With
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Gere l'affichage ou la lecture des contraintes visuelles GANTT sans modifier le moteur de calcul.
-' EN: Handles GANTT visual constraint display or lookup without changing the calculation engine.
-'------------------------------------------------------------------------------
+
+' Place une grande croix au milieu de la ligne, du côté demandé de la date limite.
 Private Sub DrawConstraintBigCrossAtCellEdge_Gantt( _
     ByVal ws As Worksheet, _
     ByVal ganttRow As Long, _
@@ -521,10 +501,8 @@ Private Sub DrawConstraintBigCrossAtCellEdge_Gantt( _
     DrawConstraintCross_Gantt ws, x, y, sizeVal, "CSTR_" & shapeSuffix & "_" & token & "_", 1
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Gere l'affichage ou la lecture des contraintes visuelles GANTT sans modifier le moteur de calcul.
-' EN: Handles GANTT visual constraint display or lookup without changing the calculation engine.
-'------------------------------------------------------------------------------
+
+' Place deux petites croix près du haut et du bas de la ligne pour indiquer le côté interdit de la limite sans dépasser sa hauteur.
 Private Sub DrawConstraintSmallCrossesAtCellEdge_Gantt( _
     ByVal ws As Worksheet, _
     ByVal ganttRow As Long, _
@@ -583,10 +561,8 @@ Private Sub DrawConstraintSmallCrossesAtCellEdge_Gantt( _
     DrawConstraintCross_Gantt ws, x, yBottom, sizeVal, "CSTR_" & shapeSuffix & "_" & token & "_", 3
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Gere l'affichage ou la lecture des contraintes visuelles GANTT sans modifier le moteur de calcul.
-' EN: Handles GANTT visual constraint display or lookup without changing the calculation engine.
-'------------------------------------------------------------------------------
+
+' Obtient une croix nommée à la position voulue et la rend rouge au premier plan pour matérialiser une contrainte.
 Private Sub DrawConstraintCross_Gantt( _
     ByVal ws As Worksheet, _
     ByVal centerX As Double, _
@@ -612,10 +588,7 @@ Private Sub DrawConstraintCross_Gantt( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Reconcilie localement les CSTR_* attendues pour que le FULL retained reste idempotent.
-' EN: Locally reconciles expected CSTR_* shapes so retained FULL remains idempotent.
-'------------------------------------------------------------------------------
+' Indexe les croix existantes et retire leurs doublons de nom avant de réconcilier les repères attendus sans recréation systématique.
 Private Sub BeginConstraintRetainedRender(ByVal ws As Worksheet)
 
     Dim i As Long
@@ -647,18 +620,18 @@ Private Sub BeginConstraintRetainedRender(ByVal ws As Worksheet)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Supprime les CSTR_* non attendues apres rendu.
-' EN: Deletes CSTR_* shapes that were not expected in the render pass.
-'------------------------------------------------------------------------------
+' Supprime les croix qui ne sont plus attendues, publie les compteurs de rendu et libère les index de la session.
 Private Sub EndConstraintRetainedRender(ByVal ws As Worksheet)
 
     Dim key As Variant
     Dim shp As Shape
+    Dim removeShape As Boolean
 
     If Not gCstrExistingShapes Is Nothing Then
         For Each key In gCstrExistingShapes.keys
-            If gCstrExpectedNames Is Nothing Or Not gCstrExpectedNames.Exists(CStr(key)) Then
+            removeShape = True
+            If Not gCstrExpectedNames Is Nothing Then removeShape = Not gCstrExpectedNames.Exists(CStr(key))
+            If removeShape Then
                 Set shp = Nothing
                 On Error Resume Next
                 Set shp = gCstrExistingShapes(CStr(key))
@@ -682,10 +655,7 @@ Private Sub EndConstraintRetainedRender(ByVal ws As Worksheet)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne une croix CSTR_* existante ou la cree si necessaire.
-' EN: Returns an existing CSTR_* cross or creates it when necessary.
-'------------------------------------------------------------------------------
+' Réutilise une croix du bon type, corrige ses différences ou la recrée si son type est incompatible, puis la déclare attendue pour la session.
 Private Function EnsureConstraintCrossShape_Gantt( _
     ByVal ws As Worksheet, _
     ByVal shapeName As String, _
@@ -701,8 +671,10 @@ Private Function EnsureConstraintCrossShape_Gantt( _
 
     If Not gCstrExpectedNames Is Nothing Then gCstrExpectedNames(shapeName) = True
 
-    If Not gCstrExistingShapes Is Nothing And gCstrExistingShapes.Exists(shapeName) Then
-        Set shp = gCstrExistingShapes(shapeName)
+    If Not gCstrExistingShapes Is Nothing Then
+        If gCstrExistingShapes.Exists(shapeName) Then Set shp = gCstrExistingShapes(shapeName)
+    End If
+    If Not shp Is Nothing Then
         typeMismatch = True
         On Error Resume Next
         typeMismatch = Not (shp.Type = msoAutoShape And shp.autoShapeType = msoShapeMathMultiply)
@@ -741,10 +713,7 @@ Private Function EnsureConstraintCrossShape_Gantt( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Met a jour la geometrie CSTR_* uniquement si elle differe.
-' EN: Updates CSTR_* geometry only when it differs.
-'------------------------------------------------------------------------------
+' Modifie uniquement les coordonnées ou dimensions dont l'écart atteint le seuil prévu et indique si la croix a changé.
 Private Function UpdateConstraintCrossGeometry_Gantt( _
     ByVal shp As Shape, _
     ByVal leftVal As Double, _
@@ -775,10 +744,7 @@ Private Function UpdateConstraintCrossGeometry_Gantt( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Applique le style CSTR_* seulement lorsque les proprietes divergent.
-' EN: Applies CSTR_* style only when properties differ.
-'------------------------------------------------------------------------------
+' Rétablit seulement les propriétés divergentes du style rouge opaque sans contour et indique si une modification a été nécessaire.
 Private Function ApplyConstraintCrossStyle_Gantt(ByVal shp As Shape) As Boolean
 
     Dim changed As Boolean

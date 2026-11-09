@@ -1,22 +1,36 @@
 Attribute VB_Name = "mod_VisibleTableHeaderLanguage"
 Option Explicit
 
+' Nom et mission : mod_VisibleTableHeaderLanguage matérialise les langues des véritables en-têtes des tables visibles.
+' Responsabilité : reconnaître les colonnes par leur clé de schéma, renommer leurs titres avec contrôle et restauration, et retirer sur demande explicite les anciennes lignes de traduction.
+' Entrées : domaine de langue, langue FR ou EN, définition du schéma et instantanés des titres physiques.
+' Sorties : titres Excel traduits, correspondances de colonnes, états de langue physique et diagnostics de cohérence.
+' Interactions : le schéma fournit clés et traductions ; les workflows de réglage pilotent le changement ; le service de contraintes identifie sa ligne d'aide à préserver.
+' Limites : ne choisit pas les préférences de langue et ne calcule pas le planning ; la suppression de lignes héritées est un outil de migration explicite, absent des parcours ordinaires.
+
+
 ' Owns physical FR/EN ListObject header transactions for user-visible tables.
 ' It uses the visible-table schema as the only title catalogue.
 
 Private Const VHL_ERROR_BASE As Long = vbObjectError + 5450
 Private Const TMP_PREFIX As String = "__VTS_TMP_"
 
+
+' Sauvegarde les titres, leur ordre physique et la langue détectée des tables rattachées au domaine demandé avant un changement de langue.
 Public Function VisibleHeaders_CaptureOwnerSnapshot(ByVal ownerKey As String) As Object
     Set VisibleHeaders_CaptureOwnerSnapshot = VisibleHeaders_CaptureTablesSnapshot( _
         VisibleHeaders_TablesForOwner(ownerKey))
 End Function
 
+
+' Prend un instantané des en-têtes des cinq tables visibles gérées pour permettre leur restauration commune.
 Public Function VisibleHeaders_CaptureAllSnapshot() As Object
     Set VisibleHeaders_CaptureAllSnapshot = VisibleHeaders_CaptureTablesSnapshot( _
         VisibleHeaders_AllTables())
 End Function
 
+
+' Vérifie les tables du domaine avant traduction : langue cible admise, feuilles modifiables et concordance de la langue physique avec l'état attendu.
 Public Sub VisibleHeaders_PreflightOwner( _
     ByVal ownerKey As String, _
     ByVal targetLanguage As String)
@@ -24,10 +38,14 @@ Public Sub VisibleHeaders_PreflightOwner( _
     VisibleHeaders_PreflightTables VisibleHeaders_TablesForOwner(ownerKey), targetLanguage, True
 End Sub
 
+
+' Effectue les contrôles préalables de traduction sur toutes les tables visibles gérées avant toute écriture.
 Public Sub VisibleHeaders_PreflightAll(ByVal targetLanguage As String)
     VisibleHeaders_PreflightTables VisibleHeaders_AllTables(), targetLanguage, True
 End Sub
 
+
+' Traduit les tables du domaine en utilisant l'ordre des clés capturé dans l'instantané pour ne pas attribuer un titre à la mauvaise colonne.
 Public Sub VisibleHeaders_ApplyOwnerFromSnapshot( _
     ByVal snapshot As Object, _
     ByVal ownerKey As String, _
@@ -38,6 +56,8 @@ Public Sub VisibleHeaders_ApplyOwnerFromSnapshot( _
     VisibleHeaders_ApplyTablesFromSnapshot snapshot, tables, targetLanguage
 End Sub
 
+
+' Applique la langue cible aux cinq tables gérées depuis leur instantané commun.
 Public Sub VisibleHeaders_ApplyAllFromSnapshot( _
     ByVal snapshot As Object, _
     ByVal targetLanguage As String)
@@ -45,6 +65,8 @@ Public Sub VisibleHeaders_ApplyAllFromSnapshot( _
     VisibleHeaders_ApplyTablesFromSnapshot snapshot, VisibleHeaders_AllTables(), targetLanguage
 End Sub
 
+
+' Rétablit les titres et langues physiques sauvegardés en passant par des noms temporaires pour éviter les collisions ; vérifie ensuite le résultat réel.
 Public Sub VisibleHeaders_RestoreSnapshot(ByVal snapshot As Object)
     Dim tables As Variant
     Dim tableKey As Variant
@@ -80,6 +102,8 @@ Public Sub VisibleHeaders_RestoreSnapshot(ByVal snapshot As Object)
     VisibleHeaders_VerifySnapshot snapshot
 End Sub
 
+
+' Contrôle le nombre de colonnes, chaque titre et la langue détectée après restauration ; signale tout écart au lieu de supposer le retour arrière réussi.
 Public Sub VisibleHeaders_VerifySnapshot(ByVal snapshot As Object)
     Dim tableKey As Variant, tbl As ListObject, saved As Object, keys As Variant, i As Long
     Dim arguments As Object
@@ -106,12 +130,16 @@ Public Sub VisibleHeaders_VerifySnapshot(ByVal snapshot As Object)
     Next tableKey
 End Sub
 
+
+' Déduit la langue d'une table à partir de ses titres réels plutôt que du seul réglage de langue.
 Public Function VisibleHeaders_CurrentTableLanguage(ByVal tableKey As String) As String
     Dim tableObject As ListObject
     Set tableObject = VisibleHeaders_FindTable(tableKey)
     VisibleHeaders_CurrentTableLanguage = VisibleHeaders_DetectTableLanguage(tableObject, tableKey)
 End Function
 
+
+' Exige que la langue reconnue dans les en-têtes corresponde à la langue demandée et fait remonter un diagnostic en cas d'écart.
 Public Sub VisibleHeaders_ValidateTable( _
     ByVal tableKey As String, _
     ByVal expectedLanguage As String)
@@ -129,6 +157,8 @@ Public Sub VisibleHeaders_ValidateTable( _
     End If
 End Sub
 
+
+' Produit une empreinte de contrôle fondée sur la longueur et la somme de contrôle des titres ordonnés, pour repérer un changement d'en-têtes.
 Public Function VisibleHeaders_HeaderHash(ByVal tableKey As String) As String
     Dim tableObject As ListObject
     Dim i As Long
@@ -141,6 +171,8 @@ Public Function VisibleHeaders_HeaderHash(ByVal tableKey As String) As String
     VisibleHeaders_HeaderHash = CStr(Len(textValue)) & ":" & CStr(VisibleHeaders_TextChecksum(textValue))
 End Function
 
+
+' Renomme chaque table selon la langue physique attendue par le schéma, puis retire les dérogations temporaires de langue une fois l'ensemble terminé.
 Public Sub VisibleHeaders_MaterializePersistedLanguages()
     Dim tables As Variant
     Dim tableKey As Variant
@@ -157,6 +189,8 @@ Public Sub VisibleHeaders_MaterializePersistedLanguages()
     Schema_ClearPhysicalHeaderLanguageOverrides
 End Sub
 
+
+' Refuse les langues inconnues, les feuilles protégées et, si demandé, tout désaccord entre titres détectés et langue attendue avant la traduction.
 Private Sub VisibleHeaders_PreflightTables( _
     ByVal tables As Variant, _
     ByVal targetLanguage As String, _
@@ -189,6 +223,8 @@ Private Sub VisibleHeaders_PreflightTables( _
     Next tableKey
 End Sub
 
+
+' Renomme les colonnes en deux temps pour éviter les collisions de titres et contrôle la langue obtenue et l'absence de noms temporaires. Tente de restaurer l'instantané complet si une étape échoue.
 Private Sub VisibleHeaders_ApplyTablesFromSnapshot( _
     ByVal snapshot As Object, _
     ByVal tables As Variant, _
@@ -250,6 +286,8 @@ Failed:
     Err.Raise failureNumber, "VisibleHeaders_ApplyTablesFromSnapshot", failureDescription
 End Sub
 
+
+' Vérifie si l'instantané correspond déjà exactement aux titres et à la langue cibles pour éviter un renommage inutile.
 Private Function VisibleHeaders_SnapshotAlreadyInLanguage( _
     ByVal snapshot As Object, _
     ByVal tables As Variant, _
@@ -278,6 +316,8 @@ Private Function VisibleHeaders_SnapshotAlreadyInLanguage( _
     Next tableKey
 End Function
 
+
+' Enregistre pour chaque table la langue reconnue, les clés dans l'ordre physique et chaque titre exact ; refuse un nombre de colonnes incompatible avec le schéma.
 Private Function VisibleHeaders_CaptureTablesSnapshot(ByVal tables As Variant) As Object
     Dim result As Object
     Dim tableSnapshot As Object
@@ -316,6 +356,8 @@ Private Function VisibleHeaders_CaptureTablesSnapshot(ByVal tables As Variant) A
     Set VisibleHeaders_CaptureTablesSnapshot = result
 End Function
 
+
+' Reconnaît les titres français ou anglais, exige une clé unique par colonne et rejette les mélanges de langues. Les titres identiques dans les deux langues ne tranchent pas le choix ; quelques corruptions d'encodage connues sont tolérées pour la reconnaissance.
 Private Function VisibleHeaders_DetectTableLanguage( _
     ByVal tableObject As ListObject, _
     ByVal tableKey As String) As String
@@ -408,6 +450,8 @@ MixedState:
             TextCatalog_Arguments("Table", tableKey), TextCatalog_Arguments("Table", tableKey))
 End Function
 
+
+' Associe chaque colonne physique à sa clé stable de schéma dans la langue reconnue, sans supposer que les colonnes sont dans l'ordre canonique.
 Private Function VisibleHeaders_PhysicalColumnKeys( _
     ByVal tableObject As ListObject, _
     ByVal tableKey As String, _
@@ -443,6 +487,8 @@ Private Function VisibleHeaders_PhysicalColumnKeys( _
     VisibleHeaders_PhysicalColumnKeys = physicalKeys
 End Function
 
+
+' Reconstitue certains accents et signes français connus après une mauvaise interprétation UTF-8 lors d'un import, uniquement dans le texte retourné.
 Private Function VisibleHeaders_RecoverImportedMojibake(ByVal textValue As String) As String
     textValue = Replace(textValue, ChrW$(&HC3) & ChrW$(&HA9), "é")
     textValue = Replace(textValue, ChrW$(&HC3) & ChrW$(&HA8), "è")
@@ -469,6 +515,8 @@ Private Function VisibleHeaders_RecoverImportedMojibake(ByVal textValue As Strin
     VisibleHeaders_RecoverImportedMojibake = textValue
 End Function
 
+
+' Recherche une correspondance exacte entre un titre et les traductions du schéma, en précisant s'il appartient au français, à l'anglais ou aux deux.
 Private Function VisibleHeaders_MatchColumnKey( _
     ByVal tableKey As String, _
     ByVal physicalTitle As String, _
@@ -500,6 +548,8 @@ Private Function VisibleHeaders_MatchColumnKey( _
     matchedLanguage = ""
 End Function
 
+
+' Énumère les titres acceptés d'une table dans une langue pour rendre le diagnostic d'en-tête inconnu exploitable.
 Private Function VisibleHeaders_ExpectedTitleList( _
     ByVal tableKey As String, _
     ByVal languageCode As String) As String
@@ -516,6 +566,8 @@ Private Function VisibleHeaders_ExpectedTitleList( _
     VisibleHeaders_ExpectedTitleList = result
 End Function
 
+
+' Retrouve une table par son nom exact dans le classeur porteur et signale explicitement son absence.
 Private Function VisibleHeaders_FindTable(ByVal tableKey As String) As ListObject
     Dim worksheetObject As Worksheet
     Dim tableObject As ListObject
@@ -534,6 +586,8 @@ Private Function VisibleHeaders_FindTable(ByVal tableKey As String) As ListObjec
             TextCatalog_Arguments("Table", tableKey), TextCatalog_Arguments("Table", tableKey))
 End Function
 
+
+' Délimite les tables visibles affectées par chaque domaine de langue ; Dashboard, Gantt et Finance n'ont pas de table à renommer ici.
 Private Function VisibleHeaders_TablesForOwner(ByVal ownerKey As String) As Variant
     Select Case UCase$(Trim$(ownerKey))
         Case "WBS"
@@ -553,12 +607,16 @@ Private Function VisibleHeaders_TablesForOwner(ByVal ownerKey As String) As Vari
     End Select
 End Function
 
+
+' Fixe le périmètre des cinq tables dont les en-têtes physiques sont gérés : WBS, S-Curve, contraintes, historique et acquittements.
 Private Function VisibleHeaders_AllTables() As Variant
     VisibleHeaders_AllTables = Array( _
         VTS_TABLE_WBS, VTS_TABLE_SCURVE, VTS_TABLE_CONSTRAINTS, _
         VTS_TABLE_EVENT_HISTORY, VTS_TABLE_EVENT_ACK)
 End Function
 
+
+' Accepte uniquement FR ou EN après nettoyage de la saisie ; refuse les autres codes au lieu de choisir une langue de secours.
 Private Function VisibleHeaders_NormalizeLanguage(ByVal languageCode As String) As String
     Select Case UCase$(Trim$(languageCode))
         Case VTS_LANG_FR
@@ -572,6 +630,8 @@ Private Function VisibleHeaders_NormalizeLanguage(ByVal languageCode As String) 
     End Select
 End Function
 
+
+' Fabrique un titre intermédiaire par table, colonne et opération pour éviter les collisions pendant un renommage ou une restauration.
 Private Function VisibleHeaders_TemporaryTitle( _
     ByVal tableKey As String, _
     ByVal columnKey As String, _
@@ -581,6 +641,8 @@ Private Function VisibleHeaders_TemporaryTitle( _
         columnKey & "_" & transactionId
 End Function
 
+
+' Parcourt les en-têtes des tables visibles et échoue si un nom temporaire subsiste après l'application d'une langue.
 Private Sub VisibleHeaders_AssertNoTemporaryResiduals()
     Dim worksheetObject As Worksheet
     Dim tableObject As ListObject
@@ -602,6 +664,8 @@ Private Sub VisibleHeaders_AssertNoTemporaryResiduals()
     Next worksheetObject
 End Sub
 
+
+' Distingue visuellement les colonnes automatiques en grisant leurs en-têtes et données. Dans WBS, préserve les fonds des colonnes de saisie qui appartiennent à l'utilisateur.
 Public Sub VisibleHeaders_ApplyReadOnlyStyle(ByVal tbl As ListObject, ByVal automaticColumns As Range)
     Dim headers As Range, body As Range
     ' WBS input formatting belongs to the PM; only the headers and outputs are projected.
@@ -623,6 +687,8 @@ Public Sub VisibleHeaders_ApplyReadOnlyStyle(ByVal tbl As ListObject, ByVal auto
     End If
 End Sub
 
+
+' Outil de migration explicite : contrôle toutes les feuilles avant de supprimer leurs anciennes lignes de titres traduits, en préservant la ligne d'aide des contraintes. N'est pas destiné à être appelé par l'ouverture, la remise à zéro, Update ou un changement de langue.
 Public Sub VisibleHeaders_MigrateLegacyLocalizedTitleRows()
     Dim oldEvents As Boolean
     Dim oldScreenUpdating As Boolean
@@ -672,6 +738,8 @@ Failed:
     Err.Raise errorNumber, errorSource, errorDescription
 End Sub
 
+
+' Avant suppression d'une ancienne ligne de traduction, exige la position attendue, des titres connus, aucune fusion, aucune donnée latérale et aucune forme traversant cette ligne.
 Private Sub VisibleHeaders_PreflightLegacyRow( _
     ByVal worksheetName As String, _
     ByVal tableKey As String, _
@@ -767,6 +835,8 @@ Private Sub VisibleHeaders_PreflightLegacyRow( _
     Next shapeObject
 End Sub
 
+
+' Supprime la ligne héritée seulement si la table n'est pas déjà déplacée, puis contrôle position, dimensions et titres de la table ; laisse intacte la ligne d'aide des contraintes.
 Private Sub VisibleHeaders_DeleteLegacyRowIfPresent( _
     ByVal worksheetName As String, _
     ByVal tableKey As String, _
@@ -803,6 +873,8 @@ Private Sub VisibleHeaders_DeleteLegacyRowIfPresent( _
     End If
 End Sub
 
+
+' Concatène les titres dans leur ordre physique avec un séparateur pour comparer les en-têtes avant et après une suppression de ligne.
 Private Function VisibleHeaders_HeaderText(ByVal tableObject As ListObject) As String
     Dim i As Long
 
@@ -812,6 +884,8 @@ Private Function VisibleHeaders_HeaderText(ByVal tableObject As ListObject) As S
     Next i
 End Function
 
+
+' Vérifie qu'un texte correspond exactement à l'un des titres français ou anglais autorisés pour la table avant d'admettre sa suppression comme ancienne traduction.
 Private Function VisibleHeaders_IsKnownLocalizedTitle( _
     ByVal tableKey As String, _
     ByVal candidateTitle As String) As Boolean
@@ -831,6 +905,8 @@ Private Function VisibleHeaders_IsKnownLocalizedTitle( _
     Next key
 End Function
 
+
+' Calcule la somme de contrôle utilisée pour détecter les variations de texte des en-têtes, sans prétendre fournir une empreinte cryptographique.
 Private Function VisibleHeaders_TextChecksum(ByVal textValue As String) As Long
     Dim i As Long
     Dim checksum As Long

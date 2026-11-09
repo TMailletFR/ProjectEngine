@@ -1,6 +1,16 @@
 Attribute VB_Name = "mod_TextCatalogConstraints"
 Option Explicit
 
+' Nom et mission : mod_TextCatalogConstraints fournit les textes d'aide et de diagnostic des contraintes de dates.
+' Responsabilité : déclare les clés et traductions utilisées pour les saisies, listes et messages de validation du domaine Constraints.
+' Entrées : aucune ligne de contraintes ; les textes et listes autorisées sont définis dans le composant.
+' Sorties : tableau de définitions bilingues pour le catalogue partagé.
+' Interactions : alimente TextCatalog ; les services Constraints et de diagnostic utilisent ensuite ces clés dans la langue appropriée.
+' Limites : ne contrôle ni les dates ni l'application des contraintes au planning ; les listes de valeurs techniques peuvent rester identiques dans les deux langues.
+
+
+
+' Fournit les textes de saisie, aides, listes techniques et diagnostics de contraintes ou d'échéances sans valider elle-même les données du projet.
 Public Function TextCatalogConstraints_Definitions() As Variant
     Dim definitions(0 To 44) As Variant
     definitions(0) = Array("CONSTRAINTS.VALIDATION.START_TYPE.INPUT_TITLE", _

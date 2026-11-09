@@ -1,6 +1,14 @@
 Attribute VB_Name = "mod_RibbonCallbacks"
 Option Explicit
 
+' Nom et mission : mod_RibbonCallbacks relie le ruban ProjectEngine aux commandes publiques et adapte ses contrôles au contexte Excel actif.
+' Responsabilité : vérifier la fenêtre et le classeur propriétaires, filtrer les actions du tutoriel, fournir les textes et éviter une seconde commande pendant l'exécution.
+' Entrées : rappels Office du ruban, identifiants de contrôles, feuille active, droits d'écriture du schéma et langue globale d'affichage.
+' Sorties : libellés et aides traduits, visibilité et activation des commandes, appels des services métier et état technique du ruban.
+' Interactions : les moteurs planning, Gantt et finance exécutent leurs commandes ; le tutoriel encadre les actions ; le catalogue résout les textes.
+' Limites : ne réalise ni calcul planning ni rendu Gantt ; refuse les contextes d'un autre classeur et ne déduit pas la propriété d'une fenêtre de la seule identité d'un objet COM.
+
+
 Private mRibbon As Office.IRibbonUI
 Private mExecuting As Boolean
 Private mLoads As Long
@@ -14,6 +22,8 @@ Private mInitialTabPending As Boolean
 Private mTutorialCommands As String
 Private mTutorialPresentationActive As Boolean
 
+
+' Mémorise les commandes autorisées pendant une étape du tutoriel et demande à Office de relire l'état du ruban si la restriction change.
 Public Sub Ribbon_SetTutorialPresentation(ByVal commandIds As String, Optional ByVal restrictEmpty As Boolean = False)
     Dim enabled As Boolean
     enabled = restrictEmpty Or Len(commandIds) > 0
@@ -23,6 +33,8 @@ Public Sub Ribbon_SetTutorialPresentation(ByVal commandIds As String, Optional B
     Ribbon_InvalidateContext
 End Sub
 
+
+' Applique la liste de commandes du tutoriel seulement lorsque celui-ci est actif dans sa fenêtre propriétaire ; hors de ce contexte, ne restreint pas l'action.
 Private Function Ribbon_TutorialAllows(ByVal commandId As String) As Boolean
     Ribbon_TutorialAllows = True
     If Not mTutorialPresentationActive Then Exit Function
@@ -31,30 +43,42 @@ Private Function Ribbon_TutorialAllows(ByVal commandId As String) As Boolean
     Ribbon_TutorialAllows = (InStr(1, "|" & mTutorialCommands & "|", "|" & commandId & "|", vbBinaryCompare) > 0)
 End Function
 
+
+' Retrouve dans la table commune la commande publique associée à un identifiant de contrôle, sans l'exécuter.
 Public Function Ribbon_CommandProcedure(ByVal commandId As String) As String
     Dim entry As Variant
     entry = Ribbon_ControlEntry(commandId)
     If Not IsEmpty(entry) Then Ribbon_CommandProcedure = CStr(entry(3))
 End Function
 
+
+' Conserve l'interface du ruban fournie par Office et tente l'activation initiale de l'onglet lorsque le classeur est prêt.
 Public Sub PERibbon_OnLoad(ByVal ribbon As Office.IRibbonUI)
     Set mRibbon = ribbon
     mLoads = mLoads + 1
     Ribbon_TryInitialTab
 End Sub
 
+
+' Fournit à Office le libellé traduit du contrôle demandé à partir de la table commune du ruban.
 Public Sub PERibbon_GetLabel(ByVal control As Office.IRibbonControl, ByRef returnedVal)
     returnedVal = Ribbon_Text(control, 0)
 End Sub
 
+
+' Fournit le texte court de l'infobulle du contrôle dans la langue globale d'affichage.
 Public Sub PERibbon_GetScreentip(ByVal control As Office.IRibbonControl, ByRef returnedVal)
     returnedVal = Ribbon_Text(control, 1)
 End Sub
 
+
+' Fournit le texte d'aide détaillé du contrôle lorsque sa définition en prévoit un.
 Public Sub PERibbon_GetSupertip(ByVal control As Office.IRibbonControl, ByRef returnedVal)
     returnedVal = Ribbon_Text(control, 2)
 End Sub
 
+
+' Autorise une commande selon le classeur, la fenêtre active, les restrictions du tutoriel, les droits d'écriture et la feuille requise. Désactive les actions pendant une exécution déjà en cours.
 Public Sub PERibbon_GetEnabled(ByVal control As Office.IRibbonControl, ByRef returnedVal)
     Dim owner As Workbook
     On Error GoTo SafeExit
@@ -80,18 +104,26 @@ Public Sub PERibbon_GetEnabled(ByVal control As Office.IRibbonControl, ByRef ret
 SafeExit:
 End Sub
 
+
+' Rend le groupe Gantt visible uniquement dans le contexte actif appartenant au classeur.
 Public Sub PERibbon_GetGanttVisible(ByVal control As Office.IRibbonControl, ByRef returnedVal)
     returnedVal = Ribbon_ContextVisible("GANTT")
 End Sub
 
+
+' Rend les contrôles WBS visibles lorsque la WBS du classeur propriétaire est active.
 Public Sub PERibbon_GetWBSVisible(ByVal control As Office.IRibbonControl, ByRef returnedVal)
     returnedVal = Ribbon_ContextVisible("WBS")
 End Sub
 
+
+' Fournit la visibilité du groupe finance selon la feuille financière active du classeur.
 Public Sub PERibbon_GetFinanceVisible(ByVal control As Office.IRibbonControl, ByRef returnedVal)
     returnedVal = Ribbon_ContextVisible("FINANCE")
 End Sub
 
+
+' Détermine passivement la visibilité à partir de la fenêtre Excel active validée, en incluant les feuilles de synthèse et d'extraction pour la finance.
 Private Function Ribbon_ContextVisible(ByVal sheetName As String) As Boolean
     Dim window As Excel.window
     On Error GoTo SafeExit
@@ -105,10 +137,14 @@ Private Function Ribbon_ContextVisible(ByVal sheetName As String) As Boolean
 SafeExit:
 End Function
 
+
+' Transmet le clic Office et sa fenêtre à l'exécuteur commun des commandes du ruban.
 Public Sub PERibbon_OnAction(ByVal control As Office.IRibbonControl)
     Ribbon_ExecuteCommand control.id, control.context
 End Sub
 
+
+' Vérifie la propriété et les autorisations de la commande puis appelle le service public correspondant sous protection d'exécution. Encadre l'action pour le tutoriel et réactualise ensuite le ruban.
 Public Function Ribbon_ExecuteCommand(ByVal commandId As String, ByVal commandWindow As Object) As Boolean
     Dim owner As Workbook
     Dim ribbonWindow As Object
@@ -202,22 +238,30 @@ Failed:
     End If
 End Function
 
+
+' Marque l'ouverture du classeur et demande une activation initiale de l'onglet, immédiatement ou lorsque le ruban sera disponible.
 Public Sub Ribbon_WorkbookOpened()
     mOpenInitialized = True
     mInitialTabPending = True
     Ribbon_TryInitialTab
 End Sub
 
+
+' Actualise les contrôles au retour dans le classeur et retente l'activation initiale encore en attente.
 Public Sub Ribbon_WorkbookActivated()
     Ribbon_InvalidateContext
     Ribbon_TryInitialTab
 End Sub
 
+
+' Actualise le contexte des commandes après changement de feuille et remet l'onglet ProjectEngine au premier plan.
 Public Sub Ribbon_WorksheetActivated()
     Ribbon_InvalidateContext
     Ribbon_ActivateOwnerTab
 End Sub
 
+
+' Demande à Office de relire les états des contrôles contextuels sans modifier leur texte ni exécuter de commande métier.
 Public Sub Ribbon_InvalidateContext()
     Dim controlId As Variant
     If mRibbon Is Nothing Then Exit Sub
@@ -233,6 +277,8 @@ Failed:
     mLastDiagnostic = "RIBBON_CONTEXT_INVALIDATION:" & CStr(Err.number) & ":" & Err.description
 End Sub
 
+
+' Consomme une seule fois la demande d'activation initiale quand le ruban et la fenêtre propriétaire sont disponibles.
 Private Sub Ribbon_TryInitialTab()
     If Not mOpenInitialized Or Not mInitialTabPending Then Exit Sub
     If mRibbon Is Nothing Then Exit Sub
@@ -247,6 +293,8 @@ Failed:
     mLastDiagnostic = "RIBBON_INITIAL_TAB:" & CStr(Err.number) & ":" & Err.description
 End Sub
 
+
+' Active l'onglet ProjectEngine seulement pour la fenêtre active de ce classeur et conserve un diagnostic si Office refuse.
 Private Sub Ribbon_ActivateOwnerTab()
     Dim window As Excel.window
     If mRibbon Is Nothing Then Exit Sub
@@ -259,6 +307,8 @@ Failed:
     mLastDiagnostic = "RIBBON_ACTIVATE_TAB:" & CStr(Err.number) & ":" & Err.description
 End Sub
 
+
+' Compare les identifiants natifs des fenêtres puis leur classeur pour accepter deux enveloppes COM représentant la même fenêtre Excel.
 Private Function Ribbon_IsActiveOwnerWindow(ByVal window As Object, ByVal owner As Workbook) As Boolean
     Dim activeWindow As Excel.window
     Dim activeOwner As Workbook
@@ -272,12 +322,16 @@ Private Function Ribbon_IsActiveOwnerWindow(ByVal window As Object, ByVal owner 
 SafeExit:
 End Function
 
+
+' Repère les commandes de simulation qui exigent la feuille GANTT active.
 Private Function Ribbon_IsGanttCommand(ByVal controlId As String) As Boolean
     Select Case controlId
         Case "peGanttReset", "peScenario", "peTest", "peLock": Ribbon_IsGanttCommand = True
     End Select
 End Function
 
+
+' Repère les commandes de mise à jour qui exigent la feuille WBS active.
 Private Function Ribbon_IsWBSCommand(ByVal controlId As String) As Boolean
     Select Case controlId
         Case "pePlanning", "peForced", "peFull", "peGantt", "peSCurve": Ribbon_IsWBSCommand = True
@@ -285,6 +339,8 @@ Private Function Ribbon_IsWBSCommand(ByVal controlId As String) As Boolean
 End Function
 
 ' Called only after the explicit global presentation-language click.
+
+' Demande à Office de relire les textes du ruban après une modification explicite de la langue globale de présentation.
 Public Sub Ribbon_InvalidateLanguage()
     Dim controlId As Variant
     If mRibbon Is Nothing Then Exit Sub
@@ -304,12 +360,16 @@ Failed:
 End Sub
 
 ' Passive technical observation; does not force loading or alter UI state.
+
+' Expose les compteurs et le dernier diagnostic du ruban sans charger l'interface ni modifier son état.
 Public Function Ribbon_State() As String
     Ribbon_State = "loads=" & CStr(mLoads) & ";actions=" & CStr(mActions) & _
         ";rejected=" & CStr(mRejected) & ";invalidations=" & CStr(mInvalidations) & _
         ";last=" & mLastAction & ";diagnostic=" & mLastDiagnostic
 End Function
 
+
+' Résout le classeur du contrôle seulement si sa fenêtre, son nom complet et son nom correspondent au classeur propriétaire.
 Private Function Ribbon_ControlWorkbook(ByVal control As Office.IRibbonControl) As Workbook
     Dim ribbonWindow As Object
     Dim contextSheet As Object
@@ -329,6 +389,8 @@ Private Function Ribbon_ControlWorkbook(ByVal control As Office.IRibbonControl) 
 InvalidContext:
 End Function
 
+
+' Résout le champ de texte demandé dans le catalogue global après vérification du classeur propriétaire, et renvoie vide si aucune clé n'est définie.
 Private Function Ribbon_Text(ByVal control As Office.IRibbonControl, ByVal field As Long) As String
     Dim owner As Workbook
     Dim entry As Variant
@@ -345,6 +407,8 @@ Failed:
 End Function
 
 ' Single map: label, screentip, supertip, public command. No language selection here.
+
+' Centralise les clés de libellé et d'aide ainsi que le nom de commande de chaque contrôle, sans y sélectionner de langue.
 Private Function Ribbon_ControlEntry(ByVal controlId As String) As Variant
     Select Case controlId
         Case "peFinanceContext": Ribbon_ControlEntry = Array("FINANCE.GROUP", "", "", "")
@@ -380,6 +444,8 @@ Private Function Ribbon_ControlEntry(ByVal controlId As String) As Variant
     End Select
 End Function
 
+
+' Retourne le libellé d'un contrôle connu dans la langue demandée, notamment pour les consommateurs qui présentent ses commandes hors du ruban.
 Public Function Ribbon_CommandLabel(ByVal controlId As String, ByVal language As String) As String
     Dim entry As Variant
     entry = Ribbon_ControlEntry(controlId)

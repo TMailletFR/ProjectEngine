@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_LongestPathRexHarness"
 Option Explicit
 
+' Nom et mission : mod_LongestPathRexHarness produit des preuves synthétiques sur le chemin le plus long courant et sa variante REX.
+' Responsabilité : construit des graphes et dates en mémoire pour examiner égalités de chemins, décalages, identité et divergence entre dates courantes et de référence.
+' Entrées : dossier de preuves et jeux de tâches, dates et liens définis dans le harnais.
+' Sorties : fichiers tabulés détaillant les cas et les identifiants marqués comme appartenant au chemin le plus long.
+' Interactions : appelle le même ComputeLongestPath avec deux couples de colonnes de dates et utilise les fonctions calendaires existantes.
+' Limites : outil de test explicite sans écriture des données métier ; le PASS global signifie que les exports ont abouti, pas que tous les statuts détaillés des cas sont PASS.
+
+
 '===============================================================================
-' MODULE : mod_LongestPathRexHarness
 ' DOMAINE / DOMAIN : Analytics proof harness
 '
 ' FR
@@ -16,6 +23,8 @@ Option Explicit
 ' CONTRATS / CONTRACTS : LongestPathRexHarness_Export
 '===============================================================================
 
+
+' Crée le dossier si nécessaire et écrit les quatre familles de preuves ; ne transforme pas les statuts FAIL des cas en erreur globale d'export.
 Public Function LongestPathRexHarness_Export(ByVal evidenceFolder As String) As String
 
     On Error GoTo ErrHandler
@@ -35,6 +44,8 @@ ErrHandler:
 
 End Function
 
+
+' Exécute un cas où deux prédécesseurs fin-début pilotent également le même successeur et exporte leur conservation commune sur le chemin le plus long.
 Private Sub LongestPathRexHarness_WriteTieFixtures(ByVal folderPath As String)
 
     Dim f As Integer
@@ -65,6 +76,8 @@ Private Sub LongestPathRexHarness_WriteTieFixtures(ByVal folderPath As String)
 
 End Sub
 
+
+' Compare les résultats courant et REX sur neuf combinaisons FS, SS, FF et décalages négatif, nul ou positif, à dates identiques.
 Private Sub LongestPathRexHarness_WriteTemporalFixtures(ByVal folderPath As String)
 
     Dim f As Integer
@@ -122,6 +135,8 @@ Private Sub LongestPathRexHarness_WriteTemporalFixtures(ByVal folderPath As Stri
 
 End Sub
 
+
+' Vérifie sur un graphe à deux branches que des dates calculées et de référence identiques donnent les mêmes tâches attendues sur le chemin le plus long.
 Private Sub LongestPathRexHarness_WriteIdentityFixtures(ByVal folderPath As String)
 
     Dim f As Integer
@@ -146,6 +161,8 @@ Private Sub LongestPathRexHarness_WriteIdentityFixtures(ByVal folderPath As Stri
 
 End Sub
 
+
+' Exporte un cas volontairement différent entre dates courantes et de référence pour vérifier que les chemins peuvent diverger.
 Private Sub LongestPathRexHarness_WriteDivergenceFixtures(ByVal folderPath As String)
 
     Dim f As Integer
@@ -177,6 +194,8 @@ Private Sub LongestPathRexHarness_WriteDivergenceFixtures(ByVal folderPath As St
 
 End Sub
 
+
+' Appelle deux fois le moteur commun sur les mêmes dates et compare les listes de tâches retenues entre courant et REX, ainsi qu'à la liste attendue si elle est fournie.
 Private Function LongestPathRexHarness_RunFixture( _
     ByVal fixtureName As String, _
     ByVal ids As Variant, _
@@ -233,6 +252,8 @@ Private Function LongestPathRexHarness_RunFixture( _
 
 End Function
 
+
+' Calcule les deux variantes avec des dates distinctes et déclare le cas réussi seulement si leurs listes de tâches diffèrent.
 Private Function LongestPathRexHarness_RunDivergenceFixture( _
     ByVal fixtureName As String, _
     ByVal ids As Variant, _
@@ -279,6 +300,8 @@ Private Function LongestPathRexHarness_RunDivergenceFixture( _
 
 End Function
 
+
+' Assemble en mémoire les colonnes de dates et les cartes de liens d'un cas synthétique, avec un calendrier de sept jours.
 Private Sub LongestPathRexHarness_BuildFixture( _
     ByVal ids As Variant, _
     ByVal curStarts As Variant, _
@@ -355,6 +378,8 @@ Private Sub LongestPathRexHarness_BuildFixture( _
 
 End Sub
 
+
+' Ajoute une relation à la collection associée à une tâche, en créant cette collection à sa première utilisation.
 Private Sub LongestPathRexHarness_AddCollectionValue(ByVal target As Object, ByVal key As String, ByVal value As String)
     Dim values As Collection
     If target.Exists(key) Then
@@ -366,6 +391,8 @@ Private Sub LongestPathRexHarness_AddCollectionValue(ByVal target As Object, ByV
     values.Add value
 End Sub
 
+
+' Extrait dans l'ordre du jeu de test les ID dont le résultat vaut LONGEST pour faciliter les comparaisons exactes.
 Private Function LongestPathRexHarness_LongestCsv(ByVal ids As Variant, ByRef outLP As Variant) As String
 
     Dim i As Long
@@ -390,6 +417,8 @@ Private Function LongestPathRexHarness_LongestCsv(ByVal ids As Variant, ByRef ou
 
 End Function
 
+
+' Rattache un nom de preuve à son dossier en évitant de doubler le séparateur final.
 Private Function LongestPathRexHarness_Path(ByVal folderPath As String, ByVal fileName As String) As String
     If Right$(folderPath, 1) = "\" Then
         LongestPathRexHarness_Path = folderPath & fileName
@@ -398,6 +427,8 @@ Private Function LongestPathRexHarness_Path(ByVal folderPath As String, ByVal fi
     End If
 End Function
 
+
+' Remplace les séparateurs de lignes et tabulations des détails pour préserver la structure des fichiers de preuve.
 Private Function LongestPathRexHarness_Tsv(ByVal value As String) As String
     value = Replace(value, vbCr, " ")
     value = Replace(value, vbLf, " ")

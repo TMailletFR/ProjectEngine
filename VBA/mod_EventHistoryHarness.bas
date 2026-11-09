@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_EventHistoryHarness"
 Option Explicit
 
+' Nom et mission : mod_EventHistoryHarness est un outil de test explicite des événements, acquittements et réglages de console.
+' Responsabilité : créer des cas contrôlés, vérifier leurs états dans les tables, leurs liaisons de commandes et leur préparation pour affichage, puis rendre PASS ou FAIL.
+' Entrées : copie de classeur de test disposant des services produit et chemin de capture fourni par l'appelant.
+' Sorties : verdict textuel, traces horodatées et fichiers de capture ; l'historique, les acquittements et certains réglages du classeur sont modifiés.
+' Interactions : appelle les véritables services d'événements, options, en-têtes visibles, moteur de messages et politique de capture.
+' Limites : ne fait partie d'aucun workflow normal et doit être lancé sur copie ; ses contrôles de tables, de préparation de messages et de macros associées ne prouvent pas l'apparence réelle d'une fenêtre.
+
+
 '===============================================================================
-' MODULE : mod_EventHistoryHarness
 ' DOMAINE / DOMAIN : Validation Harnesses
 '
 ' FR
@@ -20,10 +27,7 @@ Option Explicit
 
 Private gEventHistoryHarnessTracePath As String
 
-'------------------------------------------------------------------------------
-' FR: Execute un smoke deterministe du domaine EventHistory UI / ACK.
-' EN: Runs a deterministic smoke for the EventHistory UI / ACK domain.
-'------------------------------------------------------------------------------
+' Outil de test sur copie : vide le journal et les acquittements, crée un avertissement, vérifie son acquittement, les réglages de langue, les commandes et la capture console. Rend PASS ou FAIL avec traces ; modifie l'état du classeur sans en restaurer l'ensemble initial.
 Public Function EventHistoryHarness_Smoke(ByVal capturePath As String) As String
 
     Dim messages As Collection
@@ -177,11 +181,7 @@ Fail:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Event History Harness Assert et signale toute divergence au harnais.
-' EN: Verifies the Event History Harness Assert contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Interrompt le test par une erreur identifiée et trace le contrôle fautif lorsque la condition attendue n'est pas satisfaite.
 Private Sub EventHistoryHarness_Assert(ByVal condition As Boolean, ByVal messageText As String)
 
     If Not condition Then
@@ -191,11 +191,7 @@ Private Sub EventHistoryHarness_Assert(ByVal condition As Boolean, ByVal message
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Event History Harness Trace et signale toute divergence au harnais.
-' EN: Verifies the Event History Harness Trace contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Ajoute une étape horodatée au fichier de trace du test pour retrouver le dernier contrôle atteint ; ignore les erreurs de trace.
 Private Sub EventHistoryHarness_Trace(ByVal messageText As String)
 
     Dim fileNo As Integer
@@ -209,11 +205,7 @@ Private Sub EventHistoryHarness_Trace(ByVal messageText As String)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Event History Harness Delete File et signale toute divergence au harnais.
-' EN: Verifies the Event History Harness Delete File contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Retire le fichier indiqué s'il existe, pour repartir d'une trace de test neuve ; les erreurs de suppression sont ignorées.
 Private Sub EventHistoryHarness_DeleteFile(ByVal filePath As String)
 
     On Error Resume Next
@@ -221,11 +213,7 @@ Private Sub EventHistoryHarness_DeleteFile(ByVal filePath As String)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Event History Harness Table Row Count et signale toute divergence au harnais.
-' EN: Verifies the Event History Harness Table Row Count contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Compte les lignes physiques d'une table de test avec ListRows, en traitant un corps absent comme vide ; une erreur d'accès renvoie aussi zéro.
 Private Function EventHistoryHarness_TableRowCount( _
     ByVal sheetName As String, _
     ByVal tableName As String) As Long
@@ -240,13 +228,7 @@ Private Function EventHistoryHarness_TableRowCount( _
 SafeExit:
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Event History Harness Shape On Action et signale toute divergence au harnais.
-' EN: Verifies the Event History Harness Shape On Action contract and reports any divergence to the harness.
-' FR - Effet de bord : cree ou met a jour des shapes Excel.
-' EN - Side effect: creates or updates Excel shapes.
-'------------------------------------------------------------------------------
-
+' Lit la macro associée à une commande de feuille pour le contrôle du harnais ; ne simule pas son clic ni son affichage.
 Private Function EventHistoryHarness_ShapeOnAction( _
     ByVal sheetName As String, _
     ByVal shapeName As String) As String

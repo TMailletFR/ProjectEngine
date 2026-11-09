@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_GanttLockTrace"
 Option Explicit
 
+' Nom et mission : mod_GanttLockTrace fournit une trace optionnelle de la validation des hypothèses Gantt dans le planning.
+' Responsabilité : numérote et horodate les étapes LOCK et peut suspendre la présentation de console pendant un test instrumenté explicite.
+' Entrées : chemin du fichier de trace, messages d'étape et collection de messages à présenter.
+' Sorties : lignes ajoutées au fichier texte et présentation normale ou suppression instrumentée de la console.
+' Interactions : reçoit les étapes du service de validation Gantt et délègue l'affichage normal à CalcBridge_ShowPlanningConsole.
+' Limites : ne réalise ni validation des hypothèses ni écriture WBS ; la suppression de console est réservée aux tests instrumentés et reste inactive sans trace active.
+
+
 '===============================================================================
-' MODULE : mod_GanttLockTrace
 ' DOMAINE / DOMAIN : Gantt
 '
 ' FR
@@ -22,10 +29,7 @@ Private gLockTracePath As String
 Private gLockTraceCounter As Long
 Private gLockTraceSuppressConsole As Boolean
 
-'------------------------------------------------------------------------------
-' FR: Active la trace LOCK vers un fichier texte pour les smokes instrumentes.
-' EN: Enables LOCK tracing to a text file for instrumented smokes.
-'------------------------------------------------------------------------------
+' Ouvre une session logique de trace LOCK sur un chemin non vide, remet la numérotation à zéro et désactive toute suppression de console antérieure.
 Public Sub GanttLockTrace_Begin(ByVal outputPath As String)
 
     gLockTracePath = outputPath
@@ -39,10 +43,7 @@ Public Sub GanttLockTrace_Begin(ByVal outputPath As String)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Desactive la trace LOCK.
-' EN: Disables LOCK tracing.
-'------------------------------------------------------------------------------
+' Ajoute une marque de fin puis désactive la trace et l'option de suppression de console de la campagne.
 Public Sub GanttLockTrace_End()
 
     If gLockTraceEnabled Then
@@ -55,20 +56,14 @@ Public Sub GanttLockTrace_End()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne True si la trace LOCK est activee.
-' EN: Returns True when LOCK tracing is enabled.
-'------------------------------------------------------------------------------
+' Indique si une session de trace LOCK est actuellement active.
 Public Function GanttLockTrace_IsEnabled() As Boolean
 
     GanttLockTrace_IsEnabled = gLockTraceEnabled
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Active/desactive le bypass console uniquement pour les smokes instrumentes.
-' EN: Enables/disables console bypass only for instrumented smokes.
-'------------------------------------------------------------------------------
+' Configure la suppression de console pour un test instrumenté explicite ; son effet d'affichage exige également une trace active.
 Public Sub GanttLockTrace_SetSuppressConsole(ByVal enabled As Boolean)
 
     gLockTraceSuppressConsole = enabled
@@ -76,10 +71,7 @@ Public Sub GanttLockTrace_SetSuppressConsole(ByVal enabled As Boolean)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Affiche normalement la console, ou la bypass en mode smoke instrumente.
-' EN: Shows the console normally, or bypasses it in instrumented smoke mode.
-'------------------------------------------------------------------------------
+' Affiche normalement les messages ; uniquement lorsque trace et suppression de test sont actives, inscrit l'affichage sauté au lieu d'ouvrir la console.
 Public Sub GanttLockTrace_ShowConsole(ByVal messages As Collection, ByVal checkpoint As String)
 
     If gLockTraceEnabled And gLockTraceSuppressConsole Then
@@ -91,10 +83,7 @@ Public Sub GanttLockTrace_ShowConsole(ByVal messages As Collection, ByVal checkp
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute un checkpoint LOCK sans effet si la trace est desactivee.
-' EN: Adds a LOCK checkpoint with no effect when tracing is disabled.
-'------------------------------------------------------------------------------
+' Ajoute un point de contrôle numéroté à la session active, sans effet lorsque la trace est désactivée.
 Public Sub GanttLockTrace_Log(ByVal message As String)
 
     If Not gLockTraceEnabled Then Exit Sub
@@ -104,11 +93,7 @@ Public Sub GanttLockTrace_Log(ByVal message As String)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ecrit ou synchronise Gantt Lock Trace Write Raw dans le stockage possede par le domaine.
-' EN: Writes or synchronizes Gantt Lock Trace Write Raw in the store owned by the domain.
-'------------------------------------------------------------------------------
-
+' Ajoute une ligne horodatée au fichier choisi et ignore les erreurs de trace pour ne pas interrompre le traitement instrumenté.
 Private Sub GanttLockTrace_WriteRaw(ByVal message As String)
 
     Dim f As Integer

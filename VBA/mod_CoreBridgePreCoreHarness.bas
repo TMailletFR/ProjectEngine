@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_CoreBridgePreCoreHarness"
 Option Explicit
 
+' Nom et mission : mod_CoreBridgePreCoreHarness vérifie explicitement les contrôles avant calcul et les écritures de résultats CoreBridge.
+' Responsabilité : installe des cas synthétiques et compare les effets des écritures complètes et partielles dans CALC puis WBS.
+' Entrées : copie de test avec tables CALC, WBS et LOGIC_LINKS déjà dimensionnées, chemin du fichier de résultats.
+' Sorties : tables de test remplacées en partie, assertions, matrice tabulée et trace de campagne.
+' Interactions : appelle les contrôles de prédécesseurs, cycles et LOE, les cartes incrémentales et les fonctions de publication de résultats existantes.
+' Limites : outil destructif réservé aux copies de test et absent du parcours normal ; ne restaure pas les données initiales et ne démontre pas un rendu Gantt correct.
+
+
 '===============================================================================
-' MODULE : mod_CoreBridgePreCoreHarness
 ' DOMAINE / DOMAIN : Validation Harnesses
 '
 ' FR
@@ -20,12 +27,7 @@ Option Explicit
 
 Private gPreCoreHarnessTracePath As String
 
-'------------------------------------------------------------------------------
-' FR: Execute un smoke contractuel des validations Pre-Core, mappings incrementaux
-'     et writes partiels CoreBridge sur une copie temporaire.
-' EN: Runs a contractual smoke for Pre-Core validations, incremental maps, and
-'     partial CoreBridge writes on a temporary workbook copy.
-'------------------------------------------------------------------------------
+' Prépare les tables d'une copie de test, vérifie contrôles avant calcul, cartes d'impact et écritures complètes ou partielles, puis exporte la matrice si toutes les assertions passent.
 Public Function CoreBridgePreCoreHarness_Smoke( _
     ByVal matrixPath As String) As String
 
@@ -96,15 +98,7 @@ Fail:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Pre Core Harness Prepare Rows et signale toute divergence au harnais.
-' EN: Verifies the Pre Core Harness Prepare Rows contract and reports any divergence to the harness.
-' FR - Effet de bord : ecrit dans une table Excel detenue par le workflow.
-' FR - Effet de bord : efface uniquement les donnees ou objets cibles du contrat.
-' EN - Side effect: writes to an Excel table owned by the workflow.
-' EN - Side effect: clears only data or objects targeted by the contract.
-'------------------------------------------------------------------------------
-
+' Vérifie les colonnes nécessaires, remplace six lignes CALC et deux lignes WBS par des données de test, puis vide les liens existants.
 Private Sub CoreBridgePreCoreHarness_PrepareRows( _
     ByVal tblCalc As ListObject, _
     ByVal mapCalc As Object, _
@@ -152,15 +146,7 @@ Private Sub CoreBridgePreCoreHarness_PrepareRows( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Pre Core Harness Clear Calc Row et signale toute divergence au harnais.
-' EN: Verifies the Pre Core Harness Clear Calc Row contract and reports any divergence to the harness.
-' FR - Effet de bord : ecrit dans une table Excel detenue par le workflow.
-' FR - Effet de bord : efface uniquement les donnees ou objets cibles du contrat.
-' EN - Side effect: writes to an Excel table owned by the workflow.
-' EN - Side effect: clears only data or objects targeted by the contract.
-'------------------------------------------------------------------------------
-
+' Vide une ligne CALC de test et lui attribue une identité synthétique de tâche non parente.
 Private Sub CoreBridgePreCoreHarness_ClearCalcRow( _
     ByVal tblCalc As ListObject, _
     ByVal mapCalc As Object, _
@@ -180,24 +166,14 @@ Private Sub CoreBridgePreCoreHarness_ClearCalcRow( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Pre Core Harness Test Validate Calc et signale toute divergence au harnais.
-' EN: Verifies the Pre Core Harness Test Validate Calc contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Vérifie que le contrôle CALC après synchronisation accepte la table préparée par le harnais.
 Private Sub CoreBridgePreCoreHarness_TestValidateCalc(ByVal tblCalc As ListObject)
 
     CoreBridgePreCoreHarness_Assert ValidateCalcAfterSync(tblCalc), "ValidateCalcAfterSync returns True"
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Pre Core Harness Test Incremental Maps et signale toute divergence au harnais.
-' EN: Verifies the Pre Core Harness Test Incremental Maps contract and reports any divergence to the harness.
-' FR - Effet de bord : ecrit dans une table Excel detenue par le workflow.
-' EN - Side effect: writes to an Excel table owned by the workflow.
-'------------------------------------------------------------------------------
-
+' Construit une chaîne de trois tâches et vérifie les cartes de prédécesseurs, de parents et la propagation transitive des tâches touchées.
 Private Sub CoreBridgePreCoreHarness_TestIncrementalMaps( _
     ByVal tblCalc As ListObject, _
     ByVal mapCalc As Object)
@@ -242,13 +218,7 @@ Private Sub CoreBridgePreCoreHarness_TestIncrementalMaps( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Pre Core Harness Test Pre Core Stops et signale toute divergence au harnais.
-' EN: Verifies the Pre Core Harness Test Pre Core Stops contract and reports any divergence to the harness.
-' FR - Effet de bord : ecrit dans une table Excel detenue par le workflow.
-' EN - Side effect: writes to an Excel table owned by the workflow.
-'------------------------------------------------------------------------------
-
+' Provoque successivement un prédécesseur absent, un cycle et une LOE utilisée en amont, puis vérifie leur détection, leur marquage et l'accumulation des messages.
 Private Sub CoreBridgePreCoreHarness_TestPreCoreStops( _
     ByVal tblCalc As ListObject, _
     ByVal mapCalc As Object, _
@@ -302,13 +272,7 @@ Private Sub CoreBridgePreCoreHarness_TestPreCoreStops( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Pre Core Harness Test Partial Output Writes et signale toute divergence au harnais.
-' EN: Verifies the Pre Core Harness Test Partial Output Writes contract and reports any divergence to the harness.
-' FR - Effet de bord : ecrit dans une table Excel detenue par le workflow.
-' EN - Side effect: writes to an Excel table owned by the workflow.
-'------------------------------------------------------------------------------
-
+' Vérifie qu'une écriture CALC puis une remontée WBS ciblées modifient la tâche touchée sans altérer les valeurs témoins de l'autre tâche.
 Private Sub CoreBridgePreCoreHarness_TestPartialOutputWrites( _
     ByVal tblCalc As ListObject, _
     ByVal mapCalc As Object, _
@@ -355,15 +319,7 @@ Private Sub CoreBridgePreCoreHarness_TestPartialOutputWrites( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Pre Core Harness Test Full Output Writes et signale toute divergence au harnais.
-' EN: Verifies the Pre Core Harness Test Full Output Writes contract and reports any divergence to the harness.
-' FR - Effet de bord : ecrit dans une table Excel detenue par le workflow.
-' FR - Effet de bord : efface uniquement les donnees ou objets cibles du contrat.
-' EN - Side effect: writes to an Excel table owned by the workflow.
-' EN - Side effect: clears only data or objects targeted by the contract.
-'------------------------------------------------------------------------------
-
+' Vérifie les sorties complètes CALC puis WBS, leur ordre, la restauration de la formule de durée et l'accord avec la remontée partielle sur les champs communs.
 Private Sub CoreBridgePreCoreHarness_TestFullOutputWrites( _
     ByVal tblCalc As ListObject, _
     ByVal mapCalc As Object, _
@@ -463,6 +419,8 @@ Private Sub CoreBridgePreCoreHarness_TestFullOutputWrites( _
 
 End Sub
 
+
+' Résout les clés WBS en titres canoniques anglais et exige les colonnes CALC nécessaires aux comparaisons de sorties.
 Private Sub CoreBridgePreCoreHarness_RequireCalcColumnsForWBSKeys( _
     ByVal mapCalc As Object, _
     ByVal columnKeys As Variant)
@@ -479,11 +437,8 @@ Private Sub CoreBridgePreCoreHarness_RequireCalcColumnsForWBSKeys( _
     Next i
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Pre Core Harness Write Matrix et signale toute divergence au harnais.
-' EN: Verifies the Pre Core Harness Write Matrix contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
 
+' Écrit la liste prédéfinie des contrôles comme PASS après le passage des assertions ; ne rejoue pas les tests pendant l'export.
 Private Sub CoreBridgePreCoreHarness_WriteMatrix(ByVal matrixPath As String)
 
     Dim fileNo As Integer
@@ -507,11 +462,7 @@ Private Sub CoreBridgePreCoreHarness_WriteMatrix(ByVal matrixPath As String)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Pre Core Harness Require Columns et signale toute divergence au harnais.
-' EN: Verifies the Pre Core Harness Require Columns contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Refuse de poursuivre un cas de test si une colonne attendue manque dans la carte de table fournie.
 Private Sub CoreBridgePreCoreHarness_RequireColumns( _
     ByVal mapObj As Object, _
     ByVal columnNames As Variant, _
@@ -528,11 +479,7 @@ Private Sub CoreBridgePreCoreHarness_RequireColumns( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Pre Core Harness Assert et signale toute divergence au harnais.
-' EN: Verifies the Pre Core Harness Assert contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Trace une condition de test fausse puis lève l'erreur qui fait échouer la campagne.
 Private Sub CoreBridgePreCoreHarness_Assert(ByVal condition As Boolean, ByVal messageText As String)
 
     If Not condition Then
@@ -542,11 +489,7 @@ Private Sub CoreBridgePreCoreHarness_Assert(ByVal condition As Boolean, ByVal me
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Pre Core Harness Trace et signale toute divergence au harnais.
-' EN: Verifies the Pre Core Harness Trace contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Ajoute une étape horodatée au fichier de trace configuré pour situer une éventuelle interruption du harnais.
 Private Sub CoreBridgePreCoreHarness_Trace(ByVal messageText As String)
 
     Dim fileNo As Integer
@@ -560,11 +503,7 @@ Private Sub CoreBridgePreCoreHarness_Trace(ByVal messageText As String)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Pre Core Harness Delete File et signale toute divergence au harnais.
-' EN: Verifies the Pre Core Harness Delete File contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Retire le fichier de résultats ou de trace précédent au chemin indiqué avant une nouvelle exécution.
 Private Sub CoreBridgePreCoreHarness_DeleteFile(ByVal filePath As String)
 
     On Error Resume Next

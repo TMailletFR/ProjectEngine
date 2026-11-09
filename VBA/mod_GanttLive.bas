@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_GanttLive"
 Option Explicit
 
+' Nom et mission : mod_GanttLive relie les commandes de simulation Gantt aux services et aux valeurs à afficher.
+' Responsabilité : exposer les appels Test, scénario et verrouillage, lire les résultats par ID et choisir les valeurs normales ou simulées utilisables.
+' Entrées : options d'exécution, données WBS calculées, mode de simulation et projections de résultats et d'analyses de test.
+' Sorties : résultat de transaction, messages, indicateur de reconstruction et valeurs de dates, durée, avancement ou chemin à afficher.
+' Interactions : les services Test, scénario et verrouillage exécutent les opérations ; GanttSimulation conserve les résultats ; les commandes de feuille sont remises en conformité après les appels.
+' Limites : ne possède ni moteur de calcul ni renderer autonome ; une ligne simulée en erreur n'est pas utilisée pour remplacer les valeurs normales affichées.
+
+
 '===============================================================================
-' MODULE : mod_GanttLive
 ' DOMAINE / DOMAIN : Gantt
 '
 ' FR
@@ -30,10 +37,8 @@ Private Const GANTT_COL_WBS As Long = 1
 Private Const COL_TEST_START As Long = 5
 Private Const COL_TEST_FINISH As Long = 6
 Private Const COL_TEST_PROGRESS As Long = 9
-'------------------------------------------------------------------------------
-' FR: Ramene le live Gantt dans un etat neutre en vidant les modes et resultats de simulation.
-' EN: Returns live Gantt to a neutral state by clearing modes and simulation results.
-'------------------------------------------------------------------------------
+
+' Efface demande de rendu simulé, mode de simulation actif et résultats de simulation pour ramener la couche Live à un état vide.
 Public Sub GanttLive_SafeEmptyState()
 
     GanttLive_ClearTestRenderRequest
@@ -41,29 +46,8 @@ Public Sub GanttLive_SafeEmptyState()
     ClearCalcGanttTestResults
 
 End Sub
-'------------------------------------------------------------------------------
-' FR:
-' Facade publique stable du bouton/workflow TEST; delegue l'execution au service
-' Gantt TEST sans changer le contrat appele par Excel, Drag ou Lock.
-'
-' EN:
-' Stable public facade for the TEST button/workflow; delegates execution to the
-' Gantt TEST service without changing the contract used by Excel, Drag, or Lock.
-'
-' Entrees / Inputs:
-' - Colonnes TEST du GANTT et options transactionnelles existantes.
-'
-' Sorties / Outputs:
-' - Memes sorties transactionnelles que le moteur TEST historique.
-'
-' Appele par / Called by:
-' - Boutons/workflows GANTT TEST.
-' - GanttLive_RunTestTransaction.
-' - Run_Gantt_Lock_Changes avant de verrouiller les modifications.
-'
-' Notes:
-' - Wrapper public permanent: conserver le nom pour OnAction et appels existants.
-'------------------------------------------------------------------------------
+
+' Délègue le test au service propriétaire avec ses options et résultats de transaction, puis remet en conformité les commandes de présentation de la feuille.
 Public Sub Run_Gantt_Test_Engine( _
     Optional ByVal silentMode As Boolean = False, _
     Optional ByRef transactionSucceeded As Variant, _
@@ -81,27 +65,8 @@ Public Sub Run_Gantt_Test_Engine( _
     GanttUiControls_EnsureCanonical ThisWorkbook.Worksheets(GANTT_SHEET)
 
 End Sub
-'------------------------------------------------------------------------------
-' FR:
-' Execute le moteur TEST en mode silencieux pour les workflows qui ont besoin d'un
-' resultat transactionnel plutot que d'un affichage console direct.
-'
-' EN:
-' Runs the TEST engine silently for workflows that need a transactional result
-' instead of direct console display.
-'
-' Entrees / Inputs:
-' - References de sortie consoleMessages et ganttRebuilt.
-'
-' Sorties / Outputs:
-' - Booleen succes/echec, collection de messages et indicateur de reconstruction GANTT.
-'
-' Appele par / Called by:
-' - Drag/Lock/orchestrateurs pouvant enchainer simulation et decision metier.
-'
-' Notes:
-' - Wrapper public stable autour de Run_Gantt_Test_Engine; a conserver si le moteur bouge.
-'------------------------------------------------------------------------------
+
+' Lance un test silencieux sans enregistrement automatique de ses messages et restitue à l'appelant les messages, le succès annoncé et l'indication de reconstruction du Gantt.
 Public Function GanttLive_RunTestTransaction( _
     ByRef consoleMessages As Collection, _
     ByRef ganttRebuilt As Boolean) As Boolean
@@ -133,31 +98,8 @@ Public Function GanttLive_RunTestTransaction( _
     End If
 
 End Function
-'=====================================================
-' PUBLIC HELPERS FOR mod_Gantt RENDERER
-'=====================================================
 
-'------------------------------------------------------------------------------
-' FR:
-' Expose au renderer GANTT les resultats TEST/SCENARIO calcules par ID depuis
-' tbl_CALC_GANTT_TEST.
-'
-' EN:
-' Exposes TEST/SCENARIO calculated results by ID from tbl_CALC_GANTT_TEST
-' to the GANTT renderer.
-'
-' Entrees / Inputs:
-' - tbl_CALC_GANTT_TEST avec les colonnes Calc Test et flags.
-'
-' Sorties / Outputs:
-' - Dictionnaire ID -> start, finish, duration, progress, summary flag, error flag, any-test flag.
-'
-' Appele par / Called by:
-' - mod_Gantt renderer et helpers de comparaison live.
-'
-' Notes:
-' - Lecture Excel uniquement; retourne une map vide si la table n'existe pas ou est vide.
-'------------------------------------------------------------------------------
+' Fournit la projection analytique TEST si elle est courante et correspond au mode demandé ; sinon lit les résultats de simulation usuels.
 Public Function GanttLive_BuildTestByIdMap() As Object
 
     Dim renderMode As String
@@ -173,10 +115,7 @@ Public Function GanttLive_BuildTestByIdMap() As Object
 
 End Function
 
-' FR: Retourne la classification analytique du meme snapshot que les dates TEST.
-' EN: Returns the analytics classification from the same snapshot as TEST dates.
-' FR: Indique si le rendu courant doit lire les analytics du snapshot TEST.
-' EN: Returns whether the current render must read analytics from the TEST snapshot.
+' Indique que le mode effectif est TEST et que son instantané analytique est encore courant, condition nécessaire à son utilisation pour les couleurs de chemin.
 Public Function GanttLive_IsTestAnalyticsProjectionActive() As Boolean
 
     Dim renderMode As String
@@ -188,6 +127,8 @@ Public Function GanttLive_IsTestAnalyticsProjectionActive() As Boolean
 
 End Function
 
+
+' Lit le chemin critique ou le plus long dans une ligne de projection TEST assez complète ; ne fournit pas de valeur pour les autres modes.
 Public Function GanttLive_GetDisplayAnalyticsPath( _
     ByVal idVal As String, _
     ByVal testById As Object, _
@@ -213,27 +154,7 @@ Public Function GanttLive_GetDisplayAnalyticsPath( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR:
-' Expose au renderer GANTT l'etat de reference WBS par ID pour comparer le rendu
-' standard et le rendu simule.
-'
-' EN:
-' Exposes the WBS baseline state by ID to the GANTT renderer so standard and
-' simulated rendering can be compared.
-'
-' Entrees / Inputs:
-' - tbl_WBS avec dates calculees, duree, progress et calendrier.
-'
-' Sorties / Outputs:
-' - Dictionnaire ID -> start, finish, duration, progress, calendar.
-'
-' Appele par / Called by:
-' - mod_Gantt renderer, delta TEST, lock simulation.
-'
-' Notes:
-' - Lecture Excel uniquement; ne modifie aucune table.
-'------------------------------------------------------------------------------
+' Lit en bloc les dates, durée, avancement et calendrier calculés de WBS et les indexe par ID pour le rendu normal et les comparaisons de simulation.
 Public Function GanttLive_BuildBaseByIdMap() As Object
 
     Dim perfScope As clsPerfScope
@@ -282,10 +203,7 @@ SafeExit:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Compare base et simulation pour savoir si une tache merite un contour/overlay GANTT.
-' EN: Compares base and simulation to decide whether a task deserves a GANTT outline/overlay.
-'------------------------------------------------------------------------------
+' Déclenche le contour de différence seulement si début, fin ou avancement simulés diffèrent de la base et si la ligne de test ne porte pas d'erreur.
 Public Function GanttLive_HasRenderableTestDelta(ByVal idVal As String, ByVal baseById As Object, ByVal testById As Object) As Boolean
 
     Dim baseData As Variant
@@ -319,10 +237,7 @@ Public Function GanttLive_HasRenderableTestDelta(ByVal idVal As String, ByVal ba
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la date de debut a afficher, priorite au TEST valide puis fallback base.
-' EN: Returns the start date to display, preferring valid TEST then falling back to base.
-'------------------------------------------------------------------------------
+' Préfère le début simulé présent d'une ligne sans erreur en mode test, puis revient au début normal connu pour cette tâche.
 Public Function GanttLive_GetDisplayStart(ByVal idVal As String, ByVal baseById As Object, ByVal testById As Object, ByVal isTestMode As Boolean) As Variant
 
     If isTestMode Then
@@ -344,10 +259,7 @@ Public Function GanttLive_GetDisplayStart(ByVal idVal As String, ByVal baseById 
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la date de fin a afficher, priorite au TEST valide puis fallback base.
-' EN: Returns the finish date to display, preferring valid TEST then falling back to base.
-'------------------------------------------------------------------------------
+' Choisit la fin simulée présente et sans erreur lorsque la simulation est affichée ; sinon utilise la fin normale disponible.
 Public Function GanttLive_GetDisplayFinish(ByVal idVal As String, ByVal baseById As Object, ByVal testById As Object, ByVal isTestMode As Boolean) As Variant
 
     If isTestMode Then
@@ -369,10 +281,7 @@ Public Function GanttLive_GetDisplayFinish(ByVal idVal As String, ByVal baseById
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la duree a afficher, priorite au TEST valide puis fallback base.
-' EN: Returns the duration to display, preferring valid TEST then falling back to base.
-'------------------------------------------------------------------------------
+' Expose la durée simulée utilisable en mode test, avec repli sur la durée normale si le résultat manque ou est en erreur.
 Public Function GanttLive_GetDisplayDuration(ByVal idVal As String, ByVal baseById As Object, ByVal testById As Object, ByVal isTestMode As Boolean) As Variant
 
     If isTestMode Then
@@ -394,10 +303,7 @@ Public Function GanttLive_GetDisplayDuration(ByVal idVal As String, ByVal baseBy
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne le pourcentage a afficher, priorite au TEST valide puis fallback base.
-' EN: Returns the progress value to display, preferring valid TEST then falling back to base.
-'------------------------------------------------------------------------------
+' Expose l'avancement simulé présent d'une ligne sans erreur, ou l'avancement normal lorsque cette substitution n'est pas possible.
 Public Function GanttLive_GetDisplayProgress(ByVal idVal As String, ByVal baseById As Object, ByVal testById As Object, ByVal isTestMode As Boolean) As Variant
 
     If isTestMode Then
@@ -419,29 +325,7 @@ Public Function GanttLive_GetDisplayProgress(ByVal idVal As String, ByVal baseBy
 
 End Function
 
-
-
-'------------------------------------------------------------------------------
-' FR:
-' Facade publique stable du bouton Lock Changes; conserve le contrat Excel
-' historique et delegue le workflow LOCK au service dedie.
-'
-' EN:
-' Stable public facade for the Lock Changes button; keeps the historical Excel
-' contract and delegates the LOCK workflow to the dedicated service.
-'
-' Entrees / Inputs:
-' - Colonnes TEST du GANTT et etat courant WBS/CALC existants.
-'
-' Sorties / Outputs:
-' - Memes sorties et messages que le workflow LOCK historique.
-'
-' Appele par / Called by:
-' - Bouton Lock Changes / workflow utilisateur GANTT.
-'
-' Notes:
-' - Wrapper public permanent: conserver le nom pour OnAction.
-'------------------------------------------------------------------------------
+' Confie la validation des modifications au service de verrouillage puis rétablit les commandes de présentation du Gantt.
 Public Sub Run_Gantt_Lock_Changes()
 
     GanttLockService_RunLockChanges
@@ -449,12 +333,7 @@ Public Sub Run_Gantt_Lock_Changes()
 
 End Sub
 
-
-
-'------------------------------------------------------------------------------
-' FR: Compare les valeurs TEST saisies aux valeurs de base pour filtrer les faux changements.
-' EN: Compares entered TEST values with base values to filter out non-changes.
-'------------------------------------------------------------------------------
+' Détecte un écart sur les seuls champs de test effectivement renseignés ; une saisie vide ne signifie pas qu'il faut effacer la valeur normale.
 Public Function HasMeaningfulLockDelta( _
     ByVal baseStart As Variant, _
     ByVal baseFinish As Variant, _
@@ -486,41 +365,14 @@ Public Function HasMeaningfulLockDelta( _
 
 End Function
 
-
-
-'------------------------------------------------------------------------------
-' FR: Vide les resultats de tbl_CALC_GANTT_TEST sans supprimer la table.
-' EN: Clears tbl_CALC_GANTT_TEST results without deleting the table.
-'------------------------------------------------------------------------------
+' Demande au stockage commun des simulations de vider ses résultats, sans les effacer par une implémentation locale.
 Public Sub ClearCalcGanttTestResults()
 
     GanttSimulation_ClearResults
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR:
-' Facade publique stable du workflow SCENARIO; delegue l'execution au service
-' Gantt SCENARIO sans changer le contrat appele par Excel ou les orchestrateurs.
-'
-' EN:
-' Stable public facade for the SCENARIO workflow; delegates execution to the
-' Gantt SCENARIO service without changing the contract used by Excel or orchestrators.
-'
-' Entrees / Inputs:
-' - Colonnes TEST/SCENARIO du GANTT et options transactionnelles existantes.
-'
-' Sorties / Outputs:
-' - Memes sorties transactionnelles que le moteur SCENARIO historique.
-'
-' Appele par / Called by:
-' - Boutons/workflows SCENARIO.
-' - GanttLive_RunScenarioTransaction.
-'
-' Notes:
-' - Wrapper public permanent: conserver le nom pour OnAction et appels existants.
-'------------------------------------------------------------------------------
+' Délègue l'exécution du scénario et ses sorties au service dédié, puis remet les commandes de feuille en conformité.
 Public Sub Run_Gantt_Scenario_Engine( _
     Optional ByVal silentMode As Boolean = False, _
     Optional ByRef transactionSucceeded As Variant, _
@@ -538,27 +390,8 @@ Public Sub Run_Gantt_Scenario_Engine( _
     GanttUiControls_EnsureCanonical ThisWorkbook.Worksheets(GANTT_SHEET)
 
 End Sub
-'------------------------------------------------------------------------------
-' FR:
-' Execute le moteur SCENARIO en mode silencieux pour fournir succes, messages
-' et statut de rebuild a un orchestrateur.
-'
-' EN:
-' Runs the SCENARIO engine silently to provide success, messages, and rebuild
-' status to an orchestrator.
-'
-' Entrees / Inputs:
-' - References de sortie consoleMessages et ganttRebuilt.
-'
-' Sorties / Outputs:
-' - Booleen succes/echec, messages et indicateur de reconstruction GANTT.
-'
-' Appele par / Called by:
-' - Workflows SCENARIO transactionnels.
-'
-' Notes:
-' - Wrapper public stable autour de Run_Gantt_Scenario_Engine.
-'------------------------------------------------------------------------------
+
+' Exécute un scénario silencieux sans journaliser automatiquement ses messages et renvoie au workflow appelant les sorties de transaction disponibles.
 Public Function GanttLive_RunScenarioTransaction( _
     ByRef consoleMessages As Collection, _
     ByRef ganttRebuilt As Boolean) As Boolean

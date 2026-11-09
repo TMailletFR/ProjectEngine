@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_GanttGeometry"
 Option Explicit
 
+' Nom et mission : mod_GanttGeometry fournit les mesures verticales communes des éléments dessinés sur les lignes du Gantt.
+' Responsabilité : définir les marges et dimensions des barres, jalons et synthèses, ainsi que le mode de rattachement Excel des formes et lignes.
+' Entrées : feuille Gantt, numéro de ligne, largeur de cellule et forme à rattacher.
+' Sorties : positions et dimensions en points ; propriété Placement fixée à xlMoveAndSize pour les formes reçues.
+' Interactions : les composants de dessin utilisent ces mesures pour partager les mêmes marges et tailles minimales.
+' Limites : ne crée aucune forme et ne décide pas du rafraîchissement ; les mesures lisent les dimensions de la feuille et les procédures de placement modifient une propriété Excel.
+
+
 '===============================================================================
-' MODULE : mod_GanttGeometry
 ' DOMAINE / DOMAIN : Gantt
 '
 ' FR
@@ -24,50 +31,35 @@ Option Explicit
 
 Private Const FIRST_TIMELINE_COL As Long = 11
 
-'------------------------------------------------------------------------------
-' FR: Retourne une valeur d'etat ou une reference utilisee par le rendu GANTT.
-' EN: Returns a state value or reference used by GANTT rendering.
-'------------------------------------------------------------------------------
+' Lit la position verticale du début d'une ligne à l'origine de la zone temporelle du Gantt.
 Public Function GetGanttRowTop(ByVal ws As Worksheet, ByVal ganttRow As Long) As Double
 
     GetGanttRowTop = ws.cells(ganttRow, FIRST_TIMELINE_COL).Top
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne une valeur d'etat ou une reference utilisee par le rendu GANTT.
-' EN: Returns a state value or reference used by GANTT rendering.
-'------------------------------------------------------------------------------
+' Lit la hauteur réelle de la ligne pour adapter les éléments dessinés aux dimensions de la feuille.
 Public Function GetGanttRowHeight(ByVal ws As Worksheet, ByVal ganttRow As Long) As Double
 
     GetGanttRowHeight = ws.rows(ganttRow).Height
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne une valeur d'etat ou une reference utilisee par le rendu GANTT.
-' EN: Returns a state value or reference used by GANTT rendering.
-'------------------------------------------------------------------------------
+' Calcule le milieu vertical de la ligne, point d'alignement commun pour les formes centrées et leurs raccordements.
 Public Function GetGanttRowMid(ByVal ws As Worksheet, ByVal ganttRow As Long) As Double
 
     GetGanttRowMid = GetGanttRowTop(ws, ganttRow) + (GetGanttRowHeight(ws, ganttRow) / 2)
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne une valeur d'etat ou une reference utilisee par le rendu GANTT.
-' EN: Returns a state value or reference used by GANTT rendering.
-'------------------------------------------------------------------------------
+' Place le haut d'une barre quatre points sous le début de sa ligne.
 Public Function GetGanttBarTop(ByVal ws As Worksheet, ByVal ganttRow As Long) As Double
 
     GetGanttBarTop = GetGanttRowTop(ws, ganttRow) + 4
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne une valeur d'etat ou une reference utilisee par le rendu GANTT.
-' EN: Returns a state value or reference used by GANTT rendering.
-'------------------------------------------------------------------------------
+' Réserve quatre points de marge en haut et en bas de la barre, avec une hauteur minimale de deux points.
 Public Function GetGanttBarHeight(ByVal ws As Worksheet, ByVal ganttRow As Long) As Double
 
     GetGanttBarHeight = GetGanttRowHeight(ws, ganttRow) - 8
@@ -75,10 +67,7 @@ Public Function GetGanttBarHeight(ByVal ws As Worksheet, ByVal ganttRow As Long)
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne une valeur d'etat ou une reference utilisee par le rendu GANTT.
-' EN: Returns a state value or reference used by GANTT rendering.
-'------------------------------------------------------------------------------
+' Limite le repère compact à la hauteur de barre et à la largeur de cellule disponible moins six points, avec un minimum de deux points.
 Public Function GetGanttCompactTaskMarkerSize( _
     ByVal ws As Worksheet, _
     ByVal ganttRow As Long, _
@@ -88,10 +77,8 @@ Public Function GetGanttCompactTaskMarkerSize( _
     If GetGanttCompactTaskMarkerSize < 2 Then GetGanttCompactTaskMarkerSize = 2
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Retourne une valeur d'etat ou une reference utilisee par le rendu GANTT.
-' EN: Returns a state value or reference used by GANTT rendering.
-'------------------------------------------------------------------------------
+
+' Dimensionne le jalon à partir de la hauteur de ligne diminuée de six points, sans descendre sous deux points.
 Public Function GetGanttMilestoneSize(ByVal ws As Worksheet, ByVal ganttRow As Long) As Double
 
     GetGanttMilestoneSize = GetGanttRowHeight(ws, ganttRow) - 6
@@ -99,59 +86,41 @@ Public Function GetGanttMilestoneSize(ByVal ws As Worksheet, ByVal ganttRow As L
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne une valeur d'etat ou une reference utilisee par le rendu GANTT.
-' EN: Returns a state value or reference used by GANTT rendering.
-'------------------------------------------------------------------------------
+' Fixe le bord supérieur de la synthèse quatre points sous le début de ligne, comme pour une barre.
 Public Function GetGanttSummaryTop(ByVal ws As Worksheet, ByVal ganttRow As Long) As Double
 
     GetGanttSummaryTop = GetGanttRowTop(ws, ganttRow) + 4
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne une valeur d'etat ou une reference utilisee par le rendu GANTT.
-' EN: Returns a state value or reference used by GANTT rendering.
-'------------------------------------------------------------------------------
+' Fixe le bord inférieur de la synthèse quatre points au-dessus de la fin de ligne.
 Public Function GetGanttSummaryBottom(ByVal ws As Worksheet, ByVal ganttRow As Long) As Double
 
     GetGanttSummaryBottom = GetGanttRowTop(ws, ganttRow) + GetGanttRowHeight(ws, ganttRow) - 4
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Actualise Apply Gantt Render Shape Placement sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Apply Gantt Render Shape Placement without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Rattache la forme aux cellules avec xlMoveAndSize : Excel peut la déplacer et la redimensionner quand les cellules changent.
 Public Sub ApplyGanttRenderShapePlacement(ByVal shp As Shape)
 
     On Error Resume Next
 
-    'Important:
-    'The Gantt renderer deletes/recreates shapes on each refresh.
-    'Using xlMoveAndSize lets Excel re-anchor and micro-resize shapes when
-    'columns/rows/merged headers are rebuilt, which can create cumulative drift.
-    'Keep rendered shapes free-floating; their exact Left/Top/Width/Height are
-    'fully controlled by the renderer.
+    'Les formes suivent les déplacements et redimensionnements des cellules.
+    'Le rendu recale ensuite leur géométrie lors de l'actualisation appropriée ;
+    'une actualisation locale ne recrée pas systématiquement toutes les formes.
     shp.Placement = xlMoveAndSize
 
     On Error GoTo 0
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Apply Gantt Render Line Placement sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Apply Gantt Render Line Placement without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Applique également xlMoveAndSize à une ligne dessinée pour qu'elle suive les déplacements et redimensionnements des cellules.
 Public Sub ApplyGanttRenderLinePlacement(ByVal shp As Shape)
 
     On Error Resume Next
 
-    'Same rule as bars/milestones:
-    'dependency lines and Today line are redrawn from scratch, so they must not
-    'be cell-resized by Excel between layout rebuild and final render.
+    'Comme les barres, les lignes suivent les cellules avec xlMoveAndSize.
+    'Leur géométrie finale relève du rendu ; ce réglage ne les rend pas flottantes.
     shp.Placement = xlMoveAndSize
 
     On Error GoTo 0

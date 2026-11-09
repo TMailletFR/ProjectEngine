@@ -9,8 +9,15 @@ Attribute VB_PredeclaredId = True
 Attribute VB_Exposed = True
 Option Explicit
 
+' Nom et mission : ThisWorkbook adapte les événements Excel au cycle de vie de ProjectEngine.
+' Responsabilité : branche les événements applicatifs et coordonne ouverture, activation, sauvegarde et fermeture avec les services propriétaires.
+' Entrées : événements du classeur et des feuilles, état du schéma, tutoriel actif et contexte financier.
+' Sorties : paramètres réhydratés, interfaces reliées, surveillance Gantt adaptée et sauvegarde ou fermeture éventuellement refusée.
+' Interactions : délègue à WorkbookSchema, Settings, Ribbon, Finance, ProjectTutorial, ProjectWelcome et aux services de cycle de vie Gantt.
+' Limites : ne calcule pas le planning ni le rendu ; l'ouverture laisse le Gantt en attente et la décision native Excel de sauvegarder ou non reste à l'utilisateur.
+
+
 '===============================================================================
-' MODULE : ThisWorkbook
 ' DOMAINE / DOMAIN : Workbook Lifecycle
 '
 ' FR
@@ -28,10 +35,7 @@ Option Explicit
 
 Dim gAppEvents As clsAppEvents
 
-'------------------------------------------------------------------------------
-' FR: Initialise les evenements, les reglages, les boutons WBS et le watcher Gantt a l'ouverture.
-' EN: Initializes events, settings, WBS buttons, and the Gantt watcher on workbook open.
-'------------------------------------------------------------------------------
+' Nettoie les surbrillances, vérifie le schéma puis rétablit événements, paramètres et interfaces enregistrées ; marque le Gantt en attente sans lancer un rendu initial et propose l'accueil si nécessaire.
 Private Sub Workbook_Open()
     Dim sheetBefore As String
     Dim startedAt As Double
@@ -68,10 +72,7 @@ Private Sub Workbook_Open()
     ProjectWelcome_ShowIfNeeded
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Rebranche les evenements applicatifs et relance le watcher Gantt si necessaire.
-' EN: Reconnects application events and restarts the Gantt watcher when needed.
-'------------------------------------------------------------------------------
+' Reconnecte les événements et adapte Ribbon et surveillance Gantt à l'activation, en préservant le traitement passif du tutoriel et les restrictions du schéma.
 Private Sub Workbook_Activate()
     If ProjectTutorial_IsPassiveNavigation() Then
         GanttDrag_PauseForLifecycle
@@ -88,10 +89,7 @@ Private Sub Workbook_Activate()
     Ribbon_WorkbookActivated
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Traite l'activation d'une feuille et demarre le watcher drag sur GANTT.
-' EN: Handles sheet activation and starts the drag watcher on GANTT.
-'------------------------------------------------------------------------------
+' Adapte l'interface à la feuille activée ; sur GANTT, termine uniquement une demande explicite de rendu différé et réarme sa surveillance, sauf navigation passive ou écritures interdites.
 Private Sub Workbook_SheetActivate(ByVal Sh As Object)
     If ProjectTutorial_IsPassiveNavigation() Then
         GanttDrag_PauseForLifecycle
@@ -115,29 +113,22 @@ Private Sub Workbook_SheetActivate(ByVal Sh As Object)
     Ribbon_WorksheetActivated
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met en pause le watcher drag lorsque la feuille GANTT est quittee.
-' EN: Pauses the drag watcher when the GANTT sheet is left.
-'------------------------------------------------------------------------------
+' Met en pause la surveillance des déplacements de formes lorsqu'on quitte GANTT.
 Private Sub Workbook_SheetDeactivate(ByVal Sh As Object)
     If Sh Is Nothing Then Exit Sub
     If CStr(Sh.name) = "GANTT" Then GanttDrag_PauseForLifecycle
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met en pause le watcher drag lorsque le classeur perd le focus.
-' EN: Pauses the drag watcher when the workbook loses focus.
-'------------------------------------------------------------------------------
+' Prévient le tutoriel de la perte de focus du classeur et suspend la surveillance des déplacements Gantt.
 Private Sub Workbook_Deactivate()
     ProjectTutorial_WorkbookDeactivated
     GanttDrag_PauseForLifecycle
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Arrete le watcher drag avant la fermeture du classeur.
-' EN: Stops the drag watcher before the workbook closes.
-'------------------------------------------------------------------------------
+' Refuse les clôtures incompatibles avec un brouillon ou le tutoriel. La surveillance reste active jusqu'à la désactivation effective du classeur, pour préserver Annuler dans le dialogue natif Excel.
 Private Sub Workbook_BeforeClose(Cancel As Boolean)
+    Dim errorNumber As Long, errorSource As String, errorDescription As String
+    On Error GoTo CloseBlocked
     If Finance_ExpenseSheetActive() Then
         Cancel = True
         MsgBox Finance_Text("DRAFT_PENDING"), vbExclamation, "ProjectEngine Finance"
@@ -150,32 +141,48 @@ Private Sub Workbook_BeforeClose(Cancel As Boolean)
     End If
     ' Excel retains its native Save / Don't save / Cancel choice.
     ' BeforeSave persists and validates the view only when saving is requested.
-    GanttDrag_StopWatch False
+    ' Workbook_Deactivate suspend déjà la minuterie lors de la vraie fermeture.
+    ' Ne pas l'arrêter ici : le choix natif Annuler ne produit pas de réactivation.
+    Exit Sub
+CloseBlocked:
+    errorNumber = Err.Number: errorSource = Err.Source: errorDescription = Err.Description
+    Cancel = True
+    On Error Resume Next
+    CalcBridge_ShowSingleConsoleMessage "STOP", "COMMON.ERROR.PROCEDURE_INLINE", _
+        TextCatalog_Arguments("Procedure", "Workbook_BeforeClose", "Details", _
+            CStr(errorNumber) & " | " & errorSource & " | " & errorDescription)
+    On Error GoTo 0
 End Sub
 
+
+' Retire les surbrillances pédagogiques puis demande à Finance de valider et persister ses données ; annule la sauvegarde si l'une de ces étapes échoue.
 Private Sub Workbook_BeforeSave(ByVal SaveAsUI As Boolean, Cancel As Boolean)
+    Dim errorNumber As Long, errorSource As String, errorDescription As String
+    On Error GoTo SaveBlocked
     If Not ProjectTutorial_BeforeSave() Then
         Cancel = True
         CalcBridge_ShowSingleConsoleMessage "STOP", "TUTORIAL.SAVE.BLOCKED"
         Exit Sub
     End If
-    On Error GoTo FinanceBlocked
     Finance_Flush
     Exit Sub
-FinanceBlocked:
+SaveBlocked:
+    errorNumber = Err.Number: errorSource = Err.Source: errorDescription = Err.Description
     Cancel = True
-    CalcBridge_ShowSingleConsoleMessage "STOP", "COMMON.ERROR.PROCEDURE_INLINE", TextCatalog_Arguments("Procedure", "Finance", "Details", Err.description)
+    On Error Resume Next
+    CalcBridge_ShowSingleConsoleMessage "STOP", "COMMON.ERROR.PROCEDURE_INLINE", _
+        TextCatalog_Arguments("Procedure", "Workbook_BeforeSave", "Details", _
+            CStr(errorNumber) & " | " & errorSource & " | " & errorDescription)
+    On Error GoTo 0
 End Sub
 
+
+' Transmet au tutoriel le résultat réel de sauvegarde pour rétablir sa présentation temporaire sans perdre l'état sauvegardé acquis.
 Private Sub Workbook_AfterSave(ByVal Success As Boolean)
     ProjectTutorial_AfterSave Success
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Active ou initialise Start Gantt Drag Watch If Active dans l'etat runtime du composant.
-' EN: Activates or initializes Start Gantt Drag Watch If Active in the component runtime state.
-'------------------------------------------------------------------------------
-
+' Arme la surveillance uniquement lorsque la feuille active est GANTT dans ce classeur, sans agir sur un autre classeur.
 Private Sub StartGanttDragWatchIfActive()
 
     On Error GoTo SafeExit
@@ -190,6 +197,8 @@ SafeExit:
 
 End Sub
 
+
+' Fournit le nom de la feuille active seulement si elle appartient à ce classeur pour les traces d'ouverture.
 Private Function ThisWorkbook_ActiveSheetName() As String
 
     On Error Resume Next
@@ -202,6 +211,8 @@ Private Function ThisWorkbook_ActiveSheetName() As String
 
 End Function
 
+
+' Mesure la durée d'une phase d'ouverture en millisecondes, en corrigeant le passage à minuit du compteur Timer.
 Private Function ThisWorkbook_MsSince(ByVal startedAt As Double) As Double
 
     Dim nowValue As Double
@@ -212,11 +223,7 @@ Private Function ThisWorkbook_MsSince(ByVal startedAt As Double) As Double
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Initialise la valeur App Events et en prend une copie conforme au contrat du composant.
-' EN: Initializes the App Events value and takes a contract-compliant copy of its input.
-'------------------------------------------------------------------------------
-
+' Crée au besoin le récepteur d'événements applicatifs et le relie à l'instance Excel courante sans le recréer s'il est déjà branché.
 Public Sub Init_AppEvents()
 
     If gAppEvents Is Nothing Then

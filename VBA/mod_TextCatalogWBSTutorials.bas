@@ -1,10 +1,15 @@
 Attribute VB_Name = "mod_TextCatalogWBSTutorials"
 Option Explicit
 
-'------------------------------------------------------------------------------
-' FR: Fournit les 37 tutoriels historiques au provider TextCatalog WBS.
-' EN: Supplies the 37 historical tutorials to the WBS TextCatalog provider.
-'------------------------------------------------------------------------------
+' Nom et mission : mod_TextCatalogWBSTutorials fournit les textes d'aide des colonnes WBS dans les deux langues.
+' Responsabilité : associe aux clés de colonnes des explications de saisie et de lecture, avec exemples et précautions.
+' Entrées : définitions textuelles intégrées au module et clés stables du schéma WBS.
+' Sorties : dictionnaire de couples français/anglais avec les retours de ligne décodés.
+' Interactions : mod_TextCatalogWBS transforme ces couples en définitions du catalogue commun ; les consommateurs WBS choisissent ensuite la langue et l'affichage.
+' Limites : fournit du contenu d'aide, pas les règles exécutables de calcul ou de validation ; ne pose pas lui-même de commentaires Excel sur les colonnes.
+
+
+' Construit les explications bilingues des colonnes WBS, de la saisie d'identité aux marges et indicateurs, indexées par leurs clés de schéma.
 Public Function TextCatalogWBS_TutorialSourceMap() As Object
 
     Dim comments As Object
@@ -128,10 +133,7 @@ Public Function TextCatalogWBS_TutorialSourceMap() As Object
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Ajoute une paire de textes localisés au catalogue sans exposer son stockage.
-' EN: Adds one localized text pair to the catalog without exposing its storage.
-'------------------------------------------------------------------------------
+' Range pour une colonne le couple français/anglais après conversion des marqueurs de retour à la ligne.
 Private Sub TextCatalogWBS_AddTutorial( _
     ByVal comments As Object, _
     ByVal columnName As String, _
@@ -144,10 +146,7 @@ Private Sub TextCatalogWBS_AddTutorial( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Restaure les sauts de ligne d'un texte d'aide encodé dans le source VBA.
-' EN: Restores line breaks in help text encoded in the VBA source.
-'------------------------------------------------------------------------------
+' Remplace les marqueurs {NL} des définitions d'aide par de véritables retours à la ligne.
 Private Function TextCatalogWBS_DecodeTutorialText(ByVal encodedText As String) As String
 
     TextCatalogWBS_DecodeTutorialText = Replace$(encodedText, "{NL}", vbCrLf)

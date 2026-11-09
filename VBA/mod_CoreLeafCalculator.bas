@@ -1,6 +1,14 @@
 Attribute VB_Name = "mod_CoreLeafCalculator"
 Option Explicit
 
+' Nom et mission : mod_CoreLeafCalculator prépare le calcul d'une tâche feuille à partir de ses sources et de ses prédécesseurs.
+' Responsabilité : il évalue les bornes imposées par les liens, explique le prédécesseur retenu et transmet les sources et contraintes au résolveur commun de dates.
+' Entrées : tableau de calcul, tâche courante, calendrier, dates sources, contraintes et prédécesseurs déjà calculés, sous forme de dictionnaires ou de tableaux indexés.
+' Sorties : bornes calculées dans les mémoires du parcours et diagnostics bloquants ou de dépendances associés à la tâche.
+' Interactions : les fonctions de calendrier appliquent les décalages ; CoreLeaf_ResolveDatesAndConstraints choisit les dates et traite les contraintes, et CoreDiagnostics conserve les causes d'erreur.
+' Limites : il ne gère ni l'ordre global de calcul, ni les parents, ni le rendu ; la durée d'un jour d'un jalon sans durée reste un défaut interne de calcul, jamais une saisie réécrite.
+
+
 Private Const CORE_INPUT_CAL As Long = 1
 Private Const CORE_INPUT_BASELINE_START As Long = 2
 Private Const CORE_INPUT_BASELINE_DURATION As Long = 3
@@ -16,6 +24,8 @@ Private Const CORE_INPUT_FINISH_CONSTRAINT_DATE As Long = 12
 Private Const CORE_INPUT_TASK_TYPE As Long = 13
 
 '------------------------------------------------------------------------------
+
+' Évalue les liens FS, SS et FF et les erreurs héritées avant de confier les dates et contraintes au résolveur commun. Traite le début d'un parent développé en SS par son enfant le plus précoce et donne au jalon sans durée un jour interne sans modifier les entrées WBS ou CALC.
 Public Sub Core_ComputeOneLeafTask( _
     ByRef dataArr As Variant, _
     ByVal mapCol As Object, _
@@ -433,10 +443,7 @@ Public Sub Core_ComputeOneLeafTask( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Enregistre le diagnostic structure d'une contrainte puis renvoie le message bilingue stocke dans ErrorMsg.
-' EN: Records the structured constraint diagnostic and returns the bilingual message stored in ErrorMsg.
-'------------------------------------------------------------------------------
+' Marque la tâche comme bloquée, ajoute son message à la ligne de calcul et enregistre la cause structurée avec sa famille et son éventuel objet lié.
 Public Sub Core_AddBlockingError( _
     ByRef dataArr As Variant, _
     ByVal rowIdx As Long, _

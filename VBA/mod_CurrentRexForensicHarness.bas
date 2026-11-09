@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_CurrentRexForensicHarness"
 Option Explicit
 
+' Nom et mission : mod_CurrentRexForensicHarness est un outil d'investigation explicite des écarts entre les analytics courantes et celles de référence REX.
+' Responsabilité : exporte les liens, composantes, dates, bornes terminales et marges pour rendre les divergences inspectables.
+' Entrées : tbl_CALC, liens logiques développés, réseau d'exécution compilé et dossier de preuves demandé.
+' Sorties : fichiers TSV de comparaison et résultat d'export PASS ou FAIL ; les sorties existantes de CALC sont lues, pas recalculées par cet export.
+' Interactions : réutilise la compilation du réseau, la construction temporelle Baseline REX et le moteur de calendriers ; reconstitue aussi un calcul arrière explicatif propre au harnais.
+' Limites : réservé à l'investigation sur copies ; le PASS d'export ne signifie pas égalité Current/REX. Les cas synthétiques écrits ici sont des descriptions statiques, pas des tests exécutés.
+
+
 '===============================================================================
-' MODULE : mod_CurrentRexForensicHarness
 ' DOMAINE / DOMAIN : Analytics forensic harness
 '
 ' FR
@@ -16,6 +23,8 @@ Option Explicit
 ' CONTRATS / CONTRACTS : CurrentRexForensicHarness_Export
 '===============================================================================
 
+
+' Compile le réseau lu dans CALC, construit les dates de référence REX et produit les fichiers d'investigation, dont le détail de la tâche 37. Renvoie le succès de l'export, indépendamment des écarts relevés.
 Public Function CurrentRexForensicHarness_Export(ByVal evidenceFolder As String) As String
 
     On Error GoTo ErrHandler
@@ -63,6 +72,8 @@ ErrHandler:
 
 End Function
 
+
+' Écrit une grille descriptive des étapes Current et REX et des conditions sous lesquelles leurs résultats devraient coïncider ; cette grille n'est pas une mesure dynamique.
 Private Sub CurrentRexForensic_WritePipeline(ByVal folderPath As String)
 
     Dim f As Integer
@@ -80,6 +91,8 @@ Private Sub CurrentRexForensic_WritePipeline(ByVal folderPath As String)
 
 End Sub
 
+
+' Exporte deux vues des mêmes tableaux de liens compilés sous les étiquettes Current et REX. Le constat de parité porte donc sur cette entrée partagée du harnais.
 Private Sub CurrentRexForensic_WriteEdges( _
     ByVal folderPath As String, _
     ByRef dataArr As Variant, _
@@ -137,10 +150,14 @@ Private Sub CurrentRexForensic_WriteEdges( _
 
 End Sub
 
+
+' Définit les colonnes des fichiers de liens : identités, codes WBS, type, décalage et composante.
 Private Function CurrentRexForensic_EdgeHeader() As String
     CurrentRexForensic_EdgeHeader = "Pipeline" & vbTab & "PredId" & vbTab & "SuccId" & vbTab & "PredWBS" & vbTab & "SuccWBS" & vbTab & "LinkType" & vbTab & "Lag" & vbTab & "Component"
 End Function
 
+
+' Compose une ligne TSV de dépendance en rapprochant les indices du réseau des identités et WBS de CALC.
 Private Function CurrentRexForensic_EdgeLine( _
     ByVal pipelineName As String, _
     ByRef nodeIds As Variant, _
@@ -165,6 +182,8 @@ Private Function CurrentRexForensic_EdgeLine( _
 
 End Function
 
+
+' Exporte l'appartenance aux composantes pour les deux lectures du réseau partagé ; ne réalise pas deux calculs indépendants de composantes.
 Private Sub CurrentRexForensic_WriteComponents( _
     ByVal folderPath As String, _
     ByRef dataArr As Variant, _
@@ -206,6 +225,8 @@ Private Sub CurrentRexForensic_WriteComponents( _
 
 End Sub
 
+
+' Compare les bornes de fin par composante obtenues à partir des dates calculées et des dates de référence REX.
 Private Sub CurrentRexForensic_WriteTerminals( _
     ByVal folderPath As String, _
     ByRef dataArr As Variant, _
@@ -260,6 +281,8 @@ Private Sub CurrentRexForensic_WriteTerminals( _
 
 End Sub
 
+
+' Délègue au constructeur temporel Baseline REX la production des dates et durées utilisées par l'investigation.
 Private Sub CurrentRexForensic_BuildRexForward( _
     ByRef dataArr As Variant, _
     ByVal mapCalc As Object, _
@@ -278,6 +301,8 @@ Private Sub CurrentRexForensic_BuildRexForward( _
         rexStartById, rexFinishById, rexDurationById, diagnosticsById
 
 End Sub
+
+' Place côte à côte les dates Baseline, calculées et effectivement retenues pour REX afin d'identifier l'origine d'un écart.
 Private Sub CurrentRexForensic_WriteDateSources( _
     ByVal folderPath As String, _
     ByRef dataArr As Variant, _
@@ -312,6 +337,8 @@ Private Sub CurrentRexForensic_WriteDateSources( _
 
 End Sub
 
+
+' Reconstitue les dates au plus tard sur le réseau REX et détaille, pour une tâche cible, les termes de marge totale et les candidats de marge libre par successeur. Ce calcul explicatif reste propre au harnais.
 Private Sub CurrentRexForensic_WriteRexFormulaTerms( _
     ByVal folderPath As String, _
     ByRef dataArr As Variant, _
@@ -512,6 +539,8 @@ NextBackward:
 
 End Sub
 
+
+' Exporte les dates au plus tôt courantes et REX dans l'ordre du réseau et marque les tâches dont le début ou la fin diffère.
 Private Sub CurrentRexForensic_WriteForwardDiff( _
     ByVal folderPath As String, _
     ByRef dataArr As Variant, _
@@ -563,6 +592,8 @@ Private Sub CurrentRexForensic_WriteForwardDiff( _
 
 End Sub
 
+
+' Regroupe les contrôles d'invariant, de marges, de chemins et de synthèses à partir des colonnes existantes ; documente l'absence éventuelle du plus long chemin REX.
 Private Sub CurrentRexForensic_WriteFinalDiffs( _
     ByVal folderPath As String, _
     ByRef dataArr As Variant, _
@@ -582,6 +613,8 @@ Private Sub CurrentRexForensic_WriteFinalDiffs( _
 
 End Sub
 
+
+' Pour les feuilles sans réel ni prévision et dont Baseline égale le calcul courant, compare les marges et indicateurs de chemin Current/REX. Distingue les tâches non éligibles des violations observées.
 Private Sub CurrentRexForensic_WriteInvariant( _
     ByVal folderPath As String, _
     ByRef dataArr As Variant, _
@@ -637,6 +670,8 @@ Private Sub CurrentRexForensic_WriteInvariant( _
 
 End Sub
 
+
+' Exporte et compare les marges totale et libre déjà présentes dans CALC pour Current et REX, sans relancer le calcul arrière produit.
 Private Sub CurrentRexForensic_WriteBackward( _
     ByVal folderPath As String, _
     ByRef dataArr As Variant, _
@@ -674,6 +709,8 @@ Private Sub CurrentRexForensic_WriteBackward( _
 
 End Sub
 
+
+' Compare deux colonnes analytiques pour chaque tâche feuille valide et écrit les valeurs et le statut d'égalité.
 Private Sub CurrentRexForensic_WriteColumnDiff( _
     ByVal folderPath As String, _
     ByRef dataArr As Variant, _
@@ -700,6 +737,8 @@ Private Sub CurrentRexForensic_WriteColumnDiff( _
 
 End Sub
 
+
+' Compare la marge totale et le chemin critique Current/REX des lignes de synthèse repérées dans CALC.
 Private Sub CurrentRexForensic_WriteSummaryRollup( _
     ByVal folderPath As String, _
     ByRef dataArr As Variant, _
@@ -724,6 +763,8 @@ Private Sub CurrentRexForensic_WriteSummaryRollup( _
 
 End Sub
 
+
+' Écrit les attentes documentaires de trois cas de chaîne et d'écart Baseline ; aucune de ces situations n'est exécutée par cette procédure.
 Private Sub CurrentRexForensic_WriteSynthetic(ByVal folderPath As String)
 
     Dim f As Integer
@@ -737,6 +778,8 @@ Private Sub CurrentRexForensic_WriteSynthetic(ByVal folderPath As String)
 
 End Sub
 
+
+' Produit un fichier indiquant explicitement qu'une comparaison est indisponible, avec son motif.
 Private Sub CurrentRexForensic_WriteMissingColumn(ByVal folderPath As String, ByVal fileName As String, ByVal note As String)
     Dim f As Integer
     f = FreeFile
@@ -746,6 +789,8 @@ Private Sub CurrentRexForensic_WriteMissingColumn(ByVal folderPath As String, By
     Close #f
 End Sub
 
+
+' Retient les tâches sans dates réelles ni prévisionnelles et dont les dates et durée calculées égalent la référence, condition préalable de l'invariant comparé.
 Private Function CurrentRexForensic_InvariantEligible(ByRef dataArr As Variant, ByVal mapCalc As Object, ByVal rowIndex As Long) As Boolean
     If Not CurrentRexForensic_EmptyColumn(dataArr, rowIndex, mapCalc, "Actual Start") Then Exit Function
     If Not CurrentRexForensic_EmptyColumn(dataArr, rowIndex, mapCalc, "Actual Finish") Then Exit Function
@@ -757,6 +802,8 @@ Private Function CurrentRexForensic_InvariantEligible(ByRef dataArr As Variant, 
     CurrentRexForensic_InvariantEligible = True
 End Function
 
+
+' Considère une donnée comme absente si sa colonne manque ou si sa valeur ne satisfait pas le test commun de présence.
 Private Function CurrentRexForensic_EmptyColumn(ByRef dataArr As Variant, ByVal rowIndex As Long, ByVal mapCalc As Object, ByVal columnName As String) As Boolean
     If Not mapCalc.Exists(columnName) Then
         CurrentRexForensic_EmptyColumn = True
@@ -765,6 +812,8 @@ Private Function CurrentRexForensic_EmptyColumn(ByRef dataArr As Variant, ByVal 
     End If
 End Function
 
+
+' Compare deux champs d'une même ligne selon les règles du harnais ; une colonne manquante ou une erreur empêche de conclure à l'égalité.
 Private Function CurrentRexForensic_SameCell(ByRef dataArr As Variant, ByVal rowIndex As Long, ByVal mapCalc As Object, ByVal leftCol As String, ByVal rightCol As String) As Boolean
     On Error GoTo FailSafe
     If Not mapCalc.Exists(leftCol) Or Not mapCalc.Exists(rightCol) Then Exit Function
@@ -774,6 +823,8 @@ FailSafe:
     CurrentRexForensic_SameCell = False
 End Function
 
+
+' Compare les absences, les nombres ou dates avec tolérance, puis les autres textes après retrait des espaces périphériques.
 Private Function CurrentRexForensic_SameValue(ByVal leftVal As Variant, ByVal rightVal As Variant) As Boolean
     On Error GoTo FailSafe
     If Not HasValue(leftVal) And Not HasValue(rightVal) Then
@@ -790,6 +841,8 @@ FailSafe:
     CurrentRexForensic_SameValue = False
 End Function
 
+
+' Prépare la représentation d'un champ de CALC pour les preuves, avec texte vide si la colonne manque et marqueur d'erreur si sa lecture échoue.
 Private Function CurrentRexForensic_Cell(ByRef dataArr As Variant, ByVal rowIndex As Long, ByVal mapCalc As Object, ByVal columnName As String) As String
     On Error GoTo FailSafe
     If Not mapCalc.Exists(columnName) Then
@@ -802,6 +855,8 @@ FailSafe:
     CurrentRexForensic_Cell = "#ERR"
 End Function
 
+
+' Lit une valeur indexée par identifiant et la prépare pour l'export, en laissant vide une clé absente.
 Private Function CurrentRexForensic_DictValue(ByVal d As Object, ByVal key As String) As String
     If d.Exists(key) Then
         CurrentRexForensic_DictValue = CurrentRexForensic_ValueText(d(key))
@@ -810,6 +865,8 @@ Private Function CurrentRexForensic_DictValue(ByVal d As Object, ByVal key As St
     End If
 End Function
 
+
+' Convertit une date ou un nombre en valeur numérique comparable dans les contrôles de tolérance.
 Private Function CurrentRexForensic_AsSerial(ByVal value As Variant) As Double
     If IsDate(value) Then
         CurrentRexForensic_AsSerial = CDbl(CDate(value))
@@ -818,6 +875,8 @@ Private Function CurrentRexForensic_AsSerial(ByVal value As Variant) As Double
     End If
 End Function
 
+
+' Formate les valeurs pour les preuves, en présentant comme dates les valeurs reconnues et les numéros de série situés dans la plage prévue.
 Private Function CurrentRexForensic_ValueText(ByVal value As Variant) As String
     On Error GoTo FailSafe
     If Not HasValue(value) Then
@@ -834,6 +893,8 @@ FailSafe:
     CurrentRexForensic_ValueText = "#ERR"
 End Function
 
+
+' Remplace tabulations et sauts de ligne pour conserver une valeur dans une seule cellule TSV.
 Private Function CurrentRexForensic_Tsv(ByVal value As String) As String
     value = Replace(value, vbCr, " ")
     value = Replace(value, vbLf, " ")
@@ -841,6 +902,8 @@ Private Function CurrentRexForensic_Tsv(ByVal value As String) As String
     CurrentRexForensic_Tsv = value
 End Function
 
+
+' Assemble le dossier de preuves et le nom du fichier avec un unique séparateur final de dossier.
 Private Function CurrentRexForensic_Path(ByVal folderPath As String, ByVal fileName As String) As String
     If Right$(folderPath, 1) = "\" Then
         CurrentRexForensic_Path = folderPath & fileName

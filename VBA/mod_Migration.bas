@@ -1,22 +1,38 @@
 Attribute VB_Name = "mod_Migration"
 Option Explicit
 
+' Nom et mission : mod_Migration orchestre l'import des données d'un ancien ProjectEngine dans le classeur courant.
+' Responsabilité : contrôler la source avant mutation, encadrer sa lecture, appliquer les saisies validées, vérifier leur conservation et enregistrer l'issue de l'import.
+' Entrées : fichier source xlsm ou xlsx fermé, profil lu par MigrationData, préférences et données conservables du projet.
+' Sorties : saisies et préférences importées, résultats calculés vidés, journal et propriétés de suivi, puis enregistrement du classeur cible en cas de réussite.
+' Interactions : MigrationData lit, valide et écrit les données ; Settings applique les options ; les services WBS, contraintes, finance, Gantt et tableau de bord remettent leurs projections en état.
+' Limites : aucune sauvegarde ni restauration automatique ; la source est lue sans exécuter ses macros et n'est fermée qu'après contrôle d'identité. L'import ne recalcule pas le planning et peut laisser la cible partiellement modifiée en cas d'échec.
+
+
 Private mRunning As Boolean
 Private mLastDiagnostic As String
 Private mLastResult As String
 
+
+' Indique qu'un import est en cours pour permettre aux autres services d'adapter leur comportement.
 Public Function Migration_IsRunning() As Boolean
     Migration_IsRunning = mRunning
 End Function
 
+
+' Restitue l'issue mémorisée du dernier import, sans réexaminer le classeur.
 Public Function Migration_LastResult() As String
     Migration_LastResult = mLastResult
 End Function
 
+
+' Expose la dernière phase fautive et les informations d'erreur enregistrées par l'orchestrateur d'import.
 Public Function Migration_LastDiagnostic() As String
     Migration_LastDiagnostic = mLastDiagnostic
 End Function
 
+
+' Efface les propriétés de suivi d'import et les diagnostics mémorisés, uniquement lorsqu'aucun import n'est en cours.
 Public Sub Migration_ResetMetadata()
     Dim i As Long
     If mRunning Then Err.Raise 5, "Migration_ResetMetadata", "IMPORT_IN_PROGRESS"
@@ -28,14 +44,20 @@ Public Sub Migration_ResetMetadata()
     mLastResult = "": mLastDiagnostic = ""
 End Sub
 
+
+' Résout un texte d'import dans la langue globale et transforme les retours de ligne du catalogue en sauts de ligne Windows.
 Public Function Migration_Text(ByVal key As String, Optional ByVal arguments As Object = Nothing) As String
     Migration_Text = Replace$(TextCatalog_Format(key, Settings_GetGlobalDisplayLanguage(), arguments), "\n", vbCrLf)
 End Function
 
+
+' Produit une erreur de validation d'import identifiable et traduite, éventuellement associée à un champ source précis.
 Public Sub Migration_Reject(ByVal key As String, Optional ByVal field As String = "")
     Err.Raise vbObjectError + 5721, "MigrationValidation", Migration_Text(key, TextCatalog_Arguments("Field", field))
 End Sub
 
+
+' Propose le choix d'un ancien classeur depuis la cible active et vérifie que l'identité de cette cible n'a pas changé avant de déléguer l'import.
 Public Sub Migration_ImportPrevious()
     Dim selected As String, targetName As String, targetPath As String
     Dim dialog As Object
@@ -66,6 +88,8 @@ Failed:
 End Sub
 
 ' Public non-dialog entry used by the UI and isolated test tooling alike.
+
+' Contrôle et lit une source fermée en lecture seule, applique les données validées puis vérifie et enregistre la cible. Ne fournit aucun retour automatique à l'état initial et ne ferme que la source ouverte par cet appel après vérification de son identité.
 Public Function Migration_ImportFile(ByVal sourcePath As String, Optional ByVal confirmation As Boolean = False) As String
     Dim perfScope As clsPerfScope
     Dim source As Workbook, target As Workbook, item As Workbook
@@ -243,11 +267,15 @@ CleanupFailed:
     If Not confirmation Then MsgBox Migration_Text("MIGRATION.FAILED"), vbExclamation, Migration_Text("MIGRATION.TITLE")
 End Function
 
+
+' Exige la correspondance du nom et du chemin complet du classeur attendu avant une opération sensible, notamment sa fermeture.
 Private Sub Migration_AssertIdentity(ByVal wb As Workbook, ByVal fullName As String, ByVal name As String)
     If wb Is Nothing Then Err.Raise 5, , "WORKBOOK_OBJECT_MISSING"
     If StrComp(wb.fullName, fullName, vbTextCompare) <> 0 Or wb.name <> name Then Err.Raise 5, , "WORKBOOK_IDENTITY_CHANGED"
 End Sub
 
+
+' Remplace les saisies depuis l'instantané validé, rétablit les formules standard et les présentations, puis reconstruit la projection des contraintes. Vérifie que les sorties restent vides sans lancer de recalcul ni enregistrer elle-même la cible.
 Public Function Migration_ApplyInputs(ByVal snapshot As Object) As String
     Dim previousRunning As Boolean, tbl As ListObject
     Dim key As Variant, n As Long, errorNumber As Long, description As String
@@ -305,6 +333,8 @@ Failed:
     mRunning = previousRunning
 End Function
 
+
+' Contrôle physiquement l'absence de lignes dans les tables de résultats et de formes métier ou de couches SVG dans le Gantt après leur remise à zéro.
 Private Sub Migration_VerifyEmptyOutputs()
     Dim name As Variant, tbl As ListObject, shape As shape
     For Each name In Array("tbl_CALC", "tbl_LOGIC_LINKS", "tbl_SCURVE", "tbl_CALC_STATE", "tbl_CALC_GANTT_TEST", "tbl_CALC_SCURVE")
@@ -319,6 +349,8 @@ Private Sub Migration_VerifyEmptyOutputs()
 End Sub
 
 
+
+' Journalise une étape d'import avec son profil et les données de contrôle disponibles, puis exige un reçu d'événement cohérent. Transforme la réussite en avertissement si un historique est écarté ou si des formules importées demandent une revue.
 Private Sub Migration_Log(ByVal severity As String, ByVal key As String, ByVal operation As String, ByVal backup As String, ByVal profile As String, Optional ByVal snapshot As Object = Nothing, Optional ByRef emittedReceipt As Object = Nothing)
     Dim arguments As Object, receipt As Object, hash As String
     Dim frText As String, enText As String
@@ -356,6 +388,8 @@ Private Sub Migration_Log(ByVal severity As String, ByVal key As String, ByVal o
 End Sub
 
 ' Inspect ZIP directory names before Excel opens the source (including XLM sheets).
+
+' Inspecte le répertoire ZIP du fichier avant toute ouverture Excel pour refuser notamment les feuilles macros, connexions et liens externes, ainsi que les formats de paquet non pris en charge.
 Private Sub Migration_PreflightPackage(ByVal path As String)
     Dim fileNo As Integer, bytes() As Byte, length As Long, p As Long, eocd As Long
     Dim offset As Long, count As Long, i As Long, nameLength As Long, extra As Long, comment As Long
@@ -401,10 +435,14 @@ Failed:
     Err.Raise errorNumber, source, description
 End Sub
 
+
+' Lit un entier non signé de deux octets dans le répertoire ZIP pour en interpréter les tailles et compteurs.
 Private Function Migration_U16(ByRef bytes() As Byte, ByVal offset As Long) As Long
     Migration_U16 = CLng(bytes(offset)) + CLng(bytes(offset + 1)) * 256&
 End Function
 
+
+' Lit un entier de quatre octets du paquet ZIP et refuse une valeur dépassant la plage d'offsets gérée par ce lecteur.
 Private Function Migration_U32(ByRef bytes() As Byte, ByVal offset As Long) As Long
     Dim value As Double
     value = CDbl(bytes(offset)) + CDbl(bytes(offset + 1)) * 256# + CDbl(bytes(offset + 2)) * 65536# + CDbl(bytes(offset + 3)) * 16777216#

@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_GanttLanguage"
 Option Explicit
 
+' Nom et mission : mod_GanttLanguage applique les textes français ou anglais à la présentation fixe du Gantt.
+' Responsabilité : mémoriser la langue Gantt en session et actualiser les titres, en-têtes et textes des commandes présentes.
+' Entrées : code de langue facultatif, clés du catalogue et cellules ou formes de la feuille GANTT.
+' Sorties : libellés visibles actualisés seulement lorsque leur texte change, avec restauration des protections temporaires d'écriture.
+' Interactions : TextCatalog fournit les traductions ; le garde d'écriture interne du Gantt évite de traiter ces changements comme des saisies utilisateur.
+' Limites : ne modifie ni dates ni calculs et ne reconstruit pas les formes absentes ; sans langue de session valide, choisit EN plutôt que de lire lui-même les préférences globales.
+
+
 '===============================================================================
-' MODULE : mod_GanttLanguage
 ' DOMAINE / DOMAIN : Gantt
 '
 ' FR
@@ -37,10 +44,7 @@ Private Const BTN_CP_MULTI_LEFT_NAME As String = "lbl_GANTT_CPMode_Toggle"
 
 Private gGanttLanguage As String
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Gantt  Apply Language dans le workflow de rendu GANTT.
-' EN: Runs the Gantt  Apply Language helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Actualise les titres, colonnes et textes des commandes Gantt avec la langue choisie, sous protection d'écriture interne. Restaure événements et protection antérieurs même si une traduction échoue.
 Public Sub Gantt_ApplyLanguage(Optional ByVal languageCode As String = "")
 
     Dim ws As Worksheet
@@ -104,10 +108,8 @@ SafeExit:
         Err.Raise vbObjectError + 5211, "Gantt_ApplyLanguage", errorDescription
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Execute le helper Gantt  Set Language dans le workflow de rendu GANTT.
-' EN: Runs the Gantt  Set Language helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+
+' Mémorise FR ou EN pour le Gantt, avec retour à EN lorsqu'un code différent est fourni.
 Public Sub Gantt_SetLanguage(ByVal languageCode As String)
 
     Select Case UCase$(Trim$(languageCode))
@@ -121,10 +123,7 @@ Public Sub Gantt_SetLanguage(ByVal languageCode As String)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne une valeur d'etat ou une reference utilisee par le rendu GANTT.
-' EN: Returns a state value or reference used by GANTT rendering.
-'------------------------------------------------------------------------------
+' Restitue la langue Gantt après initialisation de sa valeur de session si elle n'est pas encore valide.
 Public Function Gantt_CurrentLanguage() As String
 
     EnsureGanttLanguageInitialized
@@ -132,10 +131,7 @@ Public Function Gantt_CurrentLanguage() As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie et prepare une ressource GANTT requise avant le rendu ou l'interaction.
-' EN: Ensures and prepares a GANTT resource required before rendering or interaction.
-'------------------------------------------------------------------------------
+' Initialise à EN toute langue Gantt de session absente ou non reconnue, sans lire d'autre préférence.
 Private Sub EnsureGanttLanguageInitialized()
 
     If UCase$(Trim$(gGanttLanguage)) <> "FR" And UCase$(Trim$(gGanttLanguage)) <> "EN" Then
@@ -144,10 +140,7 @@ Private Sub EnsureGanttLanguageInitialized()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Execute le helper Gantt  Set Shape Text dans le workflow de rendu GANTT.
-' EN: Runs the Gantt  Set Shape Text helper in the GANTT rendering workflow.
-'------------------------------------------------------------------------------
+' Remplace le texte d'une forme nommée uniquement si elle existe et si le libellé diffère, sans recréer la forme.
 Private Sub Gantt_SetShapeText( _
     ByVal ws As Worksheet, _
     ByVal shapeName As String, _
@@ -169,10 +162,7 @@ Private Sub Gantt_SetShapeText( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met a jour un libelle de cellule uniquement lorsque sa valeur differe.
-' EN: Updates a cell label only when its value differs.
-'------------------------------------------------------------------------------
+' Évite une écriture Excel lorsque la cellule contient déjà le libellé attendu.
 Private Sub Gantt_SetCellTextIfDifferent( _
     ByVal targetCell As Range, _
     ByVal captionText As String)

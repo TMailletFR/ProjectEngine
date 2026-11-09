@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_GanttScenarioForkService"
 Option Explicit
 
+' Nom et mission : mod_GanttScenarioForkService transforme le scénario courant en nouveau fichier de planning autonome.
+' Responsabilité : crée la copie, applique les valeurs de scénario à sa référence WBS, nettoie les états temporaires et exige une mise à jour forcée réussie avant sauvegarde.
+' Entrées : classeur source déjà enregistré, valeurs de scénario par ID, schéma WBS, confirmation et préférences de dates.
+' Sorties : copie horodatée ouverte et initialisée ; dates de référence et avancement transférés pour les tâches admissibles.
+' Interactions : délègue les valeurs de scénario au service de simulation, les droits de modification WBS à la garde dédiée, puis utilise contraintes, historique et commande de mise à jour existants.
+' Limites : ne possède pas de moteur distinct ; ne nettoie après échec que la copie réservée par cette opération et signale tout reliquat impossible à supprimer.
+
+
 '===============================================================================
-' MODULE : mod_GanttScenarioForkService
 ' DOMAINE / DOMAIN : Gantt
 '
 ' FR
@@ -20,29 +27,7 @@ Option Explicit
 Private Const WBS_SHEET As String = "WBS"
 Private Const WBS_TABLE As String = "tbl_WBS"
 
-
-
-'------------------------------------------------------------------------------
-' FR:
-' Lorsque l'utilisateur tente de lock en mode SCENARIO, propose de creer une copie
-' de classeur dont le scenario courant devient la nouvelle baseline.
-'
-' EN:
-' When the user tries to lock in SCENARIO mode, offers to create a workbook copy
-' where the current scenario becomes the new baseline.
-'
-' Entrees / Inputs:
-' - Mode simulation SCENARIO actif et classeur source enregistre.
-'
-' Sorties / Outputs:
-' - Nouveau classeur .xlsm cree, ouvert puis initialise par Application.Run.
-'
-' Appele par / Called by:
-' - Run_Gantt_Lock_Changes.
-'
-' Notes:
-' - Point Application.Run inter-workbook; le nom public initialise doit rester stable.
-'------------------------------------------------------------------------------
+' Après confirmation, enregistre une copie sans écraser le source, l'ouvre et y appelle l'initialisation de planning ; un échec est présenté par la console commune.
 Public Sub CreateScenarioPlanningFromCurrentScenario()
 
     Dim answer As VbMsgBoxResult
@@ -53,6 +38,9 @@ Public Sub CreateScenarioPlanningFromCurrentScenario()
     Dim oldEvents As Boolean
     Dim macroName As String
     Dim errorDescription As String
+    Dim errorNumber As Long, errorSource As String
+    Dim copyCreated As Boolean, reservation As Object, cleanupDescription As String
+    Dim initialization As Variant
 
     answer = MsgBox( _
         TextCatalog_Get("GANTT.SCENARIO.CREATE.CONFIRMATION", Gantt_CurrentLanguage()), _
@@ -77,13 +65,22 @@ Public Sub CreateScenarioPlanningFromCurrentScenario()
     Application.EnableEvents = False
 
     newPath = BuildScenarioPlanningCopyPath()
+    ' La réservation exclusive interdit d'écraser ou nettoyer un fichier préexistant.
+    Set reservation = CreateObject("Scripting.FileSystemObject").CreateTextFile(newPath, False)
+    copyCreated = True
+    reservation.Close
+    Set reservation = Nothing
     ThisWorkbook.SaveCopyAs newPath
 
     Set newWb = Application.Workbooks.Open(newPath, UpdateLinks:=0, ReadOnly:=False)
+    If StrComp(newWb.FullName, newPath, vbTextCompare) <> 0 Then Err.Raise 5, , "Scenario workbook identity mismatch"
     Application.EnableEvents = True
 
-    macroName = "'" & Replace(newWb.Name, "'", "''") & "'!InitializeScenarioPlanningCopyFromCurrentWorkbook"
-    Application.Run macroName, True
+    macroName = "'" & Replace(newWb.Name, "'", "''") & "'!ScenarioPlanning_InitializeCopyResult"
+    initialization = Application.Run(macroName)
+    If Not IsArray(initialization) Then Err.Raise 5, , "Missing scenario initialization result"
+    If LBound(initialization) <> 0 Or UBound(initialization) <> 2 Then Err.Raise 5, , "Invalid scenario initialization result"
+    If CLng(initialization(0)) <> 0 Then Err.Raise CLng(initialization(0)), CStr(initialization(1)), CStr(initialization(2))
 
     newWb.Activate
     Application.ScreenUpdating = oldScreenUpdating
@@ -92,19 +89,63 @@ Public Sub CreateScenarioPlanningFromCurrentScenario()
     Exit Sub
 
 Fail:
-    errorDescription = Err.Description
+    errorNumber = Err.Number: errorSource = Err.Source: errorDescription = Err.Description
+    If copyCreated Then
+        On Error Resume Next
+        If Not reservation Is Nothing Then reservation.Close
+        On Error GoTo 0
+        cleanupDescription = CleanupFailedScenarioCopy(newPath, newWb)
+    End If
     Application.ScreenUpdating = oldScreenUpdating
     Application.DisplayAlerts = oldAlerts
     Application.EnableEvents = oldEvents
     CalcBridge_ShowSingleConsoleMessage "STOP", TXT_GANTT_SCENARIO_CREATE_ERROR, _
-        TextCatalog_Arguments("Error", errorDescription)
+        TextCatalog_Arguments("Error", CStr(errorNumber) & " | " & errorSource & " | " & errorDescription & cleanupDescription)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Construit un chemin unique horodate pour la copie de planning scenario.
-' EN: Builds a unique timestamped path for the scenario planning copy.
-'------------------------------------------------------------------------------
+' Ferme et supprime seulement le chemin réservé par le créateur ; un échec conserve le chemin exact et son diagnostic en complément de l'erreur initiale.
+Private Function CleanupFailedScenarioCopy(ByVal ownedPath As String, ByRef ownedBook As Workbook) As String
+    Dim candidate As Workbook, expectedName As String, macroPrefix As String
+    Dim oldEvents As Boolean, oldAlerts As Boolean, cleanupError As String
+    oldEvents = Application.EnableEvents: oldAlerts = Application.DisplayAlerts
+    On Error GoTo Failed
+    If Len(ownedPath) = 0 Then Err.Raise 5, , "Missing scenario copy identity"
+    If StrComp(ownedPath, ThisWorkbook.FullName, vbTextCompare) = 0 Then Err.Raise 5, , "Source workbook is not a scenario copy"
+    expectedName = CreateObject("Scripting.FileSystemObject").GetFileName(ownedPath)
+    If ownedBook Is Nothing Then
+        For Each candidate In Application.Workbooks
+            If StrComp(candidate.FullName, ownedPath, vbTextCompare) = 0 And StrComp(candidate.Name, expectedName, vbTextCompare) = 0 Then
+                Set ownedBook = candidate
+                Exit For
+            End If
+        Next candidate
+    End If
+    If Not ownedBook Is Nothing Then
+        If ownedBook Is ThisWorkbook Then Err.Raise 5, , "Source workbook cannot be closed"
+        If StrComp(ownedBook.FullName, ownedPath, vbTextCompare) <> 0 Or StrComp(ownedBook.Name, expectedName, vbTextCompare) <> 0 Then
+            Err.Raise 5, , "Scenario workbook identity mismatch"
+        End If
+        Application.EnableEvents = False: Application.DisplayAlerts = False
+        macroPrefix = "'" & Replace(ownedBook.Name, "'", "''") & "'!"
+        Application.Run macroPrefix & "GanttDrag_StopWatch", False
+        Application.Run macroPrefix & "PEConsole_WheelDetach"
+        If Not CBool(Application.Run(macroPrefix & "ProjectTutorial_BeforeClose")) Then Err.Raise 5, , "Scenario tutorial cleanup refused"
+        ownedBook.Close SaveChanges:=False
+        Set ownedBook = Nothing
+    End If
+    If CreateObject("Scripting.FileSystemObject").FileExists(ownedPath) Then Kill ownedPath
+CleanExit:
+    Application.EnableEvents = oldEvents: Application.DisplayAlerts = oldAlerts
+    CleanupFailedScenarioCopy = cleanupError
+    Exit Function
+Failed:
+    cleanupError = vbCrLf & TextCatalog_Format("GANTT.SCENARIO.CREATE.CLEANUP_FAILED", Gantt_CurrentLanguage(), _
+        TextCatalog_Arguments("Path", ownedPath, "Error", CStr(Err.Number) & ": " & Err.Description))
+    Resume CleanExit
+End Function
+
+' Construit un nom de copie SCENARIO horodaté à côté du classeur et ajoute un suffixe si ce nom existe déjà.
 Private Function BuildScenarioPlanningCopyPath() As String
 
     Dim folderPath As String
@@ -141,28 +182,18 @@ Private Function BuildScenarioPlanningCopyPath() As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR:
-' Initialise la copie scenario: pousse les resultats scenario dans la baseline WBS,
-' vide les etats runtime, desactive les contraintes et lance un recalcul force.
-'
-' EN:
-' Initializes the scenario copy: pushes scenario results into WBS baseline,
-' clears runtime state, deactivates constraints, and runs a forced recalculation.
-'
-' Entrees / Inputs:
-' - Nouveau classeur ouvert par CreateScenarioPlanningFromCurrentScenario.
-'
-' Sorties / Outputs:
-' - WBS converti en nouvelle baseline, runtime nettoye, classeur sauvegarde.
-'
-' Appele par / Called by:
-' - Application.Run depuis la copie scenario nouvellement ouverte.
-'
-' Notes:
-' - API publique callback inter-workbook; conserver un wrapper permanent si refactor.
-'------------------------------------------------------------------------------
+' Conserve le point d'entrée historique, son choix de propagation ou de présentation, et délègue l'initialisation à l'unique traitement commun.
 Public Sub InitializeScenarioPlanningCopyFromCurrentWorkbook(Optional ByVal propagateErrors As Boolean = False)
+    Dim result As Variant
+    result = ScenarioPlanning_InitializeCopyResult()
+    If CLng(result(0)) = 0 Then Exit Sub
+    If propagateErrors Then Err.Raise CLng(result(0)), CStr(result(1)), CStr(result(2))
+    CalcBridge_ShowSingleConsoleMessage "STOP", "GANTT.SCENARIO.INITIALIZE.ERROR", _
+        TextCatalog_Arguments("Error", CStr(result(0)) & " | " & CStr(result(1)) & " | " & CStr(result(2)))
+End Sub
+
+' Initialise et sauvegarde la copie par le traitement existant ; renvoie numéro/source/description pour traverser Application.Run sans exception VBA non interceptée dans le projet enfant.
+Public Function ScenarioPlanning_InitializeCopyResult() As Variant
 
     Dim oldScreenUpdating As Boolean
     Dim oldEvents As Boolean
@@ -215,6 +246,8 @@ Public Sub InitializeScenarioPlanningCopyFromCurrentWorkbook(Optional ByVal prop
     End If
 
     ThisWorkbook.Save
+    If Not ThisWorkbook.Saved Then Err.Raise 5, "ScenarioPlanning_InitializeCopyResult", _
+        TextCatalog_Get("GANTT.SCENARIO.CREATE.SAVE_FAILED", Gantt_CurrentLanguage())
     CloseAuthorizedWBSWriteScope forcedUpdateGuardToken
     forcedUpdateGuardToken = 0
 
@@ -226,12 +259,8 @@ CleanExit:
     Application.DisplayAlerts = oldAlerts
     Application.ScreenUpdating = oldScreenUpdating
     Application.EnableEvents = oldEvents
-    If failureNumber <> 0 Then
-        If propagateErrors Then Err.Raise failureNumber, failureSource, failureDescription
-        CalcBridge_ShowSingleConsoleMessage "STOP", "GANTT.SCENARIO.INITIALIZE.ERROR", _
-            TextCatalog_Arguments("Error", failureDescription)
-    End If
-    Exit Sub
+    ScenarioPlanning_InitializeCopyResult = Array(failureNumber, failureSource, failureDescription)
+    Exit Function
 
 Fail:
     failureNumber = Err.Number
@@ -240,12 +269,9 @@ Fail:
     CalcState_MarkDirty
     Resume CleanExit
 
-End Sub
+End Function
 
-'------------------------------------------------------------------------------
-' FR: Liste les colonnes WBS calculees autorisees pendant l'update force de la copie scenario.
-' EN: Lists WBS calculated columns authorized during the forced update of the scenario copy.
-'------------------------------------------------------------------------------
+' Liste les titres physiques des colonnes calculées dont la mise à jour forcée est autorisée pendant l'initialisation de la copie.
 Private Function ScenarioForkCalculatedWBSColumns() As Variant
 
     ScenarioForkCalculatedWBSColumns = Array( _
@@ -269,26 +295,7 @@ Private Function ScenarioForkCalculatedWBSColumns() As Variant
 
 End Function
 
-' FR:
-' Convertit les resultats calcules du scenario en baseline WBS de la copie,
-' tout en vidant Actual/Forecast et en evitant summaries/LOE pour les inputs.
-'
-' EN:
-' Converts calculated scenario results into the copy's WBS baseline, while
-' clearing Actual/Forecast and avoiding summaries/LOE for input writes.
-'
-' Entrees / Inputs:
-' - tbl_WBS et tbl_CALC_GANTT_TEST de la copie scenario.
-'
-' Sorties / Outputs:
-' - Baseline Start/Duration et progress WBS mis a jour; Actual/Forecast effaces.
-'
-' Appele par / Called by:
-' - InitializeScenarioPlanningCopyFromCurrentWorkbook.
-'
-' Notes:
-' - Ecrit dans WBS sous garde BeginAuthorizedWBSWrite du workflow scenario.
-'------------------------------------------------------------------------------
+' Transfère début, durée positive et avancement du scénario aux tâches ordinaires correspondantes ; pour toutes les lignes de scénario retrouvées, efface les dates réelles et prévisionnelles.
 Private Sub ApplyScenarioBaselineToWBS_CurrentWorkbook()
 
     Dim wsWBS As Worksheet
@@ -356,10 +363,7 @@ Private Sub ApplyScenarioBaselineToWBS_CurrentWorkbook()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie les colonnes necessaires pour transformer un scenario en nouvelle baseline WBS.
-' EN: Validates the columns required to turn a scenario into a new WBS baseline.
-'------------------------------------------------------------------------------
+' Exige les colonnes d'identité, référence, dates réelles et prévisionnelles et avancement avant le transfert vers la copie.
 Private Sub RequireScenarioForkColumns(ByVal mapWBS As Object)
 
     Dim c As Variant
@@ -373,10 +377,7 @@ Private Sub RequireScenarioForkColumns(ByVal mapWBS As Object)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Valide qu'une duree scenario est numerique et strictement positive.
-' EN: Validates that a scenario duration is numeric and strictly positive.
-'------------------------------------------------------------------------------
+' N'accepte comme durée de référence transférable qu'une valeur renseignée, numérique et strictement positive.
 Private Function IsScenarioForkPositiveDuration(ByVal value As Variant) As Boolean
 
     If Not HasValue(value) Then Exit Function

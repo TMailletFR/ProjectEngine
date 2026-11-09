@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_ParsedPlanningNetwork"
 Option Explicit
 
+' Nom et mission : mod_ParsedPlanningNetwork prépare une vue ordonnée de lecture des liens canoniques du planning.
+' Responsabilité : il lit chaque ligne de LOGIC_LINKS et construit des objets de lien non modifiables avec identités, WBS, type, décalage et provenance.
+' Entrées : table tbl_LOGIC_LINKS du classeur courant ou table explicitement fournie.
+' Sorties : objet clsParsedPlanningNetwork contenant les liens dans l'ordre de la table et la correspondance des colonnes disponibles.
+' Interactions : CanonicalIdentity résout les colonnes ; les contrôles avant calcul, le calcul et les lecteurs Gantt consomment cette vue structurelle.
+' Limites : il ne filtre pas les lignes et ne valide pas la cohérence métier du réseau ; un type présent mais vide devient FS et un décalage absent ou non numérique devient zéro.
+
+
 '===============================================================================
-' MODULE : mod_ParsedPlanningNetwork
 ' DOMAINE / DOMAIN : Parsed Planning Network
 '
 ' FR
@@ -21,10 +28,7 @@ Option Explicit
 Private Const NETWORK_CALC_SHEET As String = "CALC"
 Private Const NETWORK_LINKS_TABLE As String = "tbl_LOGIC_LINKS"
 
-'------------------------------------------------------------------------------
-' FR: Lit tbl_LOGIC_LINKS et retourne son snapshot structurel immuable et ordonne.
-' EN: Reads tbl_LOGIC_LINKS and returns its immutable ordered structural snapshot.
-'------------------------------------------------------------------------------
+' Charge la table canonique des dépendances dans CALC et en remet une vue structurelle ordonnée non modifiable.
 Public Function ParsedPlanningNetwork_LoadCanonical() As clsParsedPlanningNetwork
 
     Dim tblLinks As ListObject
@@ -34,10 +38,7 @@ Public Function ParsedPlanningNetwork_LoadCanonical() As clsParsedPlanningNetwor
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Parse une table de liens sans filtrage, validation ou projection metier.
-' EN: Parses a link table without business filtering, validation, or projection.
-'------------------------------------------------------------------------------
+' Lit la table en bloc et construit un objet pour chaque lien, en conservant aussi le type brut et la provenance ; n'applique ni filtrage ni validation métier.
 Public Function ParsedPlanningNetwork_ParseTable( _
     ByVal tblLinks As ListObject) As clsParsedPlanningNetwork
 
@@ -89,11 +90,7 @@ Public Function ParsedPlanningNetwork_ParseTable( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Normalise ou formate String Value selon le contrat canonique du composant.
-' EN: Normalizes or formats String Value according to the component contract.
-'------------------------------------------------------------------------------
-
+' Extrait un champ textuel disponible, retire ses espaces de bord et normalise le code WBS uniquement si l'appelant le demande.
 Private Function ParsedPlanningNetwork_StringValue( _
     ByRef sourceData As Variant, _
     ByVal rowIndex As Long, _
@@ -110,11 +107,7 @@ Private Function ParsedPlanningNetwork_StringValue( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Normalise ou formate Lag Value selon le contrat canonique du composant.
-' EN: Normalizes or formats Lag Value according to the component contract.
-'------------------------------------------------------------------------------
-
+' Lit un décalage numérique de lien et laisse zéro lorsque la colonne manque ou que sa valeur n'est pas numérique.
 Private Function ParsedPlanningNetwork_LagValue( _
     ByRef sourceData As Variant, _
     ByVal rowIndex As Long, _

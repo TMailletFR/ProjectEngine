@@ -1,28 +1,15 @@
 Attribute VB_Name = "mod_CalcEngine"
 Option Explicit
 
-'===============================================================================
-' MODULE : mod_CalcEngine
-' DOMAINE / DOMAIN : Planning Analytics Engine
-'
-' FR
-' Calcule les chemins, floats et rollups analytiques apres le calcul Core.
-' Ne synchronise pas WBS/CALC et ne projette pas la console.
-'
-' EN
-' Computes path, float and analytical rollup outputs after Core calculation.
-' Does not synchronize WBS/CALC or project console messages.
-'
-' CONTRATS / CONTRACTS : Run_Calc_Engine, ComputeCurrentFloatAndCritical, ComputeLongestPath, ComputeCriticalPathREX, Push_CriticalPathREX_Back_To_WBS, Push_Analytics_Back_To_WBS, Validate_LogicLinksNetwork, Test_WBS_UnauthorizedWrite
-' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : Aucun / None
-'===============================================================================
+' Nom et mission : mod_CalcEngine expose le lancement du calcul et les analyses de marges et de chemins du réseau.
+' Responsabilité : calculer marges, chemin critique et chemin le plus long, y compris la référence REX ; fournir des diagnostics de réseau et des écritures analytiques vers la WBS.
+' Entrées : tableaux CALC, dates de référence ou courantes, calendriers, contraintes, ordre de dépendances et vues du réseau canonique.
+' Sorties : indicateurs analytiques en mémoire ou dans CALC, colonnes analytiques autorisées dans WBS et messages de diagnostic.
+' Interactions : le point d'entrée délègue au pont Core ; les analyses utilisent les calendriers communs, le réseau compilé, le schéma et la console de planning.
+' Limites : le calcul nominal des dates appartient au Core et le rendu au Gantt ; les renvois WBS de ce module sont limités aux champs analytiques explicitement autorisés.
 
 
-
-'------------------------------------------------------------------------------
-' FR: Lance le workflow Calc Engine.
-' EN: Runs the Calc Engine workflow.
-'------------------------------------------------------------------------------
+' Lance le workflow de calcul via le pont Core, avec possibilité de forcer un recalcul complet. Si une erreur remonte, tente de marquer l'état ERROR puis la présente dans la console.
 Public Sub Run_Calc_Engine(Optional ByVal forceFullRecalcOverride As Boolean = False)
 
     Dim perfScope As clsPerfScope
@@ -56,13 +43,8 @@ ErrHandler:
     CalcBridge_ShowPlanningConsole consoleMessages
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Marque la map Errors In CALC dans la structure cible sans recalculer la condition source.
-' EN: Marks the Errors In CALC map in the target structure without recalculating the source condition.
-' FR - Effet de bord : ecrit dans une table Excel detenue par le workflow.
-' EN - Side effect: writes to an Excel table owned by the workflow.
-'------------------------------------------------------------------------------
 
+' Prépare les indicateurs ERROR des lignes CALC à partir des identifiants en erreur, puis écrit toute la colonne en une fois.
 Private Sub MarkErrorsInCalc( _
     ByVal tblCalc As ListObject, _
     ByVal mapCalc As Object, _
@@ -91,10 +73,7 @@ Private Sub MarkErrorsInCalc( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Affiche Calc Error Messages pour l'utilisateur ou le diagnostic.
-' EN: Shows Calc Error Messages for the user or diagnostics.
-'------------------------------------------------------------------------------
+' Présente un message bloquant regroupant les identifiants concernés et leur WBS, uniquement si la liste d'erreurs n'est pas vide.
 Private Sub ShowCalcErrorMessages( _
     ByVal idsDict As Object, _
     ByVal idToWbs As Object, _
@@ -108,13 +87,7 @@ Private Sub ShowCalcErrorMessages( _
 
 End Sub
 
-
-
-
-'------------------------------------------------------------------------------
-' FR: Calcule Current Float And Critical pour le moteur calculation engine.
-' EN: Computes Current Float And Critical for the calculation engine engine.
-'------------------------------------------------------------------------------
+' Calcule les marges totale et libre avec les liens et contraintes courants, puis remonte leurs minima aux synthèses. Marque critiques les tâches non terminées de marge non positive et renvoie des tableaux ou écrit CALC selon le mode d'appel.
 Public Sub ComputeCurrentFloatAndCritical( _
     ByVal tblCalc As ListObject, _
     ByVal mapCalc As Object, _
@@ -573,11 +546,7 @@ NextCurrentFreeFloatTask:
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Calcule Longest Path pour le moteur calculation engine.
-' EN: Computes Longest Path for the calculation engine engine.
-'------------------------------------------------------------------------------
+' Remonte depuis les fins les plus tardives par les seuls liens qui imposent effectivement les dates, pour marquer le chemin le plus long. Accepte des colonnes courantes ou de référence, une fin globale ou par réseau, et un résultat en mémoire.
 Public Sub ComputeLongestPath( _
     ByVal tblCalc As ListObject, _
     ByVal mapCalc As Object, _
@@ -757,11 +726,7 @@ Public Sub ComputeLongestPath( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la collection Longest Path Task a la structure cible fournie par l'appelant.
-' EN: Adds the Longest Path Task collection to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Marque une tâche sur le chemin le plus long et ne l'ajoute qu'une fois à la file de remontée des prédécesseurs.
 Private Sub CalcEngine_AddLongestPathTask( _
     ByVal taskId As String, _
     ByVal lpById As Object, _
@@ -781,11 +746,7 @@ Private Sub CalcEngine_AddLongestPathTask( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Indique si la map Driving Longest Path Link satisfait la condition attendue, sans modifier les donnees source.
-' EN: Returns whether the Driving Longest Path Link map satisfies the expected condition without mutating source data.
-'------------------------------------------------------------------------------
-
+' Vérifie si la date du successeur coïncide avec celle qu'impose le prédécesseur après application du type de lien et du décalage dans le calendrier du successeur.
 Private Function CalcEngine_IsDrivingLongestPathLink( _
     ByRef dataArr As Variant, _
     ByVal mapCalc As Object, _
@@ -840,17 +801,15 @@ Private Function CalcEngine_IsDrivingLongestPathLink( _
 
 End Function
 
+
+' Prépare le diagnostic bilingue d'une colonne manquante en indiquant sa table.
 Private Function CalcEngine_MissingColumnMessage(ByVal tableName As String, ByVal columnName As String) As String
     CalcEngine_MissingColumnMessage = PlanningMessageText_Format("DIAG.TECH.MISSING_COLUMN", _
         TextCatalog_Arguments("Table", tableName, "Column", columnName), _
         TextCatalog_Arguments("Table", tableName, "Column", columnName))
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Dates Equal sans modifier les donnees d'entree.
-' EN: Returns the Dates Equal value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Compare deux dates présentes avec une petite tolérance numérique pour reconnaître les liens qui imposent une date.
 Private Function CalcEngine_DatesEqual(ByVal leftVal As Variant, ByVal rightVal As Variant) As Boolean
 
     If Not HasValue(leftVal) Then Exit Function
@@ -859,10 +818,8 @@ Private Function CalcEngine_DatesEqual(ByVal leftVal As Variant, ByVal rightVal 
     CalcEngine_DatesEqual = (Abs(CDbl(leftVal) - CDbl(rightVal)) < 0.000001)
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Construit l'etat temporel Baseline REX hybride explicite + reseau.
-' EN: Builds the hybrid explicit + network Baseline REX temporal state.
-'------------------------------------------------------------------------------
+
+' Reconstruit en mémoire les dates REX depuis les dates et durées de référence, ou depuis leurs prédécesseurs lorsqu'un ancrage manque. Recense les tâches impossibles à positionner et ne valide l'ensemble qu'en l'absence de diagnostic.
 Public Function BuildBaselineRexTemporalState( _
     ByRef dataArr As Variant, _
     ByVal mapCalc As Object, _
@@ -1032,10 +989,7 @@ NextRexTemporalTask:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Projette l'etat temporel Baseline REX complete dans un buffer CALC.
-' EN: Projects the completed Baseline REX temporal state into a CALC buffer.
-'------------------------------------------------------------------------------
+' Reporte les dates et durées REX reconstruites dans une copie de tableau, sans écrire dans les tables Excel.
 Public Sub ApplyBaselineRexTemporalStateToArray( _
     ByRef targetArr As Variant, _
     ByVal mapCalc As Object, _
@@ -1066,10 +1020,7 @@ Public Sub ApplyBaselineRexTemporalStateToArray( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Calcule Critical Path REX pour le moteur calculation engine.
-' EN: Computes Critical Path REX for the calculation engine engine.
-'------------------------------------------------------------------------------
+' Calcule marges et criticité sur les dates de référence reconstruites, avec réévaluation des liens sémantiques si le réseau compilé est disponible. S'arrête si la référence est incomplète et écrit les sorties REX dans CALC seulement lorsque ce calcul est possible.
 Public Sub ComputeCriticalPathREX( _
     ByVal tblCalc As ListObject, _
     ByVal mapCalc As Object, _
@@ -1427,11 +1378,7 @@ NextRexFreeFloatTask:
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Pousse Critical Path REX Back To WBS vers sa table ou feuille cible.
-' EN: Pushes Critical Path REX Back To WBS to its target table or sheet.
-'------------------------------------------------------------------------------
+' Reporte la criticité REX de CALC vers les lignes WBS appariées par ID, sous autorisation d'écriture limitée à cette colonne.
 Public Sub Push_CriticalPathREX_Back_To_WBS()
 
     Dim wsWBS As Worksheet
@@ -1507,12 +1454,7 @@ Fail:
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Detecte la map Cycles DFS sans modifier le dataset analyse.
-' EN: Detects the Cycles DFS map without mutating the analyzed dataset.
-'------------------------------------------------------------------------------
-
+' Parcourt les prédécesseurs et marque les deux extrémités d'un retour vers une tâche encore en cours de visite ; ne reconstitue pas à elle seule tous les membres d'un cycle.
 Private Sub DetectCyclesDFS(ByVal currentId As String, ByVal predsById As Object, ByVal idToRow As Object, ByVal state As Object, ByVal cycleNodes As Object)
 
     Dim pred As Variant
@@ -1534,11 +1476,7 @@ Private Sub DetectCyclesDFS(ByVal currentId As String, ByVal predsById As Object
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Propage ou agrege la collection Error To Children selon les relations du reseau courant.
-' EN: Propagates or rolls up the Error To Children collection through current network relations.
-'------------------------------------------------------------------------------
-
+' Étend un ensemble d'erreurs à tous les successeurs accessibles depuis une tâche, en évitant de revisiter ceux déjà marqués.
 Private Sub PropagateErrorToChildren(ByVal startId As String, ByVal childrenById As Object, ByVal errorDict As Object)
 
     Dim q As Collection
@@ -1565,11 +1503,7 @@ Private Sub PropagateErrorToChildren(ByVal startId As String, ByVal childrenById
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Propage ou agrege la map Float To Parents selon les relations du reseau courant.
-' EN: Propagates or rolls up the Float To Parents map through current network relations.
-'------------------------------------------------------------------------------
-
+' Affecte aux synthèses les plus petites marges de leurs enfants et répète la remontée jusqu'à stabilisation ou atteinte de la limite de passages.
 Private Sub RollupFloatToParents( _
     ByVal idToRow As Object, _
     ByVal directChildrenById As Object, _
@@ -1649,11 +1583,7 @@ Private Sub RollupFloatToParents( _
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Pousse Analytics Back To WBS vers sa table ou feuille cible.
-' EN: Pushes Analytics Back To WBS to its target table or sheet.
-'------------------------------------------------------------------------------
+' Reporte les seuls chemins et marges analytiques de CALC vers WBS par ID, en privilégiant les blocs de colonnes contiguës. Encadre les écritures autorisées et rétablit l'état des événements même en cas d'erreur.
 Public Sub Push_Analytics_Back_To_WBS()
 
     Dim perfScope As clsPerfScope
@@ -1835,10 +1765,8 @@ ErrHandler:
     Err.Raise errorNumber, "Push_Analytics_Back_To_WBS", errorDescription
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Pousse One Analytics Cell If Exists vers sa table ou feuille cible.
-' EN: Pushes One Analytics Cell If Exists to its target table or sheet.
-'------------------------------------------------------------------------------
+
+' Reporte un indicateur analytique isolé si ses colonnes existent des deux côtés ; refuse tout champ hors de la liste autorisée.
 Private Sub PushOneAnalyticsCellIfExists( _
     ByVal tblWBS As ListObject, _
     ByRef arrCalc As Variant, _
@@ -1866,10 +1794,7 @@ Private Sub PushOneAnalyticsCellIfExists( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Vide ou reinitialise One Analytics Cell If Exists.
-' EN: Clears or resets One Analytics Cell If Exists.
-'------------------------------------------------------------------------------
+' Efface une sortie analytique WBS présente après contrôle de son appartenance à la liste autorisée.
 Private Sub ClearOneAnalyticsCellIfExists( _
     ByVal tblWBS As ListObject, _
     ByVal wbsRow As Long, _
@@ -1888,10 +1813,7 @@ Private Sub ClearOneAnalyticsCellIfExists( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Indique si Allowed Analytics Push Field est vrai pour le contexte courant.
-' EN: Returns whether Allowed Analytics Push Field is true for the current context.
-'------------------------------------------------------------------------------
+' Délimite les neuf champs de chemins et de marges que les helpers analytiques peuvent écrire ou effacer dans WBS.
 Private Function IsAllowedAnalyticsPushField(ByVal columnKey As String) As Boolean
 
     Select Case columnKey
@@ -1912,10 +1834,7 @@ Private Function IsAllowedAnalyticsPushField(ByVal columnKey As String) As Boole
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Valide Logic Links Network et signale les incoherences detectees.
-' EN: Validates Logic Links Network and reports detected inconsistencies.
-'------------------------------------------------------------------------------
+' Examine le réseau lu dans les liens et la WBS pour signaler prédécesseurs absents, retours cycliques, LOE utilisées en amont et feuilles sans ancrage accessible. Présente le diagnostic sans exécuter le calcul des dates.
 Public Sub Validate_LogicLinksNetwork()
 
     Dim wsWBS As Worksheet
@@ -2241,12 +2160,7 @@ SafeExit:
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Detecte la map Logic Cycles DFS sans modifier le dataset analyse.
-' EN: Detects the Logic Cycles DFS map without mutating the analyzed dataset.
-'------------------------------------------------------------------------------
-
+' Suit les successeurs et relève les extrémités d'un lien revenant dans la branche de visite active pour alimenter le diagnostic structurel.
 Private Sub DetectLogicCyclesDFS( _
     ByVal currentId As String, _
     ByVal childrenByPred As Object, _
@@ -2274,10 +2188,7 @@ Private Sub DetectLogicCyclesDFS( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Affiche Logic Links Error Messages pour l'utilisateur ou le diagnostic.
-' EN: Shows Logic Links Error Messages for the user or diagnostics.
-'------------------------------------------------------------------------------
+' Formate puis affiche un arrêt avec des listes bornées d'ID et de WBS pour les anomalies de réseau reçues.
 Private Sub ShowLogicLinksErrorMessages( _
     ByVal idsDict As Object, _
     ByVal taskInfoById As Object, _
@@ -2300,13 +2211,7 @@ Private Sub ShowLogicLinksErrorMessages( _
 
 End Sub
 
-
-
-'------------------------------------------------------------------------------
-' FR: Construit la collection Inline List Logic Links a partir des donnees fournies par l'appelant.
-' EN: Builds the Inline List Logic Links collection from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Abrège une liste d'identifiants au nombre demandé et indique combien d'éléments supplémentaires ne sont pas affichés.
 Private Function BuildInlineList_LogicLinks(ByVal idsDict As Object, ByVal maxItems As Long) As String
 
     Dim result As String
@@ -2336,12 +2241,7 @@ Private Function BuildInlineList_LogicLinks(ByVal idsDict As Object, ByVal maxIt
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Construit la collection Inline WBS List Logic Links a partir des donnees fournies par l'appelant.
-' EN: Builds the Inline WBS List Logic Links collection from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Prépare la liste bornée des WBS associées aux erreurs, avec un tiret lorsque le contexte de tâche manque.
 Private Function BuildInlineWBSList_LogicLinks( _
     ByVal idsDict As Object, _
     ByVal taskInfoById As Object, _
@@ -2383,14 +2283,8 @@ Private Function BuildInlineWBSList_LogicLinks( _
     BuildInlineWBSList_LogicLinks = result
 
 End Function
-'=================================================
-' HELPER 2
-' Build an inline message on IDs + WBS from current engine dictionaries.
-'=================================================
-'------------------------------------------------------------------------------
-' FR: Affiche Calc Unsupported Link Type Messages pour l'utilisateur ou le diagnostic.
-' EN: Shows Calc Unsupported Link Type Messages for the user or diagnostics.
-'------------------------------------------------------------------------------
+
+' Présente un arrêt regroupé pour les tâches dont un type de dépendance n'est pas pris en charge.
 Private Sub ShowCalcUnsupportedLinkTypeMessages( _
     ByVal idsDict As Object, _
     ByVal idToWbs As Object)
@@ -2403,15 +2297,7 @@ Private Sub ShowCalcUnsupportedLinkTypeMessages( _
 
 End Sub
 
-
-'=================================================
-' HELPER 3
-' Validate presence of tbl_LOGIC_LINKS.
-'=================================================
-'------------------------------------------------------------------------------
-' FR: Retourne Logic Links Table depuis le contexte calculation engine.
-' EN: Returns Logic Links Table from the calculation engine context.
-'------------------------------------------------------------------------------
+' Retrouve la table de liens sur CALC, ou renvoie une référence absente si la feuille ou la table est introuvable.
 Private Function GetLogicLinksTable() As ListObject
 
     Dim wsCalc As Worksheet
@@ -2427,16 +2313,7 @@ SafeExit:
 
 End Function
 
-
-'=================================================
-' HELPER 4
-' Rebuild network messages for missing / unsupported link types
-' before date calculation starts.
-'=================================================
-'------------------------------------------------------------------------------
-' FR: Affiche Logic Links Structural Messages Stage5A pour l'utilisateur ou le diagnostic.
-' EN: Shows Logic Links Structural Messages Stage5A for the user or diagnostics.
-'------------------------------------------------------------------------------
+' Publie séparément les diagnostics de prédécesseurs manquants et de types de liens non acceptés.
 Private Sub ShowLogicLinksStructuralMessages_Stage5A( _
     ByVal errMissingPred As Object, _
     ByVal errUnsupportedLinkType As Object, _
@@ -2453,19 +2330,17 @@ Private Sub ShowLogicLinksStructuralMessages_Stage5A( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Traite la collection Test WBS Unauthorized Write sans modifier les donnees d'entree.
-' EN: Handles the Test WBS Unauthorized Write collection without mutating input data.
-' FR - Effet de bord : ecrit dans une table Excel detenue par le workflow.
-' EN - Side effect: writes to an Excel table owned by the workflow.
-'------------------------------------------------------------------------------
-
+' Outil de test explicite : tente une écriture non autorisée dans une date calculée WBS pour observer le garde de protection et son arrêt de macro. Modifie réellement une cellule et doit être réservé à une copie de test.
 Public Sub Test_WBS_UnauthorizedWrite()
 
     Dim ws As Worksheet
     Dim tbl As ListObject
     Dim oldVal As Variant
     Dim consoleMessages As Collection
+    Dim oldEvents As Boolean, oldScreenUpdating As Boolean
+
+    oldEvents = Application.EnableEvents
+    oldScreenUpdating = Application.ScreenUpdating
 
     On Error GoTo SafeExit
 
@@ -2496,17 +2371,13 @@ Public Sub Test_WBS_UnauthorizedWrite()
     End If
 
 SafeExit:
-    Application.EnableEvents = True
-    Application.ScreenUpdating = True
+    Application.EnableEvents = oldEvents
+    Application.ScreenUpdating = oldScreenUpdating
     EndMacroRun
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Construit la map Pred Lag Map From Logic Links a partir des donnees fournies par l'appelant.
-' EN: Builds the Pred Lag Map From Logic Links map from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Lit le réseau canonique et construit les attributs de liens FS, SS et FF avec l'ajout commun du réseau compilé, en conservant les liens multiples distincts.
 Private Sub BuildAnalyticsEdgeMapsFromLogicLinks(ByRef lags As Object, ByRef types As Object)
     Dim network As clsParsedPlanningNetwork, link As clsParsedPlanningLink
     Dim preds As Object, children As Object, edgeKeys As Object, r As Long
@@ -2528,11 +2399,7 @@ Private Sub BuildAnalyticsEdgeMapsFromLogicLinks(ByRef lags As Object, ByRef typ
     Next r
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Construit la collection Preds From Logic Links FS SS FF With Lag And Type Expanded To Leafs a partir des donnees fournies par l'appelant.
-' EN: Builds the Preds From Logic Links FS SS FF With Lag And Type Expanded To Leafs collection from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Développe les extrémités des liens jusqu'aux feuilles valides et remplit les vues de prédécesseurs, successeurs et attributs. Recense les défauts structurels au lieu d'inventer un lien utilisable.
 Private Function BuildPredsFromLogicLinks_FS_SS_FF_WithLagAndType_ExpandedToLeafs( _
     ByVal tblLinks As ListObject, _
     ByVal validIds As Object, _
@@ -2665,11 +2532,7 @@ NextLinkRow:
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Retourne Leaf Descendants For Calc Network depuis le contexte calculation engine.
-' EN: Returns Leaf Descendants For Calc Network from the calculation engine context.
-'------------------------------------------------------------------------------
+' Renvoie la tâche elle-même si elle est une feuille valide, sinon descend dans la hiérarchie pour réunir ses feuilles utilisables.
 Private Function GetLeafDescendantsForCalcNetwork( _
     ByVal startId As String, _
     ByVal directChildrenById As Object, _
@@ -2714,11 +2577,7 @@ Private Function GetLeafDescendantsForCalcNetwork( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit la map Upstream Violation Messages a partir des donnees fournies par l'appelant.
-' EN: Builds the Upstream Violation Messages map from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Compose une liste abrégée de couples ID et WBS pour situer les violations de dépendances amont.
 Private Function BuildUpstreamViolationMessages( _
     ByVal idsDict As Object, _
     ByVal idToWbs As Object, _
@@ -2759,15 +2618,7 @@ Private Function BuildUpstreamViolationMessages( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Affiche Upstream Violation Messages pour l'utilisateur ou le diagnostic.
-' EN: Shows Upstream Violation Messages for the user or diagnostics.
-'------------------------------------------------------------------------------
-'------------------------------------------------------------------------------
-' FR: Indique si CALC contient une erreur bloquante avant la persistance de CALC_STATE. La lecture est fail-closed : une source absente ou illisible est consideree bloquante.
-' EN: Returns whether CALC contains a blocking error before CALC_STATE persistence. The read is fail-closed: a missing or unreadable source is treated as blocking.
-'------------------------------------------------------------------------------
-
+' Ne déclare l'état sans erreur bloquante que si le dernier calcul est OK et si CALC est lisible avec des lignes sans indicateur ERROR. Toute absence d'information ou erreur de lecture reste bloquante.
 Public Function CalcEngine_HasBlockingErrorsForState() As Boolean
 
     Dim wsCalc As Worksheet
@@ -2812,10 +2663,7 @@ FailSafe:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si Actual Finished In Calc Array est vrai pour le contexte courant.
-' EN: Returns whether Actual Finished In Calc Array is true for the current context.
-'------------------------------------------------------------------------------
+' Reconnaît une tâche terminée par la présence d'une fin réelle dans le tableau, pour l'exclure de certains marquages analytiques.
 Private Function IsActualFinishedInCalcArray( _
     ByRef dataArr As Variant, _
     ByVal rowIndex As Long, _
@@ -2828,10 +2676,7 @@ Private Function IsActualFinishedInCalcArray( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si Usable Calc Dates est vrai pour le contexte courant.
-' EN: Returns whether Usable Calc Dates is true for the current context.
-'------------------------------------------------------------------------------
+' Vérifie que les deux sorties de début et de fin calculés sont présentes dans la ligne avant de les utiliser dans une analyse.
 Private Function HasUsableCalcDates( _
     ByRef dataArr As Variant, _
     ByVal rowIndex As Long, _
@@ -2847,11 +2692,7 @@ Private Function HasUsableCalcDates( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Projette la valeur Single Console Message vers l'interface autorisee par la politique runtime.
-' EN: Projects the Single Console Message value to the UI allowed by runtime policy.
-'------------------------------------------------------------------------------
-
+' Transmet un message déjà formaté au circuit commun de console sans collection d'accumulation.
 Private Sub CalcEngine_ShowSingleConsoleMessage( _
     ByVal msgType As String, _
     ByVal msgText As String)
@@ -2860,11 +2701,7 @@ Private Sub CalcEngine_ShowSingleConsoleMessage( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la collection Or Show Console Message a la structure cible fournie par l'appelant.
-' EN: Adds the Or Show Console Message collection to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Confie au pont commun le choix d'accumuler le message dans la collection fournie ou de le présenter immédiatement.
 Private Sub CalcEngine_AddOrShowConsoleMessage( _
     ByVal consoleMessages As Collection, _
     ByVal msgType As String, _
@@ -2874,11 +2711,7 @@ Private Sub CalcEngine_AddOrShowConsoleMessage( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Construit l'index Current Network Finish By ID a partir des donnees fournies par l'appelant.
-' EN: Builds the Current Network Finish By ID index from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Attribue à chaque tâche valide la plus grande fin calculée de sa composante de dépendances, pour les analyses séparées par réseau.
 Private Function BuildCurrentNetworkFinishById( _
     ByRef dataArr As Variant, _
     ByVal mapCalc As Object, _
@@ -2932,10 +2765,7 @@ Private Function BuildCurrentNetworkFinishById( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit un index de finish par composante a partir d'une colonne temporelle fournie.
-' EN: Builds a component finish index from the supplied temporal finish column.
-'------------------------------------------------------------------------------
+' Détermine la fin maximale de chaque composante depuis la colonne demandée, en écartant éventuellement les tâches terminées, puis la partage entre ses membres.
 Private Function BuildNetworkFinishByIdFromColumn( _
     ByRef dataArr As Variant, _
     ByVal mapCalc As Object, _
@@ -2997,11 +2827,8 @@ SafeExit:
     Set BuildNetworkFinishByIdFromColumn = finishById
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Construit l'index Rex Network Finish By ID a partir des donnees fournies par l'appelant.
-' EN: Builds the Rex Network Finish By ID index from data supplied by the caller.
-'------------------------------------------------------------------------------
 
+' Calcule la fin de référence maximale de chaque composante depuis les dates REX reconstruites et l'associe à ses tâches.
 Private Function BuildRexNetworkFinishById( _
     ByVal rexFinishById As Object, _
     ByVal childrenById As Object, _
@@ -3048,10 +2875,7 @@ Private Function BuildRexNetworkFinishById( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne Undirected Network Component depuis le contexte calculation engine.
-' EN: Returns Undirected Network Component from the calculation engine context.
-'------------------------------------------------------------------------------
+' Réunit les tâches valides reliées à une tâche en parcourant dépendances et relations inverses, sans tenir compte du sens des liens.
 Private Function GetUndirectedNetworkComponent( _
     ByVal startId As String, _
     ByVal childrenById As Object, _
@@ -3105,11 +2929,7 @@ Private Function GetUndirectedNetworkComponent( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit la map Reverse Children Map a partir des donnees fournies par l'appelant.
-' EN: Builds the Reverse Children Map map from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Inverse les relations de successeurs entre tâches valides pour permettre la recherche des composantes dans les deux sens.
 Private Function BuildReverseChildrenMap( _
     ByVal childrenById As Object, _
     ByVal validIds As Object) As Object

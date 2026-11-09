@@ -1,27 +1,15 @@
 Attribute VB_Name = "mod_IncrementalSignatureHarness"
 Option Explicit
 
-'===============================================================================
-' MODULE : mod_IncrementalSignatureHarness
-' DOMAINE / DOMAIN : Validation Harnesses
-'
-' FR
-' Harnais de preuve du contrat Incremental Signature sur des copies de test.
-' N'appartient a aucun workflow produit et ne doit pas etre appele en usage normal.
-'
-' EN
-' Proof harness for the Incremental Signature contract on test copies.
-' Is not production workflow code and must not run during normal use.
-'
-' CONTRATS / CONTRACTS : IncrementalSignatureHarness_Smoke
-' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : Aucun / None
-'===============================================================================
+' Nom et mission : mod_IncrementalSignatureHarness est un outil de test explicite des signatures de détection de changements.
+' Responsabilité : vérifier la représentation canonique de dix-sept champs et observer la détection d'une modification contrôlée de date limite.
+' Entrées : données synthétiques en mémoire et copie de classeur contenant une table CALC non vide.
+' Sorties : verdict PASS ou FAIL ; création d'un instantané d'état et modification temporaire puis restauration d'une cellule Deadline.
+' Interactions : le service de signature fournit les champs et leur représentation ; le stockage d'état calcule les ID modifiés ; l'identité canonique résout les colonnes CALC.
+' Limites : réservé à une copie et absent du parcours normal ; ne prouve ni le recalcul effectif des tâches ni le rendu Gantt et ne restaure pas l'ancien instantané remplacé par le test.
 
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat canonique et la detection incrementale sur une copie de test.
-' EN: Verifies the canonical contract and incremental detection on a test copy.
-'------------------------------------------------------------------------------
+' Vérifie les signatures normalisées et vides, crée un état de référence puis change une date limite pour exiger la détection de son ID sans recalcul complet forcé. Restaure la cellule et l'état des événements, y compris après échec, et rend PASS ou FAIL.
 Public Function IncrementalSignatureHarness_Smoke() As String
 
     Dim columns As Variant
@@ -128,10 +116,7 @@ Fail:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Interrompt le harnais lorsqu'un invariant de signature n'est pas respecte.
-' EN: Stops the harness when a signature invariant is not satisfied.
-'------------------------------------------------------------------------------
+' Arrête ce test par une erreur portant le nom du contrat lorsqu'une observation ne correspond pas au résultat attendu.
 Private Sub IncrementalSignatureHarness_Assert(ByVal condition As Boolean, ByVal contractName As String)
     If Not condition Then Err.Raise vbObjectError + 3403, "IncrementalSignatureHarness", contractName
 End Sub

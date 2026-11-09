@@ -1,9 +1,19 @@
 Attribute VB_Name = "mod_TextCatalogDiagnostics"
 Option Explicit
 
+' Nom et mission : mod_TextCatalogDiagnostics fournit les textes français et anglais des diagnostics de planning.
+' Responsabilité : définir les clés et modèles de messages pour dépendances, contraintes, erreurs Core, analyses, événements et outils de test.
+' Entrées : aucune donnée de planning ; les définitions contiennent les emplacements que les producteurs renseigneront.
+' Sorties : tableau de triplets clé, texte anglais et texte français remis au catalogue commun.
+' Interactions : mod_TextCatalog charge ces définitions ; les producteurs de diagnostics demandent ensuite les textes et substituent leurs arguments par les services communs.
+' Limites : ne détecte pas les erreurs et ne choisit pas la langue d'un domaine ; préserver les graphies et espaces historiques qui participent encore à certaines empreintes d'événements.
+
+
 ' Preserve historical spelling/whitespace: these texts participate in event hashes.
+
+' Fournit les 259 définitions bilingues des diagnostics avec leurs clés et paramètres, sans exécuter les contrôles décrits. Certaines formulations historiques, y compris les libellés identiques dans les deux langues, doivent rester stables car elles participent aux identités existantes.
 Public Function TextCatalogDiagnostics_Definitions() As Variant
-    Dim definitions(0 To 258) As Variant
+    Dim definitions(0 To 259) As Variant
     definitions(0) = Array("DIAG.LOE.EXPLICIT.MESSAGE", _
             "LOE used as predecessor" & vbCrLf & vbCrLf & "{Details}" & vbCrLf & vbCrLf & _
             "A LOE is driven by the network but must not drive other tasks." & vbCrLf & vbCrLf & _
@@ -535,6 +545,9 @@ Public Function TextCatalogDiagnostics_Definitions() As Variant
     definitions(256) = Array("DIAG.DATASYNC.DUPLICATE_ID", "Duplicate task ID: {Value}. Each task must have a unique ID.", "ID de tâche dupliqué : {Value}. Chaque tâche doit avoir un ID unique.")
     definitions(257) = Array("DIAG.DATASYNC.TASK_ID_INVALID", "Invalid task ID: {Value}. Use a positive integer without leading zeros (maximum 1048575).", "ID de tâche invalide : {Value}. Utilisez un entier positif sans zéro initial (maximum 1048575).")
     definitions(258) = Array("DIAG.DATASYNC.SYNC_REJECTED", "WBS synchronization was rejected. Correct the reported errors before recalculating.", "La synchronisation WBS a été refusée. Corrigez les erreurs signalées avant de recalculer.")
+    definitions(259) = Array("DIAG.CALENDAR.WHOLE_DAYS", _
+        "Durations and lags must be whole days. Invalid value: {Value}.", _
+        "Les durées et décalages doivent être des jours entiers. Valeur invalide : {Value}.")
     TextCatalogDiagnostics_Definitions = definitions
 End Function
 

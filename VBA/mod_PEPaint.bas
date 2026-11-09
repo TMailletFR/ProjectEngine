@@ -1,5 +1,13 @@
 Attribute VB_Name = "mod_PEPaint"
 Option Explicit
+
+' Nom et mission : mod_PEPaint produit les surfaces vectorielles des boutons et badges personnalisés des formulaires.
+' Responsabilité : mesure et dessine textes et fonds arrondis avec les API graphiques Windows, puis remet une image WMF compatible avec MSForms.
+' Entrées : texte, dimensions en points, rayon, couleurs, police et états de focus ou de choix.
+' Sorties : objets IPictureDisp, hauteurs de choix, mesures de temps et de ressources graphiques ; un contrôle explicite exporte aussi des fichiers WMF de preuve.
+' Interactions : PEConsolePresentation et PEConsoleStyle consomment ces images ; les API GDI et OLE gèrent dessin, conversion et propriété des ressources.
+' Limites : dépend de Windows et de la fidélité de conversion du texte en ANSI WMF ; refuse une perte de caractères ou un texte hors dimensions. Le contrôle d'enregistrement de texte est un outil de test, pas une étape d'affichage normale.
+
 Private Declare PtrSafe Function GetACP Lib "kernel32" () As Long
 Private Declare PtrSafe Function WideCharToMultiByte Lib "kernel32" (ByVal codePage As Long, ByVal flags As Long, ByVal text As LongPtr, ByVal characters As Long, ByVal buffer As LongPtr, ByVal capacity As Long, ByVal defaultCharacter As LongPtr, ByVal usedDefault As LongPtr) As Long
 Private Declare PtrSafe Function CreateMetaFileW Lib "gdi32" (ByVal file As LongPtr) As LongPtr
@@ -53,14 +61,20 @@ Private Type PICTDESC
     xExt As Long
     yExt As Long
 End Type
+
+' Fournit une horloge haute résolution en millisecondes pour mesurer les opérations de peinture.
 Public Function PEClock() As Double
     Dim ticks As Currency, frequency As Currency
     QueryPerformanceCounter ticks: QueryPerformanceFrequency frequency
     PEClock = ticks / frequency * 1000#
 End Function
+
+' Relève le nombre de ressources GDI du processus courant pour aider à détecter une accumulation de ressources graphiques.
 Public Function PEGdiCount() As Long
     PEGdiCount = GetGuiResources(GetCurrentProcess(), 0)
 End Function
+
+' Vérifie que le texte peut être converti sans perte pour une image WMF ANSI ; avec une page de codes UTF-8, n'accepte que les caractères ASCII.
 Public Function PEWMFCaptionSupported(ByVal text As String) As Boolean
     Dim count As Long, usedDefault As Long, buffer() As Byte, i As Long
     If Len(text) = 0 Then PEWMFCaptionSupported = True: Exit Function
@@ -78,6 +92,8 @@ Public Function PEWMFCaptionSupported(ByVal text As String) As Boolean
     count = WideCharToMultiByte(0, &H400, StrPtr(text), Len(text), VarPtr(buffer(0)), count, 0, VarPtr(usedDefault))
     PEWMFCaptionSupported = (count > 0 And usedDefault = 0)
 End Function
+
+' Dessine un fond arrondi et son texte dans une métimage, la convertit en WMF et remet sa propriété à une image OLE de la taille demandée. Libère les ressources intermédiaires et propage l'erreur en cas d'échec.
 Public Function PEVector(ByVal caption As String, ByVal width As Single, ByVal height As Single, _
     ByVal radius As Single, ByVal fill As Long, ByVal ink As Long, ByVal edge As Long, _
     ByVal focused As Boolean, Optional ByVal fontSize As Single = 12, _
@@ -157,6 +173,8 @@ Failed:
     On Error GoTo 0
     Err.Raise errorNumber, , errorText
 End Function
+
+' Mesure un bloc avec la police demandée et l'enregistre éventuellement dans le dessin après contrôle de largeur. Restaure et libère la police même en cas d'erreur.
 Private Function TextBlock(ByVal dc As LongPtr, ByVal text As String, ByRef bounds As RECT, _
     ByVal name As String, ByVal size As Single, ByVal bold As Boolean, ByVal italic As Boolean, _
     ByVal centered As Boolean, ByVal draw As Boolean) As Long
@@ -183,6 +201,8 @@ Failed:
     If font <> 0 Then DeleteObject font
     Err.Raise number, , description
 End Function
+
+' Dispose soit une légende centrée, soit un choix composé d'un titre et d'un corps séparés. Mesure d'abord les blocs et refuse leur dessin si la hauteur disponible est insuffisante.
 Private Function CaptionLayout(ByVal dc As LongPtr, ByVal caption As String, ByVal w As Long, ByVal h As Long, _
     ByVal choice As Boolean, ByVal name As String, ByVal size As Single, ByVal bold As Boolean, _
     ByVal italic As Boolean, ByVal draw As Boolean) As Long
@@ -218,6 +238,8 @@ Private Function CaptionLayout(ByVal dc As LongPtr, ByVal caption As String, ByV
         End If
     End If
 End Function
+
+' Mesure la hauteur nécessaire à un choix avec titre et corps à largeur imposée, en utilisant les mêmes règles que sa peinture.
 Public Function PEChoiceHeight(ByVal caption As String, ByVal width As Single, ByVal fontName As String, ByVal fontSize As Single) As Single
     Dim dc As LongPtr, failure As Long, description As String
     On Error GoTo Failed
@@ -234,6 +256,8 @@ Failed:
     If dc <> 0 Then DeleteDC dc
     Err.Raise failure, , description
 End Function
+
+' Parcourt les enregistrements binaires d'une WMF pour compter les commandes de texte, en refusant une structure incohérente.
 Private Function TextRecords(ByVal metafile As LongPtr) As Long
     Dim bits() As Byte, size As Long, position As Long, words As Long, operation As Integer
     size = GetMetaFileBitsEx(metafile, 0, 0)
@@ -249,6 +273,8 @@ Private Function TextRecords(ByVal metafile As LongPtr) As Long
         position = position + words * 2
     Loop
 End Function
+
+' Outil explicite de test : compare l'ancien enregistrement de texte à plusieurs légendes dessinées par PEVector, exige des commandes de texte et exporte les WMF de preuve à côté du classeur.
 Public Function PETextRecordingGate() As String
     Dim dc As LongPtr, metafile As LongPtr, bounds As RECT, oldMeasure As Long, oldDraw As Long, oldRecords As Long
     Dim picture As IPictureDisp, fileCopy As LongPtr, scenario As Variant, captions As Variant, index As Long, count As Long

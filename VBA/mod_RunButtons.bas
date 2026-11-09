@@ -1,41 +1,15 @@
 Attribute VB_Name = "mod_RunButtons"
 Option Explicit
 
-'===============================================================================
-' MODULE : mod_RunButtons
-' DOMAINE / DOMAIN : Shared Infrastructure
-'
-' FR
-' Expose les cinq macros Run_* et orchestre leurs workflows utilisateur sous MacroGuard.
-' Ne doit pas contourner les contrats publics des autres domaines.
-'
-' EN
-' Exposes the five Run_* macros and orchestrates their user workflows under MacroGuard.
-' Must not bypass public contracts owned by other domains.
-'
-' CONTRATS / CONTRACTS : Run_Planning_Update, Run_Forced_Planning_Update, Run_Gantt_Update, Run_SCurve_Update, Run_Full_Update
-' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : Aucun / None
-'===============================================================================
+' Nom et mission : mod_RunButtons raccorde les commandes d'actualisation utilisateur aux services planning, Gantt et S-Curve.
+' Responsabilité : encadre les exécutions, leurs traces, leurs reçus de résultat et la présentation finale des messages.
+' Entrées : clics des boutons, feuille appelante, état du calcul et éventuelle demande de propagation des erreurs.
+' Sorties : demandes de calcul ou de rendu, changement de feuille visible, reçus de commande et console d'erreurs ou de messages différés.
+' Interactions : Run_Calc_Engine pilote le calcul ; EnsureGanttForCurrentPlanning assure la projection commune ; MacroGuard et les services de workflow encadrent les opérations ; CalcBridge présente les messages.
+' Limites : ne pousse pas directement de dates dans la WBS et ne possède pas de moteur de rendu. Les commandes Gantt et complètes retirent d'abord l'état de simulation temporaire ; une erreur de calcul bloque la demande de rendu.
 
 
-'=====================================================
-' USER ORCHESTRATION BUTTONS
-'
-' Règle :
-' - les boutons ne font pas de push direct vers WBS ;
-' - Run_Calc_Engine pilote le bridge + état ;
-' - le bridge se charge du sync, du calcul, puis du push contrôlé.
-'
-' Console routing:
-' - les erreurs VBA des boutons sont envoyées dans frmPlanningMessages
-' - aucun MsgBox direct dans ce module
-'=====================================================
-
-'------------------------------------------------------------------------------
-' FR: Orchestre Run Buttons Show Deferred Workflow Console en preservant l'ordre contractuel des etapes du domaine.
-' EN: Orchestrates Run Buttons Show Deferred Workflow Console while preserving the domain's contractual step order.
-'------------------------------------------------------------------------------
-
+' Vide la file de messages différés, ajoute éventuellement l'erreur du bouton puis ouvre une unique présentation finale encadrée, sans laisser cet état actif après la sortie.
 Private Sub RunButtons_ShowDeferredWorkflowConsole( _
     Optional ByVal extraProcName As String = "")
 
@@ -65,11 +39,7 @@ SafeExit:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Orchestre Run Buttons Add Console Error en preservant l'ordre contractuel des etapes du domaine.
-' EN: Orchestrates Run Buttons Add Console Error while preserving the domain's contractual step order.
-'------------------------------------------------------------------------------
-
+' Ajoute un message STOP adapté au bouton en échec, avec un texte particulier pour l'actualisation Gantt.
 Private Sub RunButtons_AddConsoleError( _
     ByVal consoleMessages As Collection, _
     ByVal procName As String)
@@ -91,11 +61,7 @@ Private Sub RunButtons_AddConsoleError( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Orchestre Run Buttons Show Console Error en preservant l'ordre contractuel des etapes du domaine.
-' EN: Orchestrates Run Buttons Show Console Error while preserving the domain's contractual step order.
-'------------------------------------------------------------------------------
-
+' Présente immédiatement l'erreur d'une commande dans la console commune et trace les bornes de cet affichage.
 Private Sub RunButtons_ShowConsoleError(ByVal procName As String)
 
     Dim consoleMessages As Collection
@@ -108,10 +74,7 @@ Private Sub RunButtons_ShowConsoleError(ByVal procName As String)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Lance le workflow Planning Update.
-' EN: Runs the Planning Update workflow.
-'------------------------------------------------------------------------------
+' Lance le calcul planning dans un workflow suivi et prépare le Gantt hors écran seulement si sa frise physique manque après un calcul valide. Enregistre le résultat de la commande, y compris un projet vide traité normalement.
 Public Sub Run_Planning_Update()
 
     Dim workflowStarted As Boolean
@@ -162,10 +125,7 @@ SafeExit:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Lance le workflow Forced Planning Update.
-' EN: Runs the Forced Planning Update workflow.
-'------------------------------------------------------------------------------
+' Demande explicitement un recalcul complet au moteur planning et clôt le workflow avec un reçu de succès, d'échec ou d'annulation.
 Public Sub Run_Forced_Planning_Update()
 
     Dim workflowStarted As Boolean
@@ -203,10 +163,7 @@ SafeExit:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Lance le workflow Gantt Update.
-' EN: Runs the Gantt Update workflow.
-'------------------------------------------------------------------------------
+' Revient à l'état normal avant le calcul pour éviter de conserver une ancienne comparaison Test, puis demande le rendu et l'affichage au chemin Gantt commun. En cas d'erreur métier bloquante, prépare un état vide sûr et n'engage pas le rendu normal.
 Public Sub Run_Gantt_Update()
 
     Dim wsCaller As Worksheet
@@ -231,8 +188,8 @@ Public Sub Run_Gantt_Update()
     '- This button must reset any temporary Gantt test state.
     '- Otherwise, after recalculating the planning, the Gantt can still compare
     '  against an old test render state and highlight deltas in yellow incorrectly.
-    '- The cleanup is done BEFORE Run_Calc_Engine / Refresh_Gantt.
-    '- Refresh_Gantt itself must stay generic because it is also used by the test workflow.
+    'Le nettoyage précède le calcul puis EnsureGanttForCurrentPlanning.
+    'La publication graphique passe par CommitGanttUpdate, commun aux autres parcours.
 
     GanttSimulation_ResetToNormal False
 
@@ -241,7 +198,7 @@ Public Sub Run_Gantt_Update()
     RunButtonsTrace_Checkpoint "CoreBridge", "Run_Calc_Engine returned Run_Gantt_Update"
 
     'Run_Calc_Engine_CoreBridge already displayed the real business error message.
-    'Do not launch Refresh_Gantt after a blocking calculation error.
+    'Une erreur de calcul bloquante interdit de publier un nouveau rendu Gantt.
     If CalcEngine_HasBlockingErrorsForState() Then
         RunButtonsTrace_Checkpoint "CoreBridge", "Blocking errors detected Run_Gantt_Update"
         If Planning_WBSIsEmpty() Then
@@ -294,10 +251,7 @@ SafeExit:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Lance le workflow SCurve Update.
-' EN: Runs the SCurve Update workflow.
-'------------------------------------------------------------------------------
+' Encadre l'exécution de la S-Curve et active sa feuille après retour sans annulation ; présente les erreurs remontées et renseigne le reçu de commande.
 Public Sub Run_SCurve_Update()
 
     Dim consoleMessages As Collection
@@ -353,11 +307,7 @@ ErrHandler:
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Lance le workflow Full Update.
-' EN: Runs the Full Update workflow.
-'------------------------------------------------------------------------------
+' Retire la simulation, force le calcul planning puis actualise la S-Curve ; le Gantt est affiché, différé ou rendu hors écran selon la feuille appelante. Restaure cette feuille et peut propager l'erreur à l'appelant après clôture du workflow.
 Public Sub Run_Full_Update(Optional ByVal propagateErrors As Boolean = False)
 
     Dim perfScope As clsPerfScope

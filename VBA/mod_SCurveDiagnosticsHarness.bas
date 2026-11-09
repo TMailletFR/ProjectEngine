@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_SCurveDiagnosticsHarness"
 Option Explicit
 
+' Nom et mission : mod_SCurveDiagnosticsHarness teste explicitement la transmission des diagnostics de la courbe en S.
+' Responsabilité : produire des diagnostics regroupés et simples, vérifier leur capture et leur journalisation, et contrôler la présence des jetons d'acquittement.
+' Entrées : chemins de capture et de matrice, identifiants de tâches fictifs et services de messages d'une copie de test.
+' Sorties : PASS ou FAIL, capture non interactive, matrice tabulée et trace des étapes.
+' Interactions : les producteurs de messages de la courbe en S alimentent les services communs de console, d'événements et d'acquittement.
+' Limites : hors du parcours utilisateur et réservé aux copies ; efface historique et acquittements. Vérifie des diagnostics construits, pas les courbes calculées ni la fidélité visuelle d'un graphique.
+
+
 '===============================================================================
-' MODULE : mod_SCurveDiagnosticsHarness
 ' DOMAINE / DOMAIN : Validation Harnesses
 '
 ' FR
@@ -20,10 +27,7 @@ Option Explicit
 
 Private gSCurveDiagnosticsTracePath As String
 
-'------------------------------------------------------------------------------
-' FR: Execute un smoke deterministe du service diagnostics S-Curve.
-' EN: Runs a deterministic smoke for the S-Curve diagnostics service.
-'------------------------------------------------------------------------------
+' Prépare sur une copie des blocages et avertissements fictifs de courbe en S, puis vérifie capture, journal et jetons d'acquittement. Ne lance pas le calcul des séries de la courbe.
 Public Function SCurveDiagnosticsHarness_Smoke( _
     ByVal capturePath As String, _
     ByVal matrixPath As String) As String
@@ -114,11 +118,7 @@ Fail:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat S Curve Diagnostics Harness Write Matrix et signale toute divergence au harnais.
-' EN: Verifies the S Curve Diagnostics Harness Write Matrix contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Produit le bilan tabulé des trois familles de diagnostics en combinant les observations de capture, de journal et d'acquittement.
 Private Sub SCurveDiagnosticsHarness_WriteMatrix( _
     ByVal matrixPath As String, _
     ByVal capturePath As String, _
@@ -136,11 +136,7 @@ Private Sub SCurveDiagnosticsHarness_WriteMatrix( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat S Curve Diagnostics Harness Write Matrix Row et signale toute divergence au harnais.
-' EN: Verifies the S Curve Diagnostics Harness Write Matrix Row contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Écrit une observation de diagnostic avec sa gravité, son producteur et les indicateurs de présence fournis.
 Private Sub SCurveDiagnosticsHarness_WriteMatrixRow( _
     ByVal fileNo As Integer, _
     ByVal diagnosticName As String, _
@@ -160,11 +156,7 @@ Private Sub SCurveDiagnosticsHarness_WriteMatrixRow( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat S Curve Diagnostics Harness Event Type Exists et signale toute divergence au harnais.
-' EN: Verifies the S Curve Diagnostics Harness Event Type Exists contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Vérifie qu'un type de diagnostic de courbe en S est présent dans le journal CALC_ALARM.
 Private Function SCurveDiagnosticsHarness_EventTypeExists(ByVal eventType As String) As Boolean
 
     Dim tbl As ListObject
@@ -186,11 +178,7 @@ Private Function SCurveDiagnosticsHarness_EventTypeExists(ByVal eventType As Str
 SafeExit:
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat S Curve Diagnostics Harness Capture Has Severity et signale toute divergence au harnais.
-' EN: Verifies the S Curve Diagnostics Harness Capture Has Severity contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Recherche la gravité attendue comme champ tabulé dans la capture de console du test.
 Private Function SCurveDiagnosticsHarness_CaptureHasSeverity( _
     ByVal capturePath As String, _
     ByVal severityName As String) As Boolean
@@ -200,11 +188,7 @@ Private Function SCurveDiagnosticsHarness_CaptureHasSeverity( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat S Curve Diagnostics Harness Capture Has Text et signale toute divergence au harnais.
-' EN: Verifies the S Curve Diagnostics Harness Capture Has Text contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Recherche un texte attendu ligne par ligne dans le fichier de capture, sans tenir compte de la casse.
 Private Function SCurveDiagnosticsHarness_CaptureHasText( _
     ByVal capturePath As String, _
     ByVal expectedText As String) As Boolean
@@ -231,11 +215,7 @@ SafeExit:
     Close #fileNo
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat S Curve Diagnostics Harness Assert et signale toute divergence au harnais.
-' EN: Verifies the S Curve Diagnostics Harness Assert contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Trace une assertion non satisfaite et lève une erreur pour faire échouer le test de diagnostics.
 Private Sub SCurveDiagnosticsHarness_Assert(ByVal condition As Boolean, ByVal messageText As String)
 
     If Not condition Then
@@ -245,11 +225,7 @@ Private Sub SCurveDiagnosticsHarness_Assert(ByVal condition As Boolean, ByVal me
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat S Curve Diagnostics Harness Trace et signale toute divergence au harnais.
-' EN: Verifies the S Curve Diagnostics Harness Trace contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Consigne les étapes du test avec leur heure dans le fichier de trace associé à la matrice.
 Private Sub SCurveDiagnosticsHarness_Trace(ByVal messageText As String)
 
     Dim fileNo As Integer
@@ -263,11 +239,7 @@ Private Sub SCurveDiagnosticsHarness_Trace(ByVal messageText As String)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat S Curve Diagnostics Harness Delete File et signale toute divergence au harnais.
-' EN: Verifies the S Curve Diagnostics Harness Delete File contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Retire les anciens fichiers de preuve ciblés avant de lancer une nouvelle vérification.
 Private Sub SCurveDiagnosticsHarness_DeleteFile(ByVal filePath As String)
 
     On Error Resume Next
@@ -275,11 +247,7 @@ Private Sub SCurveDiagnosticsHarness_DeleteFile(ByVal filePath As String)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat S Curve Diagnostics Harness Tsv et signale toute divergence au harnais.
-' EN: Verifies the S Curve Diagnostics Harness Tsv contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Rend les champs compatibles avec une seule ligne du bilan tabulé en neutralisant tabulations et retours de ligne.
 Private Function SCurveDiagnosticsHarness_Tsv(ByVal value As String) As String
 
     SCurveDiagnosticsHarness_Tsv = Replace(Replace(Replace(value, vbTab, " "), vbCr, "\r"), vbLf, "\n")

@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_ConstrDiagHarness"
 Option Explicit
 
+' Nom et mission : mod_ConstrDiagHarness est un outil explicite de test de la circulation des diagnostics de contraintes.
+' Responsabilité : fabriquer un blocage et un avertissement représentatifs, capturer la console et vérifier leur présence dans le journal.
+' Entrées : chemins de capture et de matrice, infrastructure de messages et historique d'une copie de test.
+' Sorties : résultat PASS ou FAIL, capture de console, matrice tabulée et trace horodatée.
+' Interactions : les constructeurs de diagnostics de contraintes alimentent la console commune et le journal d'événements ; la politique non interactive écrit la capture.
+' Limites : à exécuter uniquement sur une copie ; efface historique et acquittements et change des options de présentation. Ne teste ni le calcul complet des contraintes ni l'affichage réel d'une console à l'écran.
+
+
 '===============================================================================
-' MODULE : mod_ConstrDiagHarness
 ' DOMAINE / DOMAIN : Validation Harnesses
 '
 ' FR
@@ -20,10 +27,7 @@ Option Explicit
 
 Private gConstraintsDiagnosticsTracePath As String
 
-'------------------------------------------------------------------------------
-' FR: Execute un smoke deterministe des diagnostics Constraints.
-' EN: Runs a deterministic smoke for Constraints diagnostics.
-'------------------------------------------------------------------------------
+' Sur une copie de test, réinitialise l'historique, fabrique un blocage et un avertissement de contrainte puis contrôle leur capture et leur journalisation. Produit les fichiers de preuve sans exercer le calcul planning complet.
 Public Function ConstraintsDiagnosticsHarness_Smoke( _
     ByVal capturePath As String, _
     ByVal matrixPath As String) As String
@@ -139,11 +143,7 @@ Fail:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Constraints Diagnostics Harness Write Matrix et signale toute divergence au harnais.
-' EN: Verifies the Constraints Diagnostics Harness Write Matrix contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Écrit le bilan des diagnostics de test en rapprochant présence dans la capture, présence dans le journal et indice d'acquittement.
 Private Sub ConstraintsDiagnosticsHarness_WriteMatrix( _
     ByVal matrixPath As String, _
     ByVal capturePath As String)
@@ -159,11 +159,7 @@ Private Sub ConstraintsDiagnosticsHarness_WriteMatrix( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Constraints Diagnostics Harness Write Matrix Row et signale toute divergence au harnais.
-' EN: Verifies the Constraints Diagnostics Harness Write Matrix Row contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Écrit une ligne tabulée du bilan avec le producteur, la gravité et les trois observations fournies par le banc de test.
 Private Sub ConstraintsDiagnosticsHarness_WriteMatrixRow( _
     ByVal fileNo As Integer, _
     ByVal diagnosticName As String, _
@@ -183,11 +179,7 @@ Private Sub ConstraintsDiagnosticsHarness_WriteMatrixRow( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Constraints Diagnostics Harness Event Type Exists et signale toute divergence au harnais.
-' EN: Verifies the Constraints Diagnostics Harness Event Type Exists contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Recherche un type d'événement dans CALC_ALARM pour confirmer que le diagnostic de test a été journalisé.
 Private Function ConstraintsDiagnosticsHarness_EventTypeExists(ByVal eventType As String) As Boolean
 
     Dim tbl As ListObject
@@ -209,11 +201,7 @@ Private Function ConstraintsDiagnosticsHarness_EventTypeExists(ByVal eventType A
 SafeExit:
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Constraints Diagnostics Harness Capture Has Severity et signale toute divergence au harnais.
-' EN: Verifies the Constraints Diagnostics Harness Capture Has Severity contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Cherche une gravité délimitée par des tabulations dans le fichier capturé, sans inspecter une fenêtre de console.
 Private Function ConstraintsDiagnosticsHarness_CaptureHasSeverity( _
     ByVal capturePath As String, _
     ByVal severityName As String) As Boolean
@@ -223,11 +211,7 @@ Private Function ConstraintsDiagnosticsHarness_CaptureHasSeverity( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Constraints Diagnostics Harness Capture Has Text et signale toute divergence au harnais.
-' EN: Verifies the Constraints Diagnostics Harness Capture Has Text contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Parcourt la capture texte pour y rechercher un fragment attendu, sans distinction de casse.
 Private Function ConstraintsDiagnosticsHarness_CaptureHasText( _
     ByVal capturePath As String, _
     ByVal expectedText As String) As Boolean
@@ -254,11 +238,7 @@ SafeExit:
     Close #fileNo
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Constraints Diagnostics Harness Assert et signale toute divergence au harnais.
-' EN: Verifies the Constraints Diagnostics Harness Assert contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Enregistre le contrôle en échec puis lève une erreur afin que le test global ne soit pas déclaré réussi.
 Private Sub ConstraintsDiagnosticsHarness_Assert(ByVal condition As Boolean, ByVal messageText As String)
 
     If Not condition Then
@@ -268,11 +248,7 @@ Private Sub ConstraintsDiagnosticsHarness_Assert(ByVal condition As Boolean, ByV
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Constraints Diagnostics Harness Trace et signale toute divergence au harnais.
-' EN: Verifies the Constraints Diagnostics Harness Trace contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Ajoute une étape horodatée au fichier de trace du test, sans interrompre celui-ci si l'écriture de trace échoue.
 Private Sub ConstraintsDiagnosticsHarness_Trace(ByVal messageText As String)
 
     Dim fileNo As Integer
@@ -286,11 +262,7 @@ Private Sub ConstraintsDiagnosticsHarness_Trace(ByVal messageText As String)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Constraints Diagnostics Harness Delete File et signale toute divergence au harnais.
-' EN: Verifies the Constraints Diagnostics Harness Delete File contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Supprime un ancien fichier de preuve ciblé avant le test pour éviter de relire des résultats d'une exécution précédente.
 Private Sub ConstraintsDiagnosticsHarness_DeleteFile(ByVal filePath As String)
 
     On Error Resume Next
@@ -298,11 +270,7 @@ Private Sub ConstraintsDiagnosticsHarness_DeleteFile(ByVal filePath As String)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Constraints Diagnostics Harness Tsv et signale toute divergence au harnais.
-' EN: Verifies the Constraints Diagnostics Harness Tsv contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Protège les champs du bilan tabulé en remplaçant les tabulations et en représentant les retours de ligne par du texte.
 Private Function ConstraintsDiagnosticsHarness_Tsv(ByVal value As String) As String
 
     ConstraintsDiagnosticsHarness_Tsv = Replace(Replace(Replace(value, vbTab, " "), vbCr, "\r"), vbLf, "\n")

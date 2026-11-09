@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_DeterministicDigest"
 Option Explicit
 
+' Nom et mission : mod_DeterministicDigest calcule une empreinte SHA-256 stable d'un texte VBA.
+' Responsabilité : appeler Windows CNG avec les octets UTF-16LE natifs de la chaîne, vérifier le contrat du fournisseur et libérer les ressources natives ouvertes.
+' Entrées : chaîne VBA dont les octets exacts doivent déterminer l'identité.
+' Sorties : empreinte hexadécimale de 64 caractères en majuscules ou erreur explicitant l'appel natif en échec.
+' Interactions : les identités d'événements utilisent ce service ; bcrypt.dll réalise le hachage et le catalogue fournit les diagnostics.
+' Limites : dépend de Windows ; ne normalise ni casse, ni espaces, ni langue du texte et ne chiffre pas son contenu.
+
+
 '===============================================================================
-' MODULE : mod_DeterministicDigest
 ' DOMAINE / DOMAIN : Deterministic hashing
 '
 ' FR
@@ -70,6 +77,8 @@ Private Const BCRYPT_SHA256_ALGORITHM As String = "SHA256"
 Private Const BCRYPT_OBJECT_LENGTH As String = "ObjectLength"
 Private Const BCRYPT_HASH_LENGTH As String = "HashDigestLength"
 
+
+' Calcule le SHA-256 des octets UTF-16LE exacts du texte avec Windows CNG et restitue son hexadécimal en majuscules. Vérifie la longueur attendue du résultat et libère les handles même si une étape échoue.
 Public Function DeterministicDigest_SHA256Hex(ByVal textValue As String) As String
 
 #If VBA7 Then
@@ -153,6 +162,8 @@ ErrHandler:
 
 End Function
 
+
+' Convertit un statut CNG non nul en erreur VBA précisant l'opération native pour empêcher la poursuite d'un calcul d'empreinte incomplet.
 Private Sub DeterministicDigest_RequireSuccess( _
     ByVal status As Long, _
     ByVal operationName As String)

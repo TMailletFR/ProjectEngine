@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_WBSWriteGuardHarness"
 Option Explicit
 
+' Nom et mission : mod_WBSWriteGuardHarness teste explicitement les autorisations d'écriture dans les colonnes protégées de la WBS.
+' Responsabilité : vérifie ouverture, imbrication, ordre de fermeture et nettoyage des autorisations, y compris les échecs des producteurs réels.
+' Entrées : copie de test renseignée du classeur et chemin de sortie du rapport.
+' Sorties : résultat PASS ou FAIL, matrice de contrôles, traces et messages exportés.
+' Interactions : sollicite WBSWriteGuard, les événements WBS, les écritures calculées et analytiques ainsi que les mises à jour forcées.
+' Limites : outil de test hors fonctionnement normal ; à lancer uniquement sur copie car il protège la feuille, renomme temporairement des colonnes et exécute de véritables écritures.
+
+
 '===============================================================================
-' MODULE : mod_WBSWriteGuardHarness
 ' DOMAINE / DOMAIN : Validation Harnesses
 '
 ' FR
@@ -20,10 +27,7 @@ Option Explicit
 
 Private gWBSGuardHarnessTracePath As String
 
-'------------------------------------------------------------------------------
-' FR: Caracterise le cycle de vie du guard WBS sur une copie temporaire.
-' EN: Characterizes the WBS write guard lifecycle on a temporary workbook copy.
-'------------------------------------------------------------------------------
+' Exécute sur une copie de test la campagne des autorisations WBS, des producteurs et de leurs erreurs, puis écrit les preuves ; nettoie les anciens fichiers de cette campagne avant de commencer.
 Public Function WBSWriteGuardHarness_Smoke(ByVal matrixPath As String) As String
 
     Dim wsWBS As Worksheet
@@ -128,11 +132,7 @@ Fail:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat WBS Write Guard Harness Test Primitive Lifecycle et signale toute divergence au harnais.
-' EN: Verifies the WBS Write Guard Harness Test Primitive Lifecycle contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Vérifie qu'une autorisation simple active seulement les colonnes prévues et disparaît à sa fermeture.
 Private Sub WBSWriteGuardHarness_TestPrimitiveLifecycle()
 
     WBSWriteGuardHarness_Reset
@@ -148,11 +148,7 @@ Private Sub WBSWriteGuardHarness_TestPrimitiveLifecycle()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat WBS Write Guard Harness Test Writer Error Paths et signale toute divergence au harnais.
-' EN: Verifies the WBS Write Guard Harness Test Writer Error Paths contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Protège temporairement la WBS pour provoquer des échecs d'écriture et vérifie que les producteurs libèrent leurs autorisations, puis retire la protection.
 Private Function WBSWriteGuardHarness_TestWriterErrorPaths( _
     ByVal wsWBS As Worksheet, _
     ByVal tblWBS As ListObject, _
@@ -206,11 +202,7 @@ Fail:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat WBS Write Guard Harness Invoke Critical Path Expect Error et signale toute divergence au harnais.
-' EN: Verifies the WBS Write Guard Harness Invoke Critical Path Expect Error contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Appelle l'écriture du chemin critique REX en capturant l'erreur attendue du test sur feuille protégée.
 Private Function WBSWriteGuardHarness_InvokeCriticalPathExpectError() As Boolean
 
     On Error GoTo ExpectedError
@@ -223,11 +215,7 @@ ExpectedError:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat WBS Write Guard Harness Test Nested Lifecycle et signale toute divergence au harnais.
-' EN: Verifies the WBS Write Guard Harness Test Nested Lifecycle contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Vérifie qu'une autorisation imbriquée remplace temporairement les droits externes puis les restaure exactement à sa fermeture.
 Private Sub WBSWriteGuardHarness_TestNestedLifecycle()
 
     WBSWriteGuardHarness_Reset
@@ -250,11 +238,7 @@ Private Sub WBSWriteGuardHarness_TestNestedLifecycle()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat WBS Write Guard Harness Test Token Ownership et signale toute divergence au harnais.
-' EN: Verifies the WBS Write Guard Harness Test Token Ownership contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Vérifie qu'un jeton externe ne peut pas fermer l'autorisation interne et que le refus conserve la pile des propriétaires.
 Private Sub WBSWriteGuardHarness_TestTokenOwnership()
 
     Dim outerToken As Long
@@ -285,11 +269,7 @@ Private Sub WBSWriteGuardHarness_TestTokenOwnership()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat WBS Write Guard Harness Test Error Cleanup et signale toute divergence au harnais.
-' EN: Verifies the WBS Write Guard Harness Test Error Cleanup contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Contrôle qu'une erreur volontaire dans une autorisation équilibrée ne laisse aucun droit actif après sa sortie.
 Private Sub WBSWriteGuardHarness_TestErrorCleanup()
 
     WBSWriteGuardHarness_Reset
@@ -300,11 +280,7 @@ Private Sub WBSWriteGuardHarness_TestErrorCleanup()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat WBS Write Guard Harness Raise Inside Balanced Scope et signale toute divergence au harnais.
-' EN: Verifies the WBS Write Guard Harness Raise Inside Balanced Scope contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Provoque une erreur de test après ouverture d'une autorisation et la referme dans la sortie d'erreur.
 Private Function WBSWriteGuardHarness_RaiseInsideBalancedScope() As Boolean
 
     Dim scopeStarted As Boolean
@@ -327,11 +303,7 @@ ExpectedError:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat WBS Write Guard Harness Test Worksheet Event et signale toute divergence au harnais.
-' EN: Verifies the WBS Write Guard Harness Test Worksheet Event contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Appelle directement le gestionnaire WBS pour comparer une écriture autorisée à une écriture sans autorisation ; ne simule pas toute une interaction Excel utilisateur.
 Private Sub WBSWriteGuardHarness_TestWorksheetEvent( _
     ByVal wsWBS As Worksheet, _
     ByVal tblWBS As ListObject)
@@ -358,11 +330,7 @@ Private Sub WBSWriteGuardHarness_TestWorksheetEvent( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat WBS Write Guard Harness Test Balanced Writers et signale toute divergence au harnais.
-' EN: Verifies the WBS Write Guard Harness Test Balanced Writers contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Exécute les écritures partielles, formules, analytics et écarts sur la copie de test et contrôle l'absence d'autorisation résiduelle après chacune.
 Private Sub WBSWriteGuardHarness_TestBalancedWriters( _
     ByVal tblWBS As ListObject, _
     ByVal messages As Collection)
@@ -397,11 +365,7 @@ Private Sub WBSWriteGuardHarness_TestBalancedWriters( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat WBS Write Guard Harness Characterize Full Writer Leak et signale toute divergence au harnais.
-' EN: Verifies the WBS Write Guard Harness Characterize Full Writer Leak contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Exécute l'écriture complète des résultats et retourne le propriétaire d'une éventuelle autorisation restée active.
 Private Function WBSWriteGuardHarness_CharacterizeFullWriterLeak() As String
 
     WBSWriteGuardHarness_Reset
@@ -415,11 +379,7 @@ Private Function WBSWriteGuardHarness_CharacterizeFullWriterLeak() As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat WBS Write Guard Harness Characterize Partial Pre Begin Error et signale toute divergence au harnais.
-' EN: Verifies the WBS Write Guard Harness Characterize Partial Pre Begin Error contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Renomme temporairement une colonne pour faire échouer l'écriture partielle avant son autorisation et vérifier que celle de l'appelant reste intacte.
 Private Function WBSWriteGuardHarness_CharacterizePartialPreBeginError( _
     ByVal tblWBS As ListObject) As String
 
@@ -463,11 +423,7 @@ Fail:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat WBS Write Guard Harness Characterize Runtime Leak et signale toute divergence au harnais.
-' EN: Verifies the WBS Write Guard Harness Characterize Runtime Leak contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Exécute une mise à jour forcée réelle sur la copie de test et observe l'état final des autorisations WBS.
 Private Function WBSWriteGuardHarness_CharacterizeRuntimeLeak() As String
 
     WBSWriteGuardHarness_Reset
@@ -481,11 +437,7 @@ Private Function WBSWriteGuardHarness_CharacterizeRuntimeLeak() As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat WBS Write Guard Harness Characterize Scenario Fork Nesting et signale toute divergence au harnais.
-' EN: Verifies the WBS Write Guard Harness Characterize Scenario Fork Nesting contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Encadre une mise à jour forcée par l'autorisation utilisée pour une copie de scénario et vérifie sa restauration avant fermeture par son propre jeton.
 Private Function WBSWriteGuardHarness_CharacterizeScenarioForkNesting() As String
 
     Dim parentToken As Long
@@ -510,11 +462,7 @@ Private Function WBSWriteGuardHarness_CharacterizeScenarioForkNesting() As Strin
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat WBS Write Guard Harness Characterize Analytics Pre Begin Error et signale toute divergence au harnais.
-' EN: Verifies the WBS Write Guard Harness Characterize Analytics Pre Begin Error contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Masque temporairement la colonne ID pour provoquer un échec précoce de l'écriture analytique et contrôler la préservation de l'autorisation parente.
 Private Function WBSWriteGuardHarness_CharacterizeAnalyticsPreBeginError( _
     ByVal tblWBS As ListObject) As String
 
@@ -560,11 +508,7 @@ Fail:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat WBS Write Guard Harness Write Matrix et signale toute divergence au harnais.
-' EN: Verifies the WBS Write Guard Harness Write Matrix contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Écrit la matrice des contrôles et observations après les assertions de campagne ; ne constitue pas un test indépendant supplémentaire.
 Private Sub WBSWriteGuardHarness_WriteMatrix( _
     ByVal matrixPath As String, _
     ByVal fullWriterLeakSource As String, _
@@ -605,11 +549,7 @@ Private Sub WBSWriteGuardHarness_WriteMatrix( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat WBS Write Guard Harness Reset et signale toute divergence au harnais.
-' EN: Verifies the WBS Write Guard Harness Reset contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Dépile les autorisations restantes pour isoler les cas de test, avec arrêt si plus de trente-deux fermetures sont nécessaires.
 Private Sub WBSWriteGuardHarness_Reset()
 
     Dim safetyCount As Long
@@ -625,11 +565,7 @@ Private Sub WBSWriteGuardHarness_Reset()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat WBS Write Guard Harness Assert et signale toute divergence au harnais.
-' EN: Verifies the WBS Write Guard Harness Assert contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Interrompt la campagne en cas de condition non respectée et inscrit le contrôle en échec dans la trace.
 Private Sub WBSWriteGuardHarness_Assert(ByVal condition As Boolean, ByVal messageText As String)
 
     If Not condition Then
@@ -639,11 +575,7 @@ Private Sub WBSWriteGuardHarness_Assert(ByVal condition As Boolean, ByVal messag
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat WBS Write Guard Harness Trace et signale toute divergence au harnais.
-' EN: Verifies the WBS Write Guard Harness Trace contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Ajoute une étape horodatée au fichier de diagnostic de la campagne si un chemin a été défini.
 Private Sub WBSWriteGuardHarness_Trace(ByVal messageText As String)
 
     Dim fileNo As Integer
@@ -657,11 +589,7 @@ Private Sub WBSWriteGuardHarness_Trace(ByVal messageText As String)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat WBS Write Guard Harness Delete File et signale toute divergence au harnais.
-' EN: Verifies the WBS Write Guard Harness Delete File contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Supprime un ancien fichier de preuve désigné par le harnais avant une nouvelle campagne, sans traiter d'autre chemin.
 Private Sub WBSWriteGuardHarness_DeleteFile(ByVal filePath As String)
 
     On Error Resume Next

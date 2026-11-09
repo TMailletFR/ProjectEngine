@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_CanonicalIdentityHarness"
 Option Explicit
 
+' Nom et mission : mod_CanonicalIdentityHarness vérifie explicitement les contrats des correspondances d'identité utilisées dans le planning.
+' Responsabilité : compare les index canoniques aux données WBS et CALC et contrôle certains comportements de lecture et de refus d'écriture.
+' Entrées : tables WBS et CALC d'une copie de test, schéma visible et projections fournies par CanonicalIdentity.
+' Sorties : verdict PASS ou FAIL et trace dans le dossier temporaire Windows.
+' Interactions : CanonicalIdentity construit les index ; VisibleTableSchema fournit les positions attendues des colonnes ; Utils normalise les WBS.
+' Limites : outil de validation hors usage normal, à exécuter sur copie ; vérifie les cas observés et le refus de Add, pas l'ensemble des possibilités de mutation ni l'exactitude du planning.
+
+
 '===============================================================================
-' MODULE : mod_CanonicalIdentityHarness
 ' DOMAINE / DOMAIN : Validation Harnesses
 '
 ' FR
@@ -25,10 +32,7 @@ Private Const HARNESS_WBS_TABLE As String = "tbl_WBS"
 Private Const HARNESS_CALC_SHEET As String = "CALC"
 Private Const HARNESS_CALC_TABLE As String = "tbl_CALC"
 
-'------------------------------------------------------------------------------
-' FR: Prouve la parite, l'immuabilite et les politiques du Canonical Identity Index.
-' EN: Proves Canonical Identity Index parity, immutability, and indexing policies.
-'------------------------------------------------------------------------------
+' Compare les index de colonnes, WBS, logique et lignes aux tables sources, puis teste le refus d'ajout et la lecture d'une clé absente sans mutation. Rend le verdict de ces seuls contrats et trace leur progression.
 Public Function CanonicalIdentityHarness_Smoke() As String
 
     Dim tblWBS As ListObject
@@ -128,11 +132,7 @@ Fail:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Canonical Identity Harness Assert Maps Equal et signale toute divergence au harnais.
-' EN: Verifies the Canonical Identity Harness Assert Maps Equal contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Exige le même nombre de clés et les mêmes valeurs textuelles entre une correspondance attendue et celle produite.
 Private Sub CanonicalIdentityHarness_AssertMapsEqual( _
     ByVal expected As Object, _
     ByVal actual As Object, _
@@ -149,11 +149,7 @@ Private Sub CanonicalIdentityHarness_AssertMapsEqual( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Canonical Identity Harness Assert Missing Key Read et signale toute divergence au harnais.
-' EN: Verifies the Canonical Identity Harness Assert Missing Key Read contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Vérifie que lire une clé inconnue renvoie Empty sans créer la clé ni modifier le nombre d'entrées.
 Private Sub CanonicalIdentityHarness_AssertMissingKeyRead( _
     ByVal candidate As Object, _
     ByVal contractName As String)
@@ -170,11 +166,7 @@ Private Sub CanonicalIdentityHarness_AssertMissingKeyRead( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Canonical Identity Harness Trace et signale toute divergence au harnais.
-' EN: Verifies the Canonical Identity Harness Trace contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Ajoute une étape horodatée au journal temporaire de l'outil, sans bloquer le contrôle si la trace échoue.
 Private Sub CanonicalIdentityHarness_Trace(ByVal message As String)
 
     Dim fileNumber As Integer
@@ -190,11 +182,7 @@ Private Sub CanonicalIdentityHarness_Trace(ByVal message As String)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Canonical Identity Harness Assert Read Only et signale toute divergence au harnais.
-' EN: Verifies the Canonical Identity Harness Assert Read Only contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Tente un ajout volontaire et exige qu'il soit refusé sans laisser la clé de test dans l'index.
 Private Sub CanonicalIdentityHarness_AssertReadOnly( _
     ByVal candidate As Object, _
     ByVal contractName As String)
@@ -212,11 +200,7 @@ Private Sub CanonicalIdentityHarness_AssertReadOnly( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Canonical Identity Harness Assert et signale toute divergence au harnais.
-' EN: Verifies the Canonical Identity Harness Assert contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Interrompt le harnais avec le nom du contrat lorsque son attente n'est pas respectée.
 Private Sub CanonicalIdentityHarness_Assert(ByVal condition As Boolean, ByVal contractName As String)
 
     If Not condition Then Err.Raise vbObjectError + 3280, "CanonicalIdentityHarness", contractName

@@ -1,27 +1,15 @@
 Attribute VB_Name = "mod_MessageEngineHarness"
 Option Explicit
 
-'===============================================================================
-' MODULE : mod_MessageEngineHarness
-' DOMAINE / DOMAIN : Validation Harnesses
-'
-' FR
-' Harnais de preuve du contrat Message Engine sur des copies de test.
-' N'appartient a aucun workflow produit et ne doit pas etre appele en usage normal.
-'
-' EN
-' Proof harness for the Message Engine contract on test copies.
-' Is not production workflow code and must not run during normal use.
-'
-' CONTRATS / CONTRACTS : MessageEngineHarness_Smoke
-' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : Aucun / None
-'===============================================================================
+' Nom et mission : mod_MessageEngineHarness est un banc de test explicite du tri, de l'affichage logique et de l'acquittement des messages planning.
+' Responsabilité : construire des messages fictifs et vérifier leur ordre, leur regroupement, leur masquage et leur passage vers le journal.
+' Entrées : chemin de capture et infrastructure de messages disponible sur une copie de test.
+' Sorties : assertions, capture non interactive, entrées d'historique et résultat PASS ou erreur de test.
+' Interactions : MessageEngine prépare les listes ; les services d'acquittement filtrent les avertissements ; la politique de console produit la capture.
+' Limites : réservé aux copies, hors du parcours utilisateur ; efface l'historique et les acquittements et modifie l'option des messages informatifs. Une capture ne prouve pas l'aspect visuel de la console.
 
 
-'------------------------------------------------------------------------------
-' FR: Execute un smoke deterministe du contrat MessageEngine / EventHistory.
-' EN: Runs a deterministic smoke for the MessageEngine / EventHistory contract.
-'------------------------------------------------------------------------------
+' Sur une copie, teste l'ordre STOP, WARNING, INFO, le regroupement des blocages, le masquage après acquittement et l'option des informations. Vérifie ensuite le nombre de messages capturés et l'augmentation de l'historique.
 Public Function MessageEngineHarness_Smoke(ByVal capturePath As String) As String
 
     Dim messages As Collection
@@ -97,22 +85,14 @@ Fail:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Message Engine Harness Assert et signale toute divergence au harnais.
-' EN: Verifies the Message Engine Harness Assert contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Interrompt le banc de test par une erreur identifiable dès qu'une observation ne respecte pas l'attente.
 Private Sub MessageEngineHarness_Assert(ByVal condition As Boolean, ByVal messageText As String)
 
     If Not condition Then Err.Raise vbObjectError + 9316, "MessageEngineHarness", messageText
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Message Engine Harness Table Row Count et signale toute divergence au harnais.
-' EN: Verifies the Message Engine Harness Table Row Count contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Compte les lignes physiques d'une table de preuve, en renvoyant zéro si elle est vide ou ne peut pas être lue.
 Private Function MessageEngineHarness_TableRowCount( _
     ByVal sheetName As String, _
     ByVal tableName As String) As Long

@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_Settings"
 Option Explicit
 
+' Nom et mission : mod_Settings centralise les préférences du classeur et construit la page SETTINGS.
+' Responsabilité : conserve les langues par domaine, le filtre des messages informatifs, le format des dates, la progression du tutoriel et le vocabulaire Finance.
+' Entrées : valeurs stockées dans les colonnes masquées de SETTINGS, commandes des interrupteurs et réglages reçus pendant une migration.
+' Sorties : préférences enregistrées, contrôles visuels actualisés et demandes de traduction ou de formatage adressées aux domaines concernés.
+' Interactions : VisibleHeaders adapte les en-têtes ; chaque domaine applique sa langue ; TextCatalog fournit les textes et Finance sa présentation.
+' Limites : ne calcule pas le planning ; les changements de langue et de dates prévoient une tentative de restauration en cas d'échec, sans rendre toutes les autres opérations transactionnelles.
+
+
 '===============================================================================
-' MODULE : mod_Settings
 ' DOMAINE / DOMAIN : Settings / Language
 '
 ' FR
@@ -72,10 +79,7 @@ Private Const MODULE_CONSTRAINTS As String = "CONSTRAINTS"
 Private Const MODULE_EVENT As String = "EVENT"
 Private Const MODULE_FINANCE As String = "FINANCE"
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Initialize dans le contexte settings and language.
-' EN: Updates Settings Initialize in the settings and language context.
-'------------------------------------------------------------------------------
+' Crée ou retrouve SETTINGS et reconstruit son panneau de réglages, en rétablissant ensuite les événements et l'affichage Excel.
 Public Sub Settings_Initialize()
 
     Dim ws As Worksheet
@@ -98,10 +102,7 @@ SafeExit:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Hydrate Runtime State dans le contexte settings and language.
-' EN: Updates Settings Hydrate Runtime State in the settings and language context.
-'------------------------------------------------------------------------------
+' Recharge les langues des domaines et le filtre INFO en mémoire à partir des préférences enregistrées, sans reconstruire leurs vues.
 Public Sub Settings_HydrateRuntimeState()
 
     EventHistory_SetShowInfo Settings_GetInfoEnabled()
@@ -115,6 +116,8 @@ Public Sub Settings_HydrateRuntimeState()
 End Sub
 
 ' Retire only the legacy UI now owned by the Ribbon.
+
+' Retire de SETTINGS l'ancien bouton de migration lorsqu'il est encore présent.
 Public Sub Settings_RemoveLegacyMigrationCommand()
     Dim ws As Worksheet, i As Long
     Set ws = ThisWorkbook.Worksheets(SETTINGS_SHEET)
@@ -127,6 +130,8 @@ Public Sub Settings_RemoveLegacyMigrationCommand()
 End Sub
 
 ' This owner alone knows the persisted Settings layout, including legacy V1.
+
+' Lit et valide les réglages d'un classeur source pour la migration. Reconstitue les valeurs absentes, notamment depuis les anciens interrupteurs du journal, et indique les valeurs par défaut utilisées.
 Public Function Settings_MigrationSnapshot(ByVal source As Workbook) As Object
     Dim result As Object, ws As Worksheet, candidate As Worksheet
     Dim values(1 To 10, 1 To 1) As Variant, raw As Variant
@@ -204,6 +209,8 @@ Public Function Settings_MigrationSnapshot(ByVal source As Workbook) As Object
     Set Settings_MigrationSnapshot = result
 End Function
 
+
+' Applique les réglages migrés aux en-têtes, au stockage et aux domaines linguistiques concernés. Libère les dérogations temporaires de langue même si l'application échoue.
 Public Sub Settings_ApplyMigrationSnapshot(ByVal values As Variant)
     Dim owners As Variant, owner As Variant, headers As Object, ws As Worksheet
     Dim Index As Long, language As String, errorNumber As Long, errorSource As String, description As String
@@ -233,10 +240,8 @@ Failed:
     Schema_ClearPhysicalHeaderLanguageOverrides
     Err.Raise errorNumber, errorSource, description
 End Sub
-'------------------------------------------------------------------------------
-' FR: Retourne la langue persistante d'un owner sans modifier le workbook.
-' EN: Returns an owner's persisted language without mutating the workbook.
-'------------------------------------------------------------------------------
+
+' Lit la langue enregistrée pour un domaine dans le classeur demandé, avec la langue globale comme recours puis l'anglais si la lecture échoue.
 Public Function Settings_GetOwnerLanguage(ByVal ownerKey As String, Optional ByVal wb As Workbook) As String
 
     Dim ws As Worksheet
@@ -265,6 +270,8 @@ End Function
 ' Returns the persisted presentation language used by SETTINGS and, later, the
 ' workbook Ribbon. It does not replace any functional owner's language.
 '------------------------------------------------------------------------------
+
+' Fournit la langue globale d'affichage de SETTINGS, ou l'anglais si le stockage ne peut pas être lu.
 Public Function Settings_GetGlobalDisplayLanguage() As String
 
     Dim ws As Worksheet
@@ -280,10 +287,7 @@ UseFallback:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne le reglage Info persiste sans modifier le workbook.
-' EN: Returns the persisted Info setting without mutating the workbook.
-'------------------------------------------------------------------------------
+' Indique si les messages informatifs sont autorisés ; une erreur de lecture laisse ces messages activés.
 Public Function Settings_GetInfoEnabled() As Boolean
 
     Dim ws As Worksheet
@@ -298,10 +302,7 @@ UseFallback:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Migre explicitement le stockage de langue vers le schema V2.
-' EN: Explicitly migrates language storage to the V2 schema.
-'------------------------------------------------------------------------------
+' Complète la langue des contraintes si nécessaire, marque le stockage en version V2 et masque ses colonnes techniques.
 Public Sub Settings_MigrateLanguageStorageV2()
 
     Dim ws As Worksheet
@@ -318,10 +319,7 @@ Public Sub Settings_MigrateLanguageStorageV2()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Toggle Info Messages dans le contexte settings and language.
-' EN: Updates Settings Toggle Info Messages in the settings and language context.
-'------------------------------------------------------------------------------
+' Inverse le filtre INFO enregistré, le transmet au journal puis actualise sa vue et l'interrupteur SETTINGS.
 Public Sub Settings_ToggleInfoMessages()
 
     Dim ws As Worksheet
@@ -339,10 +337,7 @@ Public Sub Settings_ToggleInfoMessages()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Toggle Global Language dans le contexte settings and language.
-' EN: Updates Settings Toggle Global Language in the settings and language context.
-'------------------------------------------------------------------------------
+' Bascule le choix global français/anglais et le propage aux domaines si le mode global est actif. Actualise aussi Finance et les libellés du ruban.
 Public Sub Settings_ToggleGlobalLanguage()
 
     Dim ws As Worksheet
@@ -365,6 +360,8 @@ Public Sub Settings_ToggleGlobalLanguage()
 
 End Sub
 
+
+' Applique explicitement une langue globale valide à tous les domaines lorsque les écritures sont autorisées. Renvoie vrai après l'application et laisse remonter un échec de traduction.
 Public Function Settings_SelectGlobalLanguage(ByVal languageCode As String) As Boolean
     Dim ws As Worksheet
     languageCode = UCase$(Trim$(languageCode))
@@ -378,10 +375,7 @@ Public Function Settings_SelectGlobalLanguage(ByVal languageCode As String) As B
     Settings_SelectGlobalLanguage = True
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Toggle Global Activated dans le contexte settings and language.
-' EN: Updates Settings Toggle Global Activated in the settings and language context.
-'------------------------------------------------------------------------------
+' Active l'alignement des domaines sur la langue globale ou le désactive sans changer leurs langues actuelles.
 Public Sub Settings_ToggleGlobalActivated()
 
     Dim ws As Worksheet
@@ -401,63 +395,44 @@ Public Sub Settings_ToggleGlobalActivated()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Toggle Dashboard Language dans le contexte settings and language.
-' EN: Updates Settings Toggle Dashboard Language in the settings and language context.
-'------------------------------------------------------------------------------
+' Transmet le clic du réglage Dashboard au mécanisme commun de changement de langue par domaine.
 Public Sub Settings_ToggleDashboardLanguage()
     Settings_ToggleModuleLanguage MODULE_DASHBOARD
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Toggle Gantt Language dans le contexte settings and language.
-' EN: Updates Settings Toggle Gantt Language in the settings and language context.
-'------------------------------------------------------------------------------
+' Demande au mécanisme commun de basculer la langue du Gantt.
 Public Sub Settings_ToggleGanttLanguage()
     Settings_ToggleModuleLanguage MODULE_GANTT
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Toggle SCurve Language dans le contexte settings and language.
-' EN: Updates Settings Toggle SCurve Language in the settings and language context.
-'------------------------------------------------------------------------------
+' Déclenche la bascule linguistique de la S-Curve par le traitement partagé des réglages.
 Public Sub Settings_ToggleSCurveLanguage()
     Settings_ToggleModuleLanguage MODULE_SCURVE
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Toggle WBSLanguage dans le contexte settings and language.
-' EN: Updates Settings Toggle WBSLanguage in the settings and language context.
-'------------------------------------------------------------------------------
+' Fait passer la WBS dans l'autre langue au moyen du changement de domaine commun.
 Public Sub Settings_ToggleWBSLanguage()
     Settings_ToggleModuleLanguage MODULE_WBS
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Bascule la langue de l'owner Constraints depuis SETTINGS.
-' EN: Toggles the Constraints owner language from SETTINGS.
-'------------------------------------------------------------------------------
+' Raccorde l'interrupteur des contraintes au changement de langue commun.
 Public Sub Settings_ToggleConstraintsLanguage()
     Settings_ToggleModuleLanguage MODULE_CONSTRAINTS
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Toggle Event History Language dans le contexte settings and language.
-' EN: Updates Settings Toggle Event History Language in the settings and language context.
-'------------------------------------------------------------------------------
+' Demande la traduction du journal par le traitement commun des langues de domaine.
 Public Sub Settings_ToggleEventHistoryLanguage()
     Settings_ToggleModuleLanguage MODULE_EVENT
 End Sub
 
+
+' Bascule la langue Finance par le traitement partagé et demande au ruban de relire ses libellés.
 Public Sub Settings_ToggleFinanceLanguage()
     Settings_ToggleModuleLanguage MODULE_FINANCE
     Ribbon_InvalidateLanguage
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne le mode d'affichage des dates sans modifier le stockage.
-' EN: Returns the date display mode without mutating persisted storage.
-'------------------------------------------------------------------------------
+' Lit le mode de présentation des dates ; une valeur inconnue ou une erreur de lecture conduit au format jour/mois/année.
 Public Function Settings_GetDateDisplayMode() As String
 
     Dim ws As Worksheet
@@ -473,37 +448,25 @@ UseFallback:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne le format invariant de date visible selectionne.
-' EN: Returns the selected invariant visible date format.
-'------------------------------------------------------------------------------
+' Fournit le format numérique Excel des dates correspondant au mode enregistré.
 Public Function Settings_GetDateNumberFormat() As String
     Settings_GetDateNumberFormat = _
         Settings_DateNumberFormatForMode(Settings_GetDateDisplayMode())
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne le format invariant de date et heure visible selectionne.
-' EN: Returns the selected invariant visible date-time format.
-'------------------------------------------------------------------------------
+' Ajoute la présentation de l'heure au format de date choisi pour les horodatages.
 Public Function Settings_GetDateTimeNumberFormat() As String
     Settings_GetDateTimeNumberFormat = _
         Settings_DateTimeNumberFormatForMode(Settings_GetDateDisplayMode())
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne le format invariant compact utilise par les axes visibles.
-' EN: Returns the invariant compact format used by visible date axes.
-'------------------------------------------------------------------------------
+' Fournit la variante courte du format de date, utilisée notamment sur les axes du Dashboard.
 Public Function Settings_GetCompactDateNumberFormat() As String
     Settings_GetCompactDateNumberFormat = _
         Settings_CompactDateNumberFormatForMode(Settings_GetDateDisplayMode())
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Fait avancer le selecteur partage DMY, MDY, ISO.
-' EN: Advances the shared DMY, MDY, ISO selector.
-'------------------------------------------------------------------------------
+' Fait défiler les modes jour/mois/année, mois/jour/année et ISO, puis délègue leur application contrôlée.
 Public Sub Settings_ToggleDateDisplayMode()
 
     Dim requestedMode As String
@@ -521,10 +484,7 @@ Public Sub Settings_ToggleDateDisplayMode()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Toggle Module Language dans le contexte settings and language.
-' EN: Updates Settings Toggle Module Language in the settings and language context.
-'------------------------------------------------------------------------------
+' Vérifie le domaine et capture ses en-têtes avant de traduire sa vue et de mémoriser sa langue propre. En cas d'erreur, tente de restaurer les en-têtes, la langue et les réglages précédents.
 Private Sub Settings_ToggleModuleLanguage(ByVal moduleKey As String)
 
     Dim ws As Worksheet
@@ -605,10 +565,7 @@ Rollback:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Apply Single Module dans le contexte settings and language.
-' EN: Updates Settings Apply Single Module in the settings and language context.
-'------------------------------------------------------------------------------
+' Aiguille la traduction vers le service du domaine concerné ; pour Finance, enregistre la langue avant de refaire sa présentation.
 Private Sub Settings_ApplySingleModule( _
     ByVal moduleKey As String, _
     ByVal languageCode As String)
@@ -633,10 +590,7 @@ Private Sub Settings_ApplySingleModule( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Applique les six owners comme une transaction unique depuis GLOBAL.
-' EN: Applies all six owners as one transaction from GLOBAL.
-'------------------------------------------------------------------------------
+' Vérifie toutes les surfaces puis applique une même langue aux domaines et aux en-têtes. Si une étape échoue, tente le retour à l'état capturé et signale l'échec à la console ou à l'appelant.
 Private Sub Settings_ApplyGlobalLanguageTransaction( _
     ByVal ws As Worksheet, _
     ByVal requestedLanguage As String, _
@@ -741,10 +695,7 @@ Rollback:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne les owners dans l'ordre transactionnel canonique.
-' EN: Returns owners in canonical transaction order.
-'------------------------------------------------------------------------------
+' Énumère les domaines dont SETTINGS pilote la langue, avec Finance inclus sauf demande contraire.
 Private Function Settings_LanguageOwnerKeys(Optional ByVal includeFinance As Boolean = True) As Variant
     Dim keys As Variant
     keys = Array( _
@@ -757,10 +708,7 @@ Private Function Settings_LanguageOwnerKeys(Optional ByVal includeFinance As Boo
     Settings_LanguageOwnerKeys = keys
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Valide les ressources minimales d'un owner avant toute mutation.
-' EN: Validates an owner's minimum resources before any mutation.
-'------------------------------------------------------------------------------
+' Vérifie la présence des feuilles et tables nécessaires avant de traduire un domaine ; refuse les domaines inconnus.
 Private Sub Settings_PreflightLanguageOwner(ByVal moduleKey As String)
 
     Select Case UCase$(Trim$(moduleKey))
@@ -788,10 +736,7 @@ Private Sub Settings_PreflightLanguageOwner(ByVal moduleKey As String)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Ensure Sheet dans le contexte settings and language.
-' EN: Updates Settings Ensure Sheet in the settings and language context.
-'------------------------------------------------------------------------------
+' Retrouve SETTINGS ou la crée, de préférence après DASHBOARD, puis la rend visible.
 Private Function Settings_EnsureSheet() As Worksheet
 
     Dim ws As Worksheet
@@ -821,10 +766,7 @@ Private Function Settings_EnsureSheet() As Worksheet
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Info Is Enabled dans le contexte settings and language.
-' EN: Updates Settings Info Is Enabled in the settings and language context.
-'------------------------------------------------------------------------------
+' Interprète la cellule du filtre INFO, qu'elle contienne un booléen ou l'une des représentations textuelles admises.
 Private Function Settings_InfoIsEnabled(ByVal ws As Worksheet) As Boolean
 
     Dim rawValue As Variant
@@ -845,10 +787,7 @@ Private Function Settings_InfoIsEnabled(ByVal ws As Worksheet) As Boolean
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Global Is Activated dans le contexte settings and language.
-' EN: Updates Settings Global Is Activated in the settings and language context.
-'------------------------------------------------------------------------------
+' Décode la cellule d'activation globale pour savoir si les langues des domaines doivent suivre le choix général.
 Private Function Settings_GlobalIsActivated(ByVal ws As Worksheet) As Boolean
 
     Dim rawValue As Variant
@@ -869,10 +808,7 @@ Private Function Settings_GlobalIsActivated(ByVal ws As Worksheet) As Boolean
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Normalize Language dans le contexte settings and language.
-' EN: Updates Settings Normalize Language in the settings and language context.
-'------------------------------------------------------------------------------
+' Ramène un choix de langue à FR ou EN, en utilisant la langue de recours si le choix est inconnu.
 Private Function Settings_NormalizeLanguage( _
     ByVal languageCode As String, _
     ByVal fallbackLanguage As String) As String
@@ -892,10 +828,7 @@ Private Function Settings_NormalizeLanguage( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si un code de langue persiste est reconnu.
-' EN: Returns whether a persisted language code is recognized.
-'------------------------------------------------------------------------------
+' Vérifie qu'une valeur désigne explicitement le français ou l'anglais.
 Private Function Settings_IsRecognizedLanguage(ByVal languageCode As String) As Boolean
     Select Case UCase$(Trim$(languageCode))
         Case "FR", "EN"
@@ -903,10 +836,7 @@ Private Function Settings_IsRecognizedLanguage(ByVal languageCode As String) As 
     End Select
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Opposite Language dans le contexte settings and language.
-' EN: Updates Settings Opposite Language in the settings and language context.
-'------------------------------------------------------------------------------
+' Détermine l'autre langue pour les interrupteurs à deux positions, après normalisation du choix courant.
 Private Function Settings_OppositeLanguage(ByVal languageCode As String) As String
 
     If Settings_NormalizeLanguage(languageCode, "EN") = "FR" Then
@@ -917,10 +847,7 @@ Private Function Settings_OppositeLanguage(ByVal languageCode As String) As Stri
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Module Storage Cell dans le contexte settings and language.
-' EN: Updates Settings Module Storage Cell in the settings and language context.
-'------------------------------------------------------------------------------
+' Associe chaque domaine linguistique à sa cellule persistante dans SETTINGS ; un domaine inconnu ne reçoit aucune adresse.
 Private Function Settings_ModuleStorageCell(ByVal moduleKey As String) As String
 
     Select Case UCase$(Trim$(moduleKey))
@@ -942,10 +869,7 @@ Private Function Settings_ModuleStorageCell(ByVal moduleKey As String) As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Module Language dans le contexte settings and language.
-' EN: Updates Settings Module Language in the settings and language context.
-'------------------------------------------------------------------------------
+' Lit la préférence d'un domaine sur la feuille fournie, avec recours à la langue globale pour une valeur non reconnue.
 Private Function Settings_ModuleLanguage( _
     ByVal ws As Worksheet, _
     ByVal moduleKey As String) As String
@@ -964,10 +888,7 @@ Private Function Settings_ModuleLanguage( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Build Layout dans le contexte settings and language.
-' EN: Updates Settings Build Layout in the settings and language context.
-'------------------------------------------------------------------------------
+' Reconstruit les panneaux, interrupteurs et sélecteur de dates de SETTINGS à partir des préférences existantes. Retire les anciennes commandes générées et tente de rendre la feuille active initiale.
 Private Sub Settings_BuildLayout(ByVal ws As Worksheet)
 
     Dim previousSheet As Object
@@ -1055,10 +976,7 @@ Private Sub Settings_BuildLayout(ByVal ws As Worksheet)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Add Info Switch dans le contexte settings and language.
-' EN: Updates Settings Add Info Switch in the settings and language context.
-'------------------------------------------------------------------------------
+' Crée l'interrupteur INFO et raccorde ses formes et libellés à la commande qui filtre les messages informatifs.
 Private Sub Settings_AddInfoSwitch( _
     ByVal ws As Worksheet, _
     ByVal leftPos As Double, _
@@ -1102,10 +1020,7 @@ Private Sub Settings_AddInfoSwitch( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Module Display Language dans le contexte settings and language.
-' EN: Updates Settings Module Display Language in the settings and language context.
-'------------------------------------------------------------------------------
+' Choisit la langue utilisée pour un libellé SETTINGS selon qu'il représente le choix global ou un domaine particulier.
 Private Function Settings_ModuleDisplayLanguage( _
     ByVal ws As Worksheet, _
     ByVal moduleKey As String) As String
@@ -1119,14 +1034,7 @@ Private Function Settings_ModuleDisplayLanguage( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings L dans le contexte settings and language.
-' EN: Updates Settings L in the settings and language context.
-'------------------------------------------------------------------------------
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Prepare Canvas dans le contexte settings and language.
-' EN: Updates Settings Prepare Canvas in the settings and language context.
-'------------------------------------------------------------------------------
+' Prépare le fond, les dimensions et le titre de SETTINGS en nettoyant sa zone visible sans effacer les cellules de stockage masquées.
 Private Sub Settings_PrepareCanvas(ByVal ws As Worksheet)
 
     ws.cells.Interior.color = RGB(242, 244, 247)
@@ -1161,11 +1069,7 @@ Private Sub Settings_PrepareCanvas(ByVal ws As Worksheet)
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Delete Generated Shapes dans le contexte settings and language.
-' EN: Updates Settings Delete Generated Shapes in the settings and language context.
-'------------------------------------------------------------------------------
+' Supprime uniquement les formes portant le préfixe des contrôles SETTINGS avant leur reconstruction.
 Private Sub Settings_DeleteGeneratedShapes(ByVal ws As Worksheet)
 
     Dim i As Long
@@ -1178,10 +1082,7 @@ Private Sub Settings_DeleteGeneratedShapes(ByVal ws As Worksheet)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Add Panel dans le contexte settings and language.
-' EN: Updates Settings Add Panel in the settings and language context.
-'------------------------------------------------------------------------------
+' Pose un panneau de fond nommé et l'envoie derrière les commandes du réglage.
 Private Sub Settings_AddPanel( _
     ByVal ws As Worksheet, _
     ByVal shapeName As String, _
@@ -1206,10 +1107,7 @@ Private Sub Settings_AddPanel( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Add Centered Title dans le contexte settings and language.
-' EN: Updates Settings Add Centered Title in the settings and language context.
-'------------------------------------------------------------------------------
+' Ajoute un titre centré sans fond ni bordure aux dimensions du panneau.
 Private Sub Settings_AddCenteredTitle( _
     ByVal ws As Worksheet, _
     ByVal shapeName As String, _
@@ -1237,10 +1135,7 @@ Private Sub Settings_AddCenteredTitle( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Add Language Switch dans le contexte settings and language.
-' EN: Updates Settings Add Language Switch in the settings and language context.
-'------------------------------------------------------------------------------
+' Construit le sélecteur FR/EN d'un domaine et raccorde toutes ses parties à la macro de bascule fournie.
 Private Sub Settings_AddLanguageSwitch( _
     ByVal ws As Worksheet, _
     ByVal keyName As String, _
@@ -1290,10 +1185,7 @@ Private Sub Settings_AddLanguageSwitch( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Add Text Shape dans le contexte settings and language.
-' EN: Updates Settings Add Text Shape in the settings and language context.
-'------------------------------------------------------------------------------
+' Crée et renvoie une zone de texte nommée avec l'alignement et la typographie voulus pour les contrôles SETTINGS.
 Private Function Settings_AddTextShape( _
     ByVal ws As Worksheet, _
     ByVal shapeName As String, _
@@ -1329,10 +1221,7 @@ Private Function Settings_AddTextShape( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Normalise la geometrie commune des toggles Settings, y compris les shapes persistantes.
-' EN: Normalizes shared Settings toggle geometry, including persisted shapes.
-'------------------------------------------------------------------------------
+' Rétablit les dimensions communes de la piste et du curseur d'un interrupteur existant.
 Private Sub Settings_NormalizeToggleGeometry( _
     ByVal trackShape As shape, _
     ByVal knobShape As shape)
@@ -1350,10 +1239,7 @@ Private Sub Settings_NormalizeToggleGeometry( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Aligne les labels gauche/droite sur la geometrie commune des toggles Settings.
-' EN: Aligns left/right labels to the shared Settings toggle geometry.
-'------------------------------------------------------------------------------
+' Replace les libellés de part et d'autre d'une piste et restaure leurs dimensions de lecture.
 Private Sub Settings_NormalizeToggleLabels( _
     ByVal leftShape As shape, _
     ByVal trackShape As shape, _
@@ -1379,10 +1265,7 @@ Private Sub Settings_NormalizeToggleLabels( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Normalise les labels de tous les toggles Settings existants.
-' EN: Normalizes labels for all existing Settings toggles.
-'------------------------------------------------------------------------------
+' Réaligne les libellés des sélecteurs linguistiques et du filtre INFO déjà présents sur SETTINGS.
 Private Sub Settings_NormalizeAllToggleLabels(ByVal ws As Worksheet)
 
     Dim keys As Variant
@@ -1421,11 +1304,7 @@ Private Sub Settings_NormalizeAllToggleLabels(ByVal ws As Worksheet)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Normalise ou formate Settings Format Toggle selon le contrat canonique du composant.
-' EN: Normalizes or formats Settings Format Toggle according to the component contract.
-'------------------------------------------------------------------------------
-
+' Positionne le curseur à gauche ou à droite et colore la piste pour refléter l'état demandé, sans changer le réglage enregistré.
 Private Sub Settings_FormatToggle( _
     ByVal trackShape As shape, _
     ByVal knobShape As shape, _
@@ -1448,10 +1327,8 @@ Private Sub Settings_FormatToggle( _
     knobShape.top = trackShape.top + ((trackShape.height - knobShape.height) / 2)
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Add Activated Control dans le contexte settings and language.
-' EN: Updates Settings Add Activated Control in the settings and language context.
-'------------------------------------------------------------------------------
+
+' Crée la case et le libellé qui activent la propagation de la langue globale.
 Private Sub Settings_AddActivatedControl( _
     ByVal ws As Worksheet, _
     ByVal leftPos As Double, _
@@ -1483,10 +1360,7 @@ Private Sub Settings_AddActivatedControl( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Format Activated Control dans le contexte settings and language.
-' EN: Updates Settings Format Activated Control in the settings and language context.
-'------------------------------------------------------------------------------
+' Affiche ou efface la coche et adapte les couleurs de la case d'activation globale.
 Private Sub Settings_FormatActivatedControl( _
     ByVal boxShape As shape, _
     ByVal isActivated As Boolean)
@@ -1506,10 +1380,7 @@ Private Sub Settings_FormatActivatedControl( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Add Command Button dans le contexte settings and language.
-' EN: Updates Settings Add Command Button in the settings and language context.
-'------------------------------------------------------------------------------
+' Ajoute un bouton SETTINGS nommé, met en forme son texte et lui affecte la macro fournie.
 Private Sub Settings_AddCommandButton( _
     ByVal ws As Worksheet, _
     ByVal shapeName As String, _
@@ -1542,10 +1413,7 @@ Private Sub Settings_AddCommandButton( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Refresh Visuals dans le contexte settings and language.
-' EN: Updates Settings Refresh Visuals in the settings and language context.
-'------------------------------------------------------------------------------
+' Réaligne les indicateurs de langues, d'INFO, de dates et d'activation sur les préférences stockées, puis actualise les titres.
 Private Sub Settings_RefreshVisuals(ByVal ws As Worksheet)
 
     If ws Is Nothing Then Exit Sub
@@ -1570,10 +1438,7 @@ Private Sub Settings_RefreshVisuals(ByVal ws As Worksheet)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Refresh Titles dans le contexte settings and language.
-' EN: Updates Settings Refresh Titles in the settings and language context.
-'------------------------------------------------------------------------------
+' Retraduit les titres et certains libellés de SETTINGS dans la langue globale actuelle.
 Private Sub Settings_RefreshTitles(ByVal ws As Worksheet)
 
     If ws Is Nothing Then Exit Sub
@@ -1587,14 +1452,7 @@ Private Sub Settings_RefreshTitles(ByVal ws As Worksheet)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Refresh Command Captions dans le contexte settings and language.
-' EN: Updates Settings Refresh Command Captions in the settings and language context.
-'------------------------------------------------------------------------------
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Set Shape Text dans le contexte settings and language.
-' EN: Updates Settings Set Shape Text in the settings and language context.
-'------------------------------------------------------------------------------
+' Remplace le texte d'une forme nommée si elle existe, sans interrompre l'actualisation lorsqu'elle manque.
 Private Sub Settings_SetShapeText( _
     ByVal ws As Worksheet, _
     ByVal shapeName As String, _
@@ -1606,10 +1464,7 @@ Private Sub Settings_SetShapeText( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Refresh Info Switch dans le contexte settings and language.
-' EN: Updates Settings Refresh Info Switch in the settings and language context.
-'------------------------------------------------------------------------------
+' Retrouve les formes du filtre INFO et applique leur état visuel commun.
 Private Sub Settings_RefreshInfoSwitch( _
     ByVal ws As Worksheet, _
     ByVal isEnabled As Boolean)
@@ -1626,10 +1481,7 @@ Private Sub Settings_RefreshInfoSwitch( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Refresh Switch dans le contexte settings and language.
-' EN: Updates Settings Refresh Switch in the settings and language context.
-'------------------------------------------------------------------------------
+' Met la piste et le curseur d'un domaine en accord avec sa langue, l'anglais occupant la position droite.
 Private Sub Settings_RefreshSwitch( _
     ByVal ws As Worksheet, _
     ByVal keyName As String, _
@@ -1648,22 +1500,12 @@ Private Sub Settings_RefreshSwitch( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Reset Title dans le contexte settings and language.
-' EN: Updates Settings Reset Title in the settings and language context.
-'------------------------------------------------------------------------------
-'------------------------------------------------------------------------------
-' FR: Met a jour Settings Activated Label dans le contexte settings and language.
-' EN: Updates Settings Activated Label in the settings and language context.
-'------------------------------------------------------------------------------
+' Demande au catalogue le libellé d'activation dans la langue globale.
 Private Function Settings_ActivatedLabel() As String
     Settings_ActivatedLabel = TextCatalog_Get("SETTINGS.ACTIVATION.LABEL", Settings_GetGlobalDisplayLanguage())
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Applique transactionnellement un nouveau format visible aux surfaces produit.
-' EN: Transactionally applies a new visible format to product-facing surfaces.
-'------------------------------------------------------------------------------
+' Vérifie les surfaces concernées puis change leurs formats de dates et enregistre le mode choisi. En cas d'erreur, tente de restaurer les anciens formats et le sélecteur.
 Public Sub Settings_ApplyDateDisplayMode(ByVal requestedMode As String)
 
     Dim ws As Worksheet
@@ -1731,10 +1573,7 @@ ApplyFailed:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Valide toutes les surfaces obligatoires avant la premiere ecriture de format.
-' EN: Validates every required surface before the first format write.
-'------------------------------------------------------------------------------
+' Contrôle avant modification les tables, colonnes et graphiques nécessaires au changement d'affichage des dates, y compris les surfaces Finance.
 Private Sub Settings_PreflightDateDisplaySurfaces()
 
     Dim tbl As ListObject
@@ -1771,10 +1610,7 @@ Private Sub Settings_PreflightDateDisplaySurfaces()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Applique uniquement NumberFormat aux surfaces visibles contractuelles.
-' EN: Applies only NumberFormat to the contracted visible surfaces.
-'------------------------------------------------------------------------------
+' Applique les formats de dates aux tables visibles, au volet Gantt et aux axes S-Curve et Dashboard, sans modifier les valeurs de dates.
 Private Sub Settings_ApplyDateDisplayFormatsForMode(ByVal modeValue As String)
 
     Dim ws As Worksheet
@@ -1826,6 +1662,8 @@ Private Sub Settings_ApplyDateDisplayFormatsForMode(ByVal modeValue As String)
 
 End Sub
 
+
+' Applique un format Excel aux colonnes désignées par leurs clés de schéma, indépendamment de leurs libellés traduits.
 Private Sub Settings_ApplyTableColumnFormats( _
     ByVal tbl As ListObject, _
     ByVal tableKey As String, _
@@ -1840,6 +1678,8 @@ Private Sub Settings_ApplyTableColumnFormats( _
 
 End Sub
 
+
+' Retrouve une feuille indispensable au changement de réglage et lève une erreur explicite si elle manque.
 Private Function Settings_RequireWorksheet(ByVal sheetName As String) As Worksheet
 
     On Error Resume Next
@@ -1853,6 +1693,8 @@ Private Function Settings_RequireWorksheet(ByVal sheetName As String) As Workshe
 
 End Function
 
+
+' Exige une table nommée sur une feuille existante avant de poursuivre le changement de présentation.
 Private Function Settings_RequireTable( _
     ByVal sheetName As String, _
     ByVal tableName As String) As ListObject
@@ -1872,6 +1714,8 @@ Private Function Settings_RequireTable( _
 
 End Function
 
+
+' Vérifie qu'un graphique de dates possède son axe de catégories. Son absence est tolérée uniquement lorsque la colonne source ne contient aucune date numérique.
 Private Function Settings_RequireVisibleDateChart( _
     ByVal sheetName As String, _
     ByVal chartName As String, _
@@ -1909,6 +1753,8 @@ Private Function Settings_RequireVisibleDateChart( _
 
 End Function
 
+
+' Contrôle toutes les colonnes requises via le schéma et arrête l'opération dès qu'une colonne manque.
 Private Sub Settings_RequireColumns( _
     ByVal tbl As ListObject, _
     ByVal tableKey As String, _
@@ -1932,6 +1778,8 @@ Private Sub Settings_RequireColumns( _
 
 End Sub
 
+
+' Accepte uniquement les trois modes de date pris en charge, après suppression des espaces périphériques et conversion en majuscules.
 Private Function Settings_IsValidDateDisplayMode(ByVal modeValue As String) As Boolean
 
     Select Case UCase$(Trim$(modeValue))
@@ -1941,6 +1789,8 @@ Private Function Settings_IsValidDateDisplayMode(ByVal modeValue As String) As B
 
 End Function
 
+
+' Conserve MDY ou ISO lorsqu'ils sont reconnus et ramène tout autre choix à DMY.
 Private Function Settings_NormalizeDateDisplayMode(ByVal modeValue As String) As String
 
     Select Case UCase$(Trim$(modeValue))
@@ -1954,6 +1804,8 @@ Private Function Settings_NormalizeDateDisplayMode(ByVal modeValue As String) As
 
 End Function
 
+
+' Traduit le mode de date en motif Excel pour les dates complètes.
 Private Function Settings_DateNumberFormatForMode(ByVal modeValue As String) As String
 
     Select Case Settings_NormalizeDateDisplayMode(modeValue)
@@ -1967,6 +1819,8 @@ Private Function Settings_DateNumberFormatForMode(ByVal modeValue As String) As 
 
 End Function
 
+
+' Sélectionne le motif Excel des horodatages avec secondes selon l'ordre de date demandé.
 Private Function Settings_DateTimeNumberFormatForMode(ByVal modeValue As String) As String
 
     Select Case Settings_NormalizeDateDisplayMode(modeValue)
@@ -1980,6 +1834,8 @@ Private Function Settings_DateTimeNumberFormatForMode(ByVal modeValue As String)
 
 End Function
 
+
+' Choisit la présentation courte jour/mois ou mois/jour, tout en conservant la date complète en mode ISO.
 Private Function Settings_CompactDateNumberFormatForMode(ByVal modeValue As String) As String
 
     Select Case Settings_NormalizeDateDisplayMode(modeValue)
@@ -1993,6 +1849,8 @@ Private Function Settings_CompactDateNumberFormatForMode(ByVal modeValue As Stri
 
 End Function
 
+
+' Convertit le mode DMY, MDY ou ISO en position du sélecteur graphique à trois états.
 Private Function Settings_DateDisplayPosition(ByVal modeValue As String) As Long
 
     Select Case Settings_NormalizeDateDisplayMode(modeValue)
@@ -2006,6 +1864,8 @@ Private Function Settings_DateDisplayPosition(ByVal modeValue As String) As Long
 
 End Function
 
+
+' Renvoie la version du tutoriel, l'étape et l'état mémorisés pour le parcours découverte ou pratique demandé.
 Public Function Settings_GetTutorialProgress(Optional ByVal mode As String = "DISCOVERY") As Variant
     Dim ws As Worksheet
     Dim values As Variant
@@ -2015,6 +1875,8 @@ Public Function Settings_GetTutorialProgress(Optional ByVal mode As String = "DI
     Settings_GetTutorialProgress = Array(CStr(values(0)), CStr(values(slot)), CStr(values(slot + 1)))
 End Function
 
+
+' Charge une fois la progression du tutoriel depuis SETTINGS et la conserve en session. Reconnaît l'ancien stockage de visite sans le transformer en preuve d'exercice réalisé.
 Private Function Settings_TutorialState() As Variant
     Dim values As Variant, state As Variant
     Dim i As Long
@@ -2041,12 +1903,16 @@ SessionOnly:
     Settings_TutorialState = state
 End Function
 
+
+' Expose le dernier mode de tutoriel conservé dans l'état de session.
 Public Function Settings_GetTutorialMode() As String
     Dim state As Variant
     state = Settings_TutorialState()
     Settings_GetTutorialMode = CStr(state(1))
 End Function
 
+
+' Renvoie la plage couverte par le panneau des langues pour que le tutoriel puisse la désigner ; ne renvoie rien si le panneau manque.
 Public Function Settings_TutorialConfigurationTarget() As Range
     Dim ws As Worksheet
     Dim panel As shape
@@ -2057,6 +1923,8 @@ Public Function Settings_TutorialConfigurationTarget() As Range
 missing:
 End Function
 
+
+' Valide et mémorise la progression du parcours en session, puis tente de la persister sans écraser une zone de stockage non reconnue. Le résultat indique l'écriture effective, pas la seule mise à jour en mémoire.
 Public Function Settings_SetTutorialProgress(ByVal version As String, ByVal stepKey As String, _
                                              ByVal state As String, Optional ByVal mode As String = "DISCOVERY") As Boolean
     Dim ws As Worksheet
@@ -2092,6 +1960,8 @@ Public Function Settings_SetTutorialProgress(ByVal version As String, ByVal step
 SessionOnly:
 End Function
 
+
+' Vide la progression en session et efface uniquement les zones persistantes portant une version de tutoriel reconnue.
 Public Sub Settings_ResetTutorialProgress()
     Dim ws As Worksheet
     mTutorialSession = Empty
@@ -2100,6 +1970,8 @@ Public Sub Settings_ResetTutorialProgress()
     If CStr(ws.Range("X12").Value2) = "TUTORIAL_PROGRESS_V2" Then ws.Range("X12:X18").ClearContents
 End Sub
 
+
+' Lit le niveau de vocabulaire Finance du classeur demandé, choisit le niveau débutant si la cellule est vide et refuse toute autre valeur inconnue.
 Public Function Settings_FinanceVocabulary(Optional ByVal wb As Workbook) As String
     Dim value As String
     If wb Is Nothing Then Set wb = ThisWorkbook
@@ -2109,6 +1981,8 @@ Public Function Settings_FinanceVocabulary(Optional ByVal wb As Workbook) As Str
     Settings_FinanceVocabulary = value
 End Function
 
+
+' Enregistre le choix de vocabulaire Finance après vérification des deux niveaux admis.
 Public Sub Settings_SetFinanceVocabulary(ByVal value As String)
     If value <> "BEGINNER" And value <> "EXPERT" Then Err.Raise 5, "Settings", "Invalid Finance vocabulary"
     ThisWorkbook.Worksheets("SETTINGS").Range("X19").Value2 = value

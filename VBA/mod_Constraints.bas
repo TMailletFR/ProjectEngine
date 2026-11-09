@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_Constraints"
 Option Explicit
 
+' Nom et mission : mod_Constraints maintient la feuille de saisie des contraintes et prépare leur transmission au calcul planning.
+' Responsabilité : rapprocher les contraintes des tâches WBS, conserver les saisies par identifiant, valider les règles actives et présenter les aides dans la langue de la feuille.
+' Entrées : tâches WBS, contraintes de début et de fin, échéances, activation et commentaires saisis dans tbl_CONSTRAINTS.
+' Sorties : table de contraintes actualisée et colonnes correspondantes de CALC, avec avertissements ou erreurs de validation.
+' Interactions : le schéma résout les colonnes localisées ; le catalogue fournit les textes ; le journal et la console reçoivent les diagnostics ; le moteur planning applique ensuite les contraintes.
+' Limites : ne calcule pas les dates ; les contraintes de début et de fin des parents et tâches d'effort continu sont ignorées. Les échéances sont transmises séparément, même sans activation de ces contraintes.
+
+
 '===============================================================================
-' MODULE : mod_Constraints
 ' DOMAINE / DOMAIN : Constraints
 '
 ' FR
@@ -29,10 +36,7 @@ Private Const WBS_TABLE_NAME As String = "tbl_WBS"
 
 Private gConstraintsLanguage As String
 
-'------------------------------------------------------------------------------
-' FR: Applique uniquement les textes visibles possedes par Constraints.
-' EN: Applies only user-visible text owned by Constraints.
-'------------------------------------------------------------------------------
+' Choisit la langue de la feuille, actualise ses listes de saisie et reconstruit la ligne d'aide, en précisant l'étape fautive si l'opération échoue.
 Public Sub Constraints_ApplyLanguage(Optional ByVal languageCode As String = "")
 
     Dim stepName As String
@@ -62,6 +66,8 @@ ErrHandler:
 
 End Sub
 
+
+' Distingue les champs saisis par l'utilisateur des informations recopiées du planning afin d'adapter les aides et la présentation.
 Private Function Constraints_IsInput(ByVal key As String) As Boolean
     Select Case key
         Case VTS_COL_START_CONSTRAINT_TYPE, VTS_COL_START_CONSTRAINT_DATE, _
@@ -71,6 +77,8 @@ Private Function Constraints_IsInput(ByVal key As String) As Boolean
     End Select
 End Function
 
+
+' Vérifie que la table commence en ligne deux et que chaque cellule d'aide porte l'indication attendue, en français ou en anglais.
 Public Function Constraints_HasHelpRow(ByVal tbl As ListObject) As Boolean
     Dim key As Variant, cell As Range, status As String, language As Variant, matched As Boolean
     If tbl.HeaderRowRange.row <> 2 Then Exit Function
@@ -87,6 +95,8 @@ Public Function Constraints_HasHelpRow(ByVal tbl As ListObject) As Boolean
     Constraints_HasHelpRow = True
 End Function
 
+
+' Réserve la première ligne aux aides traduites et distingue visuellement les colonnes automatiques des saisies. Déplace la table d'une ligne si elle occupe encore la première ligne.
 Public Sub Constraints_Present(ByRef tbl As ListObject)
     Dim key As Variant, col As listColumn, automaticColumns As Range, cell As Range
     Dim status As String, helpKey As String, title As String, oldEvents As Boolean, number As Long, description As String, ws As Worksheet, phase As String
@@ -130,10 +140,7 @@ Failed:
     Resume CleanExit
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Hydrate la langue runtime de Constraints sans ecriture persistante.
-' EN: Hydrates the Constraints runtime language without persistent writes.
-'------------------------------------------------------------------------------
+' Mémorise le français lorsque FR est demandé, sinon l'anglais, sans modifier les autres domaines du classeur.
 Public Sub Constraints_SetLanguage(ByVal languageCode As String)
     Select Case UCase$(Trim$(languageCode))
         Case "FR"
@@ -143,10 +150,7 @@ Public Sub Constraints_SetLanguage(ByVal languageCode As String)
     End Select
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la langue runtime de Constraints.
-' EN: Returns the Constraints runtime language.
-'------------------------------------------------------------------------------
+' Retourne la langue mémorisée des contraintes ou l'initialise à partir du paramétrage propre à cette feuille.
 Public Function Constraints_CurrentLanguage() As String
     If UCase$(Trim$(gConstraintsLanguage)) <> "FR" And _
        UCase$(Trim$(gConstraintsLanguage)) <> "EN" Then
@@ -155,11 +159,7 @@ Public Function Constraints_CurrentLanguage() As String
     Constraints_CurrentLanguage = gConstraintsLanguage
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Traite un changement ou evenement pour Constraints Change.
-' EN: Handles a change or event for Constraints Change.
-'------------------------------------------------------------------------------
+' Affiche les avertissements de liste pour les types et l'activation, puis annule une saisie d'échéance non reconnue comme date. Ne lance pas le calcul planning.
 Public Sub Handle_Constraints_Change(ByVal ws As Worksheet, ByVal Target As Range)
 
     Dim tbl As ListObject
@@ -213,14 +213,7 @@ SafeExit:
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Traite la collection Import WBS To Constraints sans modifier les donnees d'entree.
-' EN: Handles the Import WBS To Constraints collection without mutating input data.
-' FR - Effet de bord : ecrit dans une table Excel detenue par le workflow.
-' EN - Side effect: writes to an Excel table owned by the workflow.
-'------------------------------------------------------------------------------
-
+' Réaligne les lignes de contraintes sur les tâches identifiées de la WBS et actualise leurs informations de planning, en conservant les saisies de contraintes retrouvées par identifiant.
 Public Sub Import_WBS_To_Constraints()
 
     Dim perfScope As clsPerfScope
@@ -312,10 +305,7 @@ ErrHandler:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Synchronise Constraints To CALC entre les tables du planning.
-' EN: Synchronizes Constraints To CALC between planning tables.
-'------------------------------------------------------------------------------
+' Ouvre une session d'événements pour une synchronisation autonome des contraintes et laisse le traitement commun présenter ses diagnostics.
 Public Sub Sync_Constraints_To_CALC()
 
     BeginPlanningEventRun "Sync_Constraints_To_CALC"
@@ -323,10 +313,7 @@ Public Sub Sync_Constraints_To_CALC()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Synchronise Constraints To CALC For Workflow entre les tables du planning.
-' EN: Synchronizes Constraints To CALC For Workflow between planning tables.
-'------------------------------------------------------------------------------
+' Réutilise la synchronisation commune dans une opération plus large en ajoutant les diagnostics à la collection de l'appelant, sans ouvrir de console intermédiaire.
 Public Function Sync_Constraints_To_CALC_ForWorkflow( _
     ByVal consoleMessages As Collection) As Boolean
 
@@ -335,11 +322,7 @@ Public Function Sync_Constraints_To_CALC_ForWorkflow( _
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Synchronise Constraints To CALC Impl entre les tables du planning.
-' EN: Synchronizes Constraints To CALC Impl between planning tables.
-'------------------------------------------------------------------------------
+' Valide les saisies avant d'écrire les colonnes de contraintes CALC préparées en mémoire. Transmet les échéances indépendamment de l'activation et exclut les contraintes de dates des parents et tâches d'effort continu.
 Private Function Sync_Constraints_To_CALC_Impl( _
     ByVal showConsole As Boolean, _
     Optional ByVal externalConsoleMessages As Collection) As Boolean
@@ -513,10 +496,7 @@ ErrHandler:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree Constraints Worksheet si necessaire.
-' EN: Ensures or creates Constraints Worksheet when needed.
-'------------------------------------------------------------------------------
+' Retrouve ou crée la feuille des contraintes et réactive la feuille de départ si une création a changé la sélection.
 Private Function EnsureConstraintsWorksheet() As Worksheet
 
     Dim ws As Worksheet
@@ -538,10 +518,7 @@ Private Function EnsureConstraintsWorksheet() As Worksheet
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree Constraints Table si necessaire.
-' EN: Ensures or creates Constraints Table when needed.
-'------------------------------------------------------------------------------
+' Crée ou complète la table avec les colonnes du schéma courant, puis applique les formats et les aides de saisie.
 Private Function EnsureConstraintsTable(ByVal ws As Worksheet) As ListObject
 
     Dim tbl As ListObject
@@ -595,22 +572,14 @@ Private Function EnsureConstraintsTable(ByVal ws As Worksheet) As ListObject
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Constraints Headers sans modifier les donnees d'entree.
-' EN: Returns the Constraints Headers value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Fournit les clés de colonnes de contraintes définies par le schéma commun, sans entretenir une liste locale distincte.
 Private Function ConstraintsHeaders() As Variant
 
     ConstraintsHeaders = SchemaColumnKeys(VTS_TABLE_CONSTRAINTS)
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Calc Constraint Headers sans modifier les donnees d'entree.
-' EN: Returns the Calc Constraint Headers value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Énumère les colonnes CALC indispensables pour rapprocher une tâche de ses contraintes et de son échéance.
 Private Function CalcConstraintHeaders() As Variant
 
     CalcConstraintHeaders = Array( _
@@ -623,11 +592,8 @@ Private Function CalcConstraintHeaders() As Variant
         "Deadline")
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Valide Require Columns Constraints et applique la politique d'erreur definie par le composant.
-' EN: Validates Require Columns Constraints and applies the component's defined failure policy.
-'------------------------------------------------------------------------------
 
+' Interrompt la préparation lorsqu'une colonne requise manque et nomme la table ainsi que la colonne dans le message traduit.
 Private Sub RequireColumns_Constraints( _
     ByVal mapCol As Object, _
     ByVal requiredCols As Variant, _
@@ -645,10 +611,8 @@ Private Sub RequireColumns_Constraints( _
     Next c
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Vide ou reinitialise Calc Constraint Columns.
-' EN: Clears or resets Calc Constraint Columns.
-'------------------------------------------------------------------------------
+
+' Réinitialise en mémoire les contraintes et échéances de toutes les lignes CALC afin qu'une ancienne valeur ne survive pas à la nouvelle synchronisation.
 Private Sub ClearCalcConstraintColumns( _
     ByRef arrCalc As Variant, _
     ByVal mapCalc As Object)
@@ -666,10 +630,7 @@ Private Sub ClearCalcConstraintColumns( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Valide Active Constraints et signale les incoherences detectees.
-' EN: Validates Active Constraints and reports detected inconsistencies.
-'------------------------------------------------------------------------------
+' Contrôle l'identité, les types et les dates des contraintes actives. Journalise les contraintes ignorées sur parents et tâches d'effort continu et conserve les avertissements pour la console.
 Private Sub ValidateActiveConstraints( _
     ByRef arrConstraints As Variant, _
     ByVal mapConstraints As Object, _
@@ -834,10 +795,7 @@ NextRow:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Indique si Active Constraint Empty est vrai pour le contexte courant.
-' EN: Returns whether Active Constraint Empty is true for the current context.
-'------------------------------------------------------------------------------
+' Reconnaît une ligne sans type ni date de contrainte de début ou de fin ; la présence d'une échéance ne change pas ce résultat.
 Private Function IsActiveConstraintEmpty( _
     ByRef arrConstraints As Variant, _
     ByVal rowIdx As Long, _
@@ -851,10 +809,7 @@ Private Function IsActiveConstraintEmpty( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si Constraint Date est vrai pour le contexte courant.
-' EN: Returns whether Constraint Date is true for the current context.
-'------------------------------------------------------------------------------
+' Accepte comme date de contrainte une valeur non vide reconnue comme date ou nombre, y compris un numéro de série Excel.
 Private Function HasConstraintDate(ByVal value As Variant) As Boolean
 
     If IsEmpty(value) Then Exit Function
@@ -867,10 +822,7 @@ Private Function HasConstraintDate(ByVal value As Variant) As Boolean
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si Constraint Summary Row est vrai pour le contexte courant.
-' EN: Returns whether Constraint Summary Row is true for the current context.
-'------------------------------------------------------------------------------
+' Reconnaît les indicateurs textuels ou numériques utilisés pour marquer une tâche de synthèse.
 Private Function IsConstraintSummaryRow(ByVal value As Variant) As Boolean
 
     Dim txt As String
@@ -882,20 +834,14 @@ Private Function IsConstraintSummaryRow(ByVal value As Variant) As Boolean
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si Constraint Level Of Effort est vrai pour le contexte courant.
-' EN: Returns whether Constraint Level Of Effort is true for the current context.
-'------------------------------------------------------------------------------
+' Identifie une tâche d'effort continu à partir de son type canonique afin d'écarter ses contraintes de dates.
 Private Function IsConstraintLevelOfEffort(ByVal value As Variant) As Boolean
 
     IsConstraintLevelOfEffort = (LCase$(Trim$(CStr(value))) = "level of effort")
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si Active Constraints est vrai pour le contexte courant.
-' EN: Returns whether Active Constraints is true for the current context.
-'------------------------------------------------------------------------------
+' Recherche au moins une ligne activée avec un type ou une date de contrainte, pour détecter des contraintes impossibles à appliquer lorsque CALC est vide.
 Private Function HasActiveConstraints( _
     ByVal tblConstraints As ListObject, _
     ByVal mapConstraints As Object) As Boolean
@@ -920,10 +866,7 @@ NextRow:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Normalise Active Value dans un format exploitable.
-' EN: Normalizes Active Value into a usable format.
-'------------------------------------------------------------------------------
+' Ramène les réponses affirmatives admises, dont Oui, vrai et 1, à YES ; toute autre valeur devient NO.
 Private Function NormalizeActiveValue(ByVal rawValue As Variant) As String
 
     Dim s As String
@@ -939,11 +882,7 @@ Private Function NormalizeActiveValue(ByVal rawValue As Variant) As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Actualise Apply Calc Constraint Formats sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Apply Calc Constraint Formats without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Présente les types et l'activation en texte et les dates de contraintes et d'échéance au format jour/mois/année dans CALC.
 Private Sub ApplyCalcConstraintFormats(ByVal tblCalc As ListObject)
 
     On Error Resume Next
@@ -960,10 +899,7 @@ Private Sub ApplyCalcConstraintFormats(ByVal tblCalc As ListObject)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ecrit Calc Constraint Columns vers le stockage cible.
-' EN: Writes Calc Constraint Columns to the target storage.
-'------------------------------------------------------------------------------
+' Écrit les six colonnes de contraintes et d'échéance depuis les tableaux préparés, sans remplacer les autres colonnes CALC.
 Private Sub WriteCalcConstraintColumns( _
     ByVal tblCalc As ListObject, _
     ByVal mapCalc As Object, _
@@ -985,10 +921,7 @@ Private Sub WriteCalcConstraintColumns( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne Constraint Column Array depuis le contexte constraints.
-' EN: Returns Constraint Column Array from the constraints context.
-'------------------------------------------------------------------------------
+' Extrait une colonne du tableau de travail sous une forme directement inscriptible dans une colonne Excel.
 Private Function GetConstraintColumnArray( _
     ByRef sourceArr As Variant, _
     ByVal colIndex As Long) As Variant
@@ -1006,12 +939,7 @@ Private Function GetConstraintColumnArray( _
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Construit la map Existing Constraint Rows a partir des donnees fournies par l'appelant.
-' EN: Builds the Existing Constraint Rows map from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Mémorise la première ligne de contraintes de chaque identifiant afin de préserver ses saisies pendant le réalignement avec la WBS.
 Private Function BuildExistingConstraintRows( _
     ByVal tbl As ListObject, _
     ByVal mapConstraints As Object) As Object
@@ -1062,11 +990,7 @@ Private Function BuildExistingConstraintRows( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Count Constraint Source Rows sans exposer de mutateur sur l'etat source.
-' EN: Returns the Count Constraint Source Rows map without exposing a mutator for source state.
-'------------------------------------------------------------------------------
-
+' Compte les lignes WBS portant une identité pour dimensionner la future table de contraintes sans ajouter de lignes de saisie vides.
 Private Function CountConstraintSourceRows( _
     ByRef arrWBS As Variant, _
     ByVal mapWBS As Object) As Long
@@ -1081,11 +1005,7 @@ Private Function CountConstraintSourceRows( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Constraint Source Row Has IDentity sans modifier les donnees d'entree.
-' EN: Returns the Constraint Source Row Has IDentity map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Retient une ligne WBS dès qu'un identifiant ou un code WBS normalisé est présent.
 Private Function ConstraintSourceRowHasIdentity( _
     ByRef arrWBS As Variant, _
     ByVal rowIndex As Long, _
@@ -1102,11 +1022,8 @@ Private Function ConstraintSourceRowHasIdentity( _
     ConstraintSourceRowHasIdentity = (idVal <> "" Or wbsVal <> "")
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Construit la map Summary WBS Map a partir des donnees fournies par l'appelant.
-' EN: Builds the Summary WBS Map map from data supplied by the caller.
-'------------------------------------------------------------------------------
 
+' Recense les codes WBS parents directs rencontrés dans la WBS pour renseigner l'indicateur de synthèse des contraintes.
 Private Function BuildSummaryWbsMap( _
     ByRef arrWBS As Variant, _
     ByVal mapWBS As Object) As Object
@@ -1129,11 +1046,7 @@ Private Function BuildSummaryWbsMap( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Alimente la map Constraint Output Row From WBS dans la structure cible fournie par l'appelant.
-' EN: Populates the Constraint Output Row From WBS map in the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Prépare une ligne avec l'identité et les résultats actuels de la WBS, puis récupère les contraintes et commentaires déjà saisis pour cette tâche.
 Private Sub FillConstraintOutputRowFromWBS( _
     ByRef outArr() As Variant, _
     ByVal outRow As Long, _
@@ -1172,11 +1085,7 @@ Private Sub FillConstraintOutputRowFromWBS( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Alimente la map Constraint Output Row From Existing dans la structure cible fournie par l'appelant.
-' EN: Populates the Constraint Output Row From Existing map in the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Recopie les champs disponibles d'une ancienne ligne en laissant de côté les dates, la durée et la logique calculées, qui doivent provenir du planning courant.
 Private Sub FillConstraintOutputRowFromExisting( _
     ByRef outArr() As Variant, _
     ByVal outRow As Long, _
@@ -1199,10 +1108,7 @@ Private Sub FillConstraintOutputRowFromExisting( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Indique si Planning Mirror Field est vrai pour le contexte courant.
-' EN: Returns whether Planning Mirror Field is true for the current context.
-'------------------------------------------------------------------------------
+' Identifie les résultats de planning qui ne doivent pas être rétablis depuis une ancienne ligne de contraintes.
 Private Function IsPlanningMirrorField(ByVal fieldName As String) As Boolean
 
     Select Case fieldName
@@ -1215,11 +1121,7 @@ Private Function IsPlanningMirrorField(ByVal fieldName As String) As Boolean
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Traite la map Copy Preserved Constraint Fields sans modifier les donnees d'entree.
-' EN: Handles the Copy Preserved Constraint Fields map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Conserve les types, dates, échéance, activation et commentaire d'une tâche existante. Initialise les nouvelles tâches sans contrainte et avec activation à No.
 Private Sub CopyPreservedConstraintFields( _
     ByRef outArr() As Variant, _
     ByVal outRow As Long, _
@@ -1254,14 +1156,7 @@ Private Sub CopyPreservedConstraintFields( _
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Traite la reference Resize Table To Row Count Constraints sans modifier les donnees d'entree.
-' EN: Handles the Resize Table To Row Count Constraints reference without mutating input data.
-' FR - Effet de bord : efface uniquement les donnees ou objets cibles du contrat.
-' EN - Side effect: clears only data or objects targeted by the contract.
-'------------------------------------------------------------------------------
-
+' Ajoute ou supprime les lignes nécessaires pour atteindre le nombre exact de tâches, y compris une table physiquement vide.
 Private Sub ResizeTableToRowCount_Constraints( _
     ByVal tbl As ListObject, _
     ByVal targetRows As Long)
@@ -1298,11 +1193,7 @@ Private Sub ResizeTableToRowCount_Constraints( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Apply Constraints Formats sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Apply Constraints Formats without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Applique aux colonnes de contraintes les formats du schéma et le format de date choisi, puis réinstalle les validations de saisie.
 Private Sub ApplyConstraintsFormats(ByVal tbl As ListObject)
 
     Dim dateFormat As String
@@ -1336,13 +1227,7 @@ SchemaListColumn(tbl, VTS_TABLE_CONSTRAINTS, VTS_COL_ACTIVE).Range.numberFormat 
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Apply Constraints Validation sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Apply Constraints Validation without changing the business rules that produce the data.
-' FR - Effet de bord : efface uniquement les donnees ou objets cibles du contrat.
-' EN - Side effect: clears only data or objects targeted by the contract.
-'------------------------------------------------------------------------------
-
+' Installe les choix traduits de contraintes de début, de fin et d'activation, avec aides de saisie mais sans affichage automatique des erreurs de liste par Excel.
 Private Sub ApplyConstraintsValidation(ByVal tbl As ListObject)
 
     If tbl.DataBodyRange Is Nothing Then Exit Sub
@@ -1397,10 +1282,7 @@ Private Sub ApplyConstraintsValidation(ByVal tbl As ListObject)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Desactive toutes les contraintes existantes sans creer la feuille ou la table.
-' EN: Deactivates all existing constraints without creating the sheet or table.
-'------------------------------------------------------------------------------
+' Met à No les valeurs de la colonne d'activation reconnue, sans effacer les contraintes ni les échéances conservées dans la table.
 Public Sub Constraints_DeactivateAll()
 
     Dim ws As Worksheet

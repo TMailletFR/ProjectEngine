@@ -1,6 +1,14 @@
 Attribute VB_Name = "mod_Finance"
 Option Explicit
 
+' Nom et mission : mod_Finance gère les budgets, les dépenses et les synthèses financières des projets.
+' Responsabilité : il possède les règles financières, les brouillons, les rattachements partagés ou indépendants et la transaction de stockage avec restauration en cas d'échec.
+' Entrées : saisies des tables FINANCE, journal des dépenses, domaine enregistré, activités WBS et dates déjà calculées dans CALC.
+' Sorties : données financières enregistrées, vues par projet ou globales, répartitions mensuelles, totaux hiérarchiques, graphique et extractions.
+' Interactions : FinanceStore conserve les données, les formulaires recueillent les choix, le catalogue et les paramètres fournissent les libellés et les formats.
+' Limites : il lit le planning sans le recalculer ; la vue globale interdit la saisie et un brouillon périmé ne doit pas remplacer une révision plus récente.
+
+
 ' Finance owns its inputs, explicit calculation and outputs. No planning caller.
 Public Const FIN_TABLE As String = "tbl_FINANCE"
 Public Const FIN_EXPENSES As String = "tbl_FINANCE_EXPENSES"
@@ -22,10 +30,14 @@ Private mExpenseScope As Long, mExpenseRevision As Long, mExpenseErrorRow As Lon
 Private mExpenseActive As Boolean, mExpenseEditing As Boolean
 Private mExpenseCommitted As Boolean
 
+
+' Délimite les trois données financières saisissables : budget, profil de répartition et reste à dépenser.
 Public Function Finance_InputKeys() As Variant
     Finance_InputKeys = Array("BUDGET", "PROFILE", "ETC")
 End Function
 
+
+' Prépare un accès aux lignes financières par un champ donné et refuse toute valeur présente plusieurs fois.
 Public Function Finance_DomainIndex(ByVal rows As Collection, ByVal key As String) As Object
     Dim result As Object, row As PEFinanceRow, value As String
     Set result = CreateObject("Scripting.Dictionary")
@@ -37,6 +49,8 @@ Public Function Finance_DomainIndex(ByVal rows As Collection, ByVal key As Strin
     Set Finance_DomainIndex = result
 End Function
 
+
+' Accepte uniquement un identifiant entier dans la plage autorisée ; zéro n'est permis que si l'appelant le demande.
 Private Function Finance_Id(ByVal value As Variant, Optional ByVal allowZero As Boolean = False) As Long
     If isError(value) Or IsEmpty(value) Then GoTo invalid
     If Not IsNumeric(value) Then GoTo invalid
@@ -47,12 +61,16 @@ invalid:
     Err.Raise 5, "Finance", Finance_Text("INVALID_DOMAIN")
 End Function
 
+
+' Vérifie qu'un code WBS non vide ne contient que des chiffres et des points et se trouve déjà sous sa forme normalisée.
 Private Function Finance_ValidWBS(ByVal value As String) As Boolean
     If Len(value) = 0 Then Exit Function
     If value Like "*[!0-9.]*" Then Exit Function
     Finance_ValidWBS = (NormalizeWBS(value) = value)
 End Function
 
+
+' Contrôle la cohérence des projets, rattachements, comptes financiers, dépenses et compteurs avant leur utilisation. Normalise aussi les montants et les profils, et refuse les combinaisons de partage incohérentes.
 Public Sub Finance_DomainValidate(ByVal graph As Object)
     Dim projects As Object, records As Object, links As Object, journal As Object, names As Object
     Dim references As Object, groups As Object, group As Variant, uniqueLinks As Object, pairs As Object, pair As String
@@ -75,7 +93,7 @@ Public Sub Finance_DomainValidate(ByVal graph As Object)
     Next row
     For Each row In graph("RECORDS")
         id = Finance_Id(row("FINANCIAL_ID")): If id > maxFinancial Then maxFinancial = id
-        row("BUDGET") = Finance_Money(row("BUDGET")): row("ETC") = Finance_Money(row("ETC"))
+        row("BUDGET") = Finance_Money(row("BUDGET")): row("ETC") = Finance_Money(row("ETC"), True)
         row("PROFILE") = Finance_Profile(CStr(row("PROFILE")))
         Select Case CStr(row("PROFILE")): Case "START", "END", "LINEAR": Case Else: GoTo invalid: End Select
     Next row
@@ -151,6 +169,8 @@ invalid:
     Err.Raise 5, "Finance", Finance_Text("INVALID_DOMAIN")
 End Sub
 
+
+' Réserve le prochain identifiant dans les métadonnées du brouillon puis avance le compteur, en empêchant son débordement.
 Private Function Finance_AllocateId(ByVal graph As Object, ByVal field As String) As Long
     Dim meta As Object
     Set meta = graph("META")(1)
@@ -159,6 +179,8 @@ Private Function Finance_AllocateId(ByVal graph As Object, ByVal field As String
     meta(field) = Finance_AllocateId + 1
 End Function
 
+
+' Constitue un domaine financier vide avec un projet initial, la devise demandée et des compteurs prêts à allouer les premiers enregistrements.
 Public Function Finance_DomainBlank(ByVal currencyCode As String) As Object
     Dim graph As Object, project As Object, meta As Object
     Set graph = FinanceStore_Empty()
@@ -172,6 +194,8 @@ Public Function Finance_DomainBlank(ByVal currencyCode As String) As Object
     Set Finance_DomainBlank = graph
 End Function
 
+
+' Convertit les anciennes lignes financières et leurs dépenses en projets, rattachements et comptes identifiés, puis vérifie le domaine obtenu.
 Public Function Finance_DomainFromLegacy(ByVal rows As Collection, ByVal expenses As Collection, ByVal currencyCode As String) As Object
     Dim graph As Object, indexes As Object, row As Object, link As Object, record As Object, entry As Object, key As Variant, n As Long
     Finance_Validate rows, expenses
@@ -197,6 +221,8 @@ Public Function Finance_DomainFromLegacy(ByVal rows As Collection, ByVal expense
     Set Finance_DomainFromLegacy = graph
 End Function
 
+
+' Lit le domaine financier du classeur demandé et n'en remet une copie en mémoire qu'après validation de sa cohérence.
 Public Function Finance_DomainSnapshot(Optional ByVal wb As Workbook) As Object
     Dim graph As Object, perf As clsPerfScope
     Set perf = Profiler_BeginScope("Finance.Storage.Read", "Finance")
@@ -205,6 +231,8 @@ Public Function Finance_DomainSnapshot(Optional ByVal wb As Workbook) As Object
     Set Finance_DomainSnapshot = graph
 End Function
 
+
+' Initialise une seule fois le nouveau stockage à partir des tables visibles historiques, en conservant la devise et la date de dernière actualisation.
 Public Sub Finance_UpgradeStorage()
     Dim graph As Object
     If FinanceStore_Exists(ThisWorkbook) Then Err.Raise 5, "Finance", "Storage already initialized"
@@ -215,6 +243,8 @@ Public Sub Finance_UpgradeStorage()
     Finance_BindSavedView
 End Sub
 
+
+' Mémorise le périmètre et la révision enregistrés auxquels la vue visible est rattachée, afin de repérer ensuite une modification concurrente.
 Public Sub Finance_BindSavedView()
     Dim meta As Object, graph As Object
     If Not FinanceStore_Exists(ThisWorkbook) Then Exit Sub
@@ -224,6 +254,8 @@ Public Sub Finance_BindSavedView()
     mViewBound = True
 End Sub
 
+
+' Fournit le projet de la projection en cours de transaction ou, hors transaction, celui de la vue enregistrée. Refuse un état non rattaché ou un stockage déclaré défaillant.
 Public Function Finance_ScopeId() As Long
     If mTransaction And Not mProjectionDomain Is Nothing Then Finance_ScopeId = CLng(mProjectionDomain("META")(1)("SCOPE_ID")): Exit Function
     If Not mViewBound Then Finance_BindSavedView
@@ -231,15 +263,21 @@ Public Function Finance_ScopeId() As Long
     Finance_ScopeId = mViewScope
 End Function
 
+
+' Bloque les commandes de saisie lorsque le périmètre courant est la synthèse globale plutôt qu'un projet individuel.
 Public Sub Finance_RequireIndividual()
     If Finance_ScopeId() = 0 Then Err.Raise 5, "Finance", Finance_Text("GLOBAL_READONLY")
 End Sub
 
+
+' Compte les ouvertures et fermetures de brouillons pour empêcher un changement de contexte tant qu'une saisie est en cours.
 Public Sub Finance_Draft(ByVal entering As Boolean)
     If entering Then mDraftDepth = mDraftDepth + 1 Else mDraftDepth = mDraftDepth - 1
     If mDraftDepth < 0 Then mDraftDepth = 0
 End Sub
 
+
+' Prépare le domaine à éditer en y reprenant les saisies visibles ; si celles-ci sont invalides, rend le domaine enregistré et signale cette réserve à l'appelant.
 Public Function Finance_ActivityDraft(ByRef inputsValid As Boolean) As Object
     Dim graph As Object
     Set graph = Finance_DomainSnapshot(): Finance_AssertBinding graph
@@ -251,11 +289,15 @@ InvalidInputs:
     inputsValid = False: Set Finance_ActivityDraft = Finance_DomainSnapshot()
 End Function
 
+
+' Applique au brouillon les activités choisies et leurs décisions de partage, uniquement pour un projet individuel.
 Public Sub Finance_StageActivities(ByVal graph As Object, ByVal projectId As Long, ByVal rows As Collection, ByVal decisions As Object)
     If projectId = 0 Then Err.Raise 5, "Finance", Finance_Text("GLOBAL_READONLY")
     Finance_ApplyMemberships graph, projectId, rows, decisions
 End Sub
 
+
+' Vérifie la révision et les droits du brouillon, fixe son périmètre puis le confie à la transaction financière avec la projection adaptée.
 Public Sub Finance_CommitProjectDraft(ByVal graph As Object, ByVal scope As Long)
     Finance_CheckRevision Finance_ScopeId(), CLng(graph("META")(1)("REVISION"))
     Finance_CheckDraftInputs graph
@@ -265,6 +307,8 @@ Public Sub Finance_CommitProjectDraft(ByVal graph As Object, ByVal scope As Long
     Finance_CommitDomain graph, IIf(scope = mViewScope And scope <> 0, 1, 2)
 End Sub
 
+
+' Donne à la présentation le domaine candidat pendant une transaction, sinon une lecture validée du domaine enregistré.
 Public Function Finance_PresentationDomain() As Object
     If mTransaction And Not mProjectionDomain Is Nothing Then
         Set Finance_PresentationDomain = mProjectionDomain
@@ -273,6 +317,8 @@ Public Function Finance_PresentationDomain() As Object
     End If
 End Function
 
+
+' Prépare les identifiants et les intitulés du sélecteur de projets, avec une entrée globale facultative et sans confusion avec un projet du même nom.
 Public Function Finance_ProjectOptions(ByVal graph As Object, Optional ByVal includeGlobal As Boolean = True) As Variant
     Dim values() As Variant, row As Object, i As Long, count As Long
     count = graph("PROJECTS").count
@@ -287,6 +333,8 @@ Public Function Finance_ProjectOptions(ByVal graph As Object, Optional ByVal inc
     Finance_ProjectOptions = values
 End Function
 
+
+' Ajoute un projet nommé au brouillon et réserve son identifiant ; annule cet ajout et son allocation si la validation échoue.
 Public Function Finance_ProjectAdd(ByVal graph As Object, ByVal name As String) As Long
     Dim row As Object
     Finance_CheckProjectName graph, name
@@ -306,6 +354,8 @@ Failed:
     Err.Raise n, "Finance", description
 End Function
 
+
+' Renomme un projet après contrôle d'unicité et rétablit son ancien nom si le domaine devient invalide.
 Public Sub Finance_ProjectRename(ByVal graph As Object, ByVal projectId As Long, ByVal name As String)
     Dim row As Object, original As String, n As Long, description As String
     Finance_CheckProjectName graph, name, projectId
@@ -319,6 +369,8 @@ Failed:
     Err.Raise n, "Finance", description
 End Sub
 
+
+' Refuse les noms vides, trop longs ou déjà attribués à un autre projet, sans distinguer majuscules et minuscules.
 Private Sub Finance_CheckProjectName(ByVal graph As Object, ByVal name As String, Optional ByVal excludingId As Long = 0)
     Dim row As Object, normalized As String
     normalized = Trim$(name)
@@ -330,6 +382,8 @@ Private Sub Finance_CheckProjectName(ByVal graph As Object, ByVal name As String
     Next row
 End Sub
 
+
+' Retire un projet et ses rattachements, élimine les comptes devenus sans référence et rétablit un projet initial si le dernier a été supprimé.
 Public Sub Finance_ProjectDelete(ByVal graph As Object, ByVal projectId As Long)
     Dim projects As New Collection, links As New Collection, row As Object, found As Boolean, scope As Long
     For Each row In graph("PROJECTS")
@@ -353,6 +407,8 @@ Public Sub Finance_ProjectDelete(ByVal graph As Object, ByVal projectId As Long)
     Finance_DomainValidate graph
 End Sub
 
+
+' Enregistre les saisies visibles avant de changer de projet et recalcule la projection du nouveau périmètre ; interdit le changement lorsqu'un brouillon est ouvert.
 Public Sub Finance_SelectProject(ByVal projectId As Long)
     Dim graph As Object
     If Not WorkbookSchema_UserActionAllowed() Then Exit Sub
@@ -364,6 +420,8 @@ Public Sub Finance_SelectProject(ByVal projectId As Long)
     Finance_CommitDomain graph, 2
 End Sub
 
+
+' Traduit le choix de la liste FINANCE en changement de périmètre et réaffiche les contrôles avec un diagnostic si la commande échoue.
 Public Sub Finance_SelectScope()
     Dim choice As DropDown, options As Variant, graph As Object, projectId As Long, description As String
     If Not (Application.ActiveWorkbook Is ThisWorkbook) Then Exit Sub
@@ -381,6 +439,8 @@ Failed:
     CalcBridge_ShowSingleConsoleMessage "STOP", "COMMON.ERROR.PROCEDURE_INLINE", TextCatalog_Arguments("Procedure", "Finance", "Details", description)
 End Sub
 
+
+' Alimente et positionne le sélecteur de périmètre depuis les projets enregistrés ; le masque lorsqu'un seul projet existe.
 Private Sub Finance_ProjectControl(ByVal ws As Worksheet)
     Dim graph As Object, options As Variant, data() As Variant, choice As DropDown, i As Long, selected As Long
     Dim storage As Worksheet, stamp As shape, lastRow As Long
@@ -417,6 +477,8 @@ Private Sub Finance_ProjectControl(ByVal ws As Worksheet)
     End If
 End Sub
 
+
+' Ajoute aux tables visibles les colonnes de contexte financier manquantes, sans recréer celles qui sont déjà présentes.
 Private Sub Finance_EnsureProjectionColumns(ByVal tbl As ListObject)
     Dim map As Object, key As Variant, width As Long, fields As Variant
     Set map = Finance_Map(tbl)
@@ -430,6 +492,8 @@ Private Sub Finance_EnsureProjectionColumns(ByVal tbl As ListObject)
     Next key
 End Sub
 
+
+' Affiche les autres projets utilisant la même WBS et précise si leur compte est partagé, copié ou indépendant ; masque ce contexte lorsqu'il n'est pas pertinent.
 Private Sub Finance_ContextColumns(ByVal tbl As ListObject)
     Dim graph As Object, projects As Object, groups As Object, group As Collection, map As Object, data As Variant
     Dim context() As Variant, names As String, relation As String, link As Object, current As Object, i As Long
@@ -487,6 +551,8 @@ WidthFailed:
     Err.Raise widthError, "Finance_ContextColumns", widthDetails
 End Sub
 
+
+' Fournit le journal projeté utilisé par le graphique, en réutilisant celui de la transaction lorsqu'il est disponible.
 Private Function Finance_ChartExpenses() As Collection
     Dim graph As Object, rows As Collection, expenses As Collection, groups As Object
     If Not mProjectionJournal Is Nothing Then
@@ -498,15 +564,21 @@ Private Function Finance_ChartExpenses() As Collection
     Set Finance_ChartExpenses = Finance_JournalProjection(groups, expenses)
 End Function
 
+
+' Refuse de confirmer une saisie dont le périmètre ou la révision ne correspond plus à la vue courante.
 Public Sub Finance_CheckRevision(ByVal scope As Long, ByVal revision As Long)
     If Finance_ScopeId() <> scope Or mViewRevision <> revision Then Err.Raise 5, "Finance", Finance_Text("SOURCE_CHANGED")
 End Sub
 
+
+' Renvoie la révision associée à la vue financière après s'être assuré que son périmètre est disponible.
 Public Function Finance_Revision() As Long
     Dim scope As Long: scope = Finance_ScopeId()
     Finance_Revision = mViewRevision
 End Function
 
+
+' Replace les rattachements d'un projet dans leur ordre de ligne enregistré pour reconstruire fidèlement sa vue.
 Private Sub Finance_LinkSort(ByRef rows() As Object, ByVal low As Long, ByVal high As Long)
     Dim i As Long, j As Long, pivot As Long, swap As Object
     i = low: j = high: pivot = CLng(rows((low + high) \ 2)("ROW_ORDER"))
@@ -522,6 +594,8 @@ Private Sub Finance_LinkSort(ByRef rows() As Object, ByVal low As Long, ByVal hi
     If i < high Then Finance_LinkSort rows, i, high
 End Sub
 
+
+' Assemble activités et dépenses pour un projet ou pour la vue globale, où chaque compte financier n'apparaît qu'une fois. Peut conserver les contributions par rattachement et développer le journal selon le besoin de l'appelant.
 Public Sub Finance_DomainViews(ByVal graph As Object, ByVal scope As Long, ByRef rows As Collection, ByRef expenses As Collection, Optional ByVal contributions As Boolean = False, Optional ByVal expandJournal As Boolean = False)
     Dim records As Object, projects As Object, journal As Object, entries As Collection
     Dim link As PEFinanceRow, record As PEFinanceRow, row As PEFinanceRow, e As PEFinanceRow, entry As PEFinanceRow, key As Variant
@@ -590,6 +664,8 @@ NextViewLink:
     Next i
 End Sub
 
+
+' Regroupe les lignes de projection par compte financier afin de connaître les contributions qui partagent les mêmes montants.
 Private Function Finance_ContributionGroups(ByVal rows As Collection) As Object
     Dim groups As Object, members As Collection, row As Object, f As String
     Set groups = CreateObject("Scripting.Dictionary")
@@ -601,6 +677,8 @@ Private Function Finance_ContributionGroups(ByVal rows As Collection) As Object
     Set Finance_ContributionGroups = groups
 End Function
 
+
+' Prépare le journal visible en multipliant chaque dépense par le nombre de contributions et en regroupant les noms de projets et leurs états.
 Private Function Finance_JournalProjection(ByVal groups As Object, ByVal expenses As Collection) As Collection
     Dim projected As New Collection, entry As PEFinanceRow, display As PEFinanceRow, members As Collection, member As PEFinanceRow
     Dim key As Variant, names As Object, labels As Object, f As String, text As String, state As String, nameKey As String
@@ -629,6 +707,8 @@ Private Function Finance_JournalProjection(ByVal groups As Object, ByVal expense
     Set Finance_JournalProjection = projected
 End Function
 
+
+' Identifie le compte financier d'une ligne lorsque son identifiant est présent ; utilise sinon la référence d'activité disponible.
 Private Function Finance_FinancialReference(ByVal row As PEFinanceRow) As String
     If row.exists("FINANCIAL_ID") Then
         Finance_FinancialReference = "FIN|" & CStr(row("FINANCIAL_ID"))
@@ -637,12 +717,16 @@ Private Function Finance_FinancialReference(ByVal row As PEFinanceRow) As String
     End If
 End Function
 
+
+' Vérifie que le domaine lu correspond encore au périmètre et à la révision de la vue, et bloque l'opération si le stockage n'est plus fiable.
 Private Sub Finance_AssertBinding(ByVal graph As Object)
     If Not mViewBound Then Finance_BindSavedView
     If mStorageFailed Or Not mViewBound Then Err.Raise 5, "Finance", Finance_Text("STORAGE_BLOCKED")
     If CLng(graph("META")(1)("SCOPE_ID")) <> mViewScope Or CLng(graph("META")(1)("REVISION")) <> mViewRevision Then Err.Raise 5, "Finance", Finance_Text("SOURCE_CHANGED")
 End Sub
 
+
+' Reporte budget, reste à dépenser et profil saisis dans le domaine du projet courant, après vérification des références visibles. Reprend aussi l'ordre des lignes si l'utilisateur les a réordonnées.
 Private Sub Finance_ReadVisibleInputs(ByVal graph As Object)
     Dim rows As Collection, links As Object, records As Object, link As Object, row As Object, key As Variant
     Dim ref As String, count As Long, seen As Object, previousOrder As Long, reordered As Boolean
@@ -662,7 +746,7 @@ Private Sub Finance_ReadVisibleInputs(ByVal graph As Object)
         If Not links.exists(ref) Or seen.exists(ref) Then Err.Raise 5, "Finance", Finance_Text("SOURCE_CHANGED")
         seen.Add ref, True: Set link = links(ref): count = count + 1
         records(CStr(link("FINANCIAL_ID")))("BUDGET") = Finance_Money(row("BUDGET"))
-        records(CStr(link("FINANCIAL_ID")))("ETC") = Finance_Money(row("ETC"))
+        records(CStr(link("FINANCIAL_ID")))("ETC") = Finance_Money(row("ETC"), True)
         records(CStr(link("FINANCIAL_ID")))("PROFILE") = Finance_Profile(CStr(row("PROFILE")))
         Select Case CStr(records(CStr(link("FINANCIAL_ID")))("PROFILE"))
             Case "START", "END", "LINEAR"
@@ -680,6 +764,8 @@ Private Sub Finance_ReadVisibleInputs(ByVal graph As Object)
     End If
 End Sub
 
+
+' Élimine du brouillon les comptes financiers et les dépenses qui ne sont plus référencés par aucun rattachement.
 Private Sub Finance_GarbageCollect(ByVal graph As Object)
     Dim referenced As Object, records As New Collection, journal As New Collection, row As Object
     Set referenced = CreateObject("Scripting.Dictionary")
@@ -693,6 +779,8 @@ Private Sub Finance_GarbageCollect(ByVal graph As Object)
     Set graph("RECORDS") = records: Set graph("JOURNAL") = journal
 End Sub
 
+
+' Réunit les rattachements actifs par WBS pour déterminer les relations financières entre projets.
 Private Function Finance_ActiveGroups(ByVal graph As Object) As Object
     Dim groups As Object, links As Collection, row As Object, wbs As String
     Set groups = CreateObject("Scripting.Dictionary")
@@ -706,6 +794,8 @@ Private Function Finance_ActiveGroups(ByVal graph As Object) As Object
     Set Finance_ActiveGroups = groups
 End Function
 
+
+' Repère les nouvelles activités déjà utilisées par un seul autre rattachement actif et nécessitant une décision explicite de partage, de copie ou d'indépendance.
 Public Function Finance_DuplicationTargets(ByVal graph As Object, ByVal scope As Long, ByVal rows As Collection) As Collection
     Dim result As New Collection, existing As Object, groups As Object, row As Object, link As Object
     Set existing = CreateObject("Scripting.Dictionary"): Set groups = Finance_ActiveGroups(graph)
@@ -722,6 +812,8 @@ Public Function Finance_DuplicationTargets(ByVal graph As Object, ByVal scope As
     Set Finance_DuplicationTargets = result
 End Function
 
+
+' Crée un compte financier indépendant ; lorsqu'une source est demandée, copie également ses saisies et son journal sous de nouveaux identifiants.
 Private Function Finance_NewFinancial(ByVal graph As Object, Optional ByVal sourceId As Long = 0) As Object
     Dim record As Object, source As Object, e As Object, copy As Object, key As Variant, copies As New Collection
     Set record = FinanceStore_Row("RECORDS")
@@ -743,6 +835,8 @@ Private Function Finance_NewFinancial(ByVal graph As Object, Optional ByVal sour
     Set Finance_NewFinancial = record
 End Function
 
+
+' Reconstruit les rattachements d'un projet à partir des activités choisies, en réutilisant les liens existants et en appliquant les décisions de partage aux nouveaux liens.
 Private Sub Finance_ApplyMemberships(ByVal graph As Object, ByVal scope As Long, ByVal rows As Collection, ByVal decisions As Object)
     Dim previous As Object, kept As New Collection, groups As Object, group As Collection, records As Object
     Dim row As Object, link As Object, source As Object, record As Object, key As Variant, ref As String, choice As String, i As Long
@@ -817,6 +911,8 @@ Failed:
     Err.Raise n, "Finance", phase & ": " & description
 End Sub
 
+
+' Remplace les dépenses des comptes accessibles au projet tout en conservant celles des autres comptes. Contrôle les identifiants existants et alloue ceux des nouvelles dépenses.
 Private Sub Finance_ApplyJournal(ByVal graph As Object, ByVal scope As Long, ByVal expenses As Collection)
     Dim links As Object, allowed As Object, seen As Object, original As Object, kept As New Collection
     Dim link As Object, row As Object, entry As Object, key As Variant, id As Long, f As String
@@ -852,6 +948,8 @@ Private Sub Finance_ApplyJournal(ByVal graph As Object, ByVal scope As Long, ByV
     Finance_DomainValidate graph
 End Sub
 
+
+' Regroupe la projection globale par état et WBS, additionne les montants et signale les profils mélangés sans conserver des informations de tâche contradictoires.
 Private Function Finance_GlobalRows(ByVal rows As Collection) As Collection
     Dim grouped As Object, result As New Collection, row As Object, total As Object, key As Variant, ref As String
     Set grouped = CreateObject("Scripting.Dictionary")
@@ -883,6 +981,8 @@ Private Function Finance_GlobalRows(ByVal rows As Collection) As Collection
     Set Finance_GlobalRows = result
 End Function
 
+
+' Prépare les vues issues d'un import en rétablissant les coûts constatés, en projetant les contributions du journal et en regroupant la vue globale si nécessaire.
 Public Sub Finance_PrepareImportedViews(ByVal graph As Object, ByRef rows As Collection, ByRef expenses As Collection)
     Dim emptyRows As New Collection, groups As Object
     Finance_EchoRows rows, expenses, emptyRows, False
@@ -891,6 +991,8 @@ Public Sub Finance_PrepareImportedViews(ByVal graph As Object, ByRef rows As Col
     If CLng(graph("META")(1)("SCOPE_ID")) = 0 Then Set rows = Finance_GlobalRows(rows)
 End Sub
 
+
+' Conserve les résultats affichés encore réutilisables dans le même périmètre et actualise les coûts constatés depuis le journal. Efface les estimations dérivées si leur coût source a changé.
 Private Sub Finance_EchoRows(ByVal rows As Collection, ByVal expenses As Collection, ByVal previous As Collection, ByVal sameScope As Boolean)
     Dim old As Object, actuals As Object, row As PEFinanceRow, ref As String, key As Variant
     Set old = CreateObject("Scripting.Dictionary")
@@ -911,6 +1013,8 @@ Private Sub Finance_EchoRows(ByVal rows As Collection, ByVal expenses As Collect
     Next row
 End Sub
 
+
+' Coordonne l'enregistrement, le calcul éventuel et la projection du domaine candidat, puis vérifie le contenu relu. En cas d'échec, tente de restaurer données et sorties et bloque les écritures suivantes si cette restauration échoue.
 Private Sub Finance_CommitDomain(ByVal candidate As Object, Optional ByVal projection As Long = 0, Optional ByVal activities As Collection)
     Dim before As Object, actual As Object, computed As Object, meta As Object, links As Object, groups As Object
     Dim oldRows As Collection, oldExpenses As Collection, rows As Collection, expenses As Collection
@@ -1060,6 +1164,8 @@ CleanExit:
     If n <> 0 Then Err.Raise n, "Finance", description
 End Sub
 
+
+' Capture les valeurs d'une série sous une forme réutilisable lors d'une restauration, avec des points non tracés à la place des valeurs vides.
 Private Function Finance_ChartSeriesValues(ByVal series As series) As Variant
     Dim data As Variant, singleValue(1 To 1) As Variant, i As Long
     data = series.values
@@ -1073,6 +1179,8 @@ Private Function Finance_ChartSeriesValues(ByVal series As series) As Variant
     Finance_ChartSeriesValues = data
 End Function
 
+
+' Place et remplit les tables de répartition mensuelle et de synthèse, en dégageant les anciens regroupements avant un éventuel déplacement.
 Private Sub Finance_WriteComputedOutputs(ByVal months As Variant, ByVal totals As Variant)
     Dim report As Worksheet, tbl As ListObject, count As Long
     Set report = Finance_SummarySheet()
@@ -1086,6 +1194,8 @@ Private Sub Finance_WriteComputedOutputs(ByVal months As Variant, ByVal totals A
     Finance_Output report, "tbl_FINANCE_TOTALS", Finance_TotalsAddress(), Finance_OutputHeaders("tbl_FINANCE_TOTALS"), totals
 End Sub
 
+
+' Enregistre les saisies visibles sans recalculer les sorties ; refuse de le faire pendant une transaction ou un brouillon ouvert.
 Public Sub Finance_Flush()
     Dim graph As Object
     If Not FinanceStore_Exists(ThisWorkbook) Then Exit Sub
@@ -1095,6 +1205,8 @@ Public Sub Finance_Flush()
     Finance_CommitDomain graph
 End Sub
 
+
+' Prépare les activités éditables du projet courant en reprenant les résultats visibles encore utilisables, sans modifier le stockage.
 Public Function Finance_DraftRows() As Collection
     Dim graph As Object, rows As Collection, expenses As Collection
     Set graph = Finance_DomainSnapshot(): Finance_AssertBinding graph
@@ -1104,6 +1216,8 @@ Public Function Finance_DraftRows() As Collection
     Set Finance_DraftRows = rows
 End Function
 
+
+' Extrait le journal du projet individuel courant pour une édition en brouillon, après contrôle de la révision visible.
 Public Function Finance_DraftExpenses() As Collection
     Dim graph As Object, rows As Collection, expenses As Collection
     Set graph = Finance_DomainSnapshot(): Finance_AssertBinding graph
@@ -1112,6 +1226,8 @@ Public Function Finance_DraftExpenses() As Collection
     Set Finance_DraftExpenses = expenses
 End Function
 
+
+' Actualise explicitement les finances depuis les saisies et les activités courantes, demande une décision pour les activités disparues puis calcule et enregistre les sorties horodatées.
 Public Sub Finance_Refresh()
     Dim graph As Object, activities As Collection
     Dim n As Long, description As String, perf As clsPerfScope
@@ -1134,6 +1250,8 @@ Failed:
     n = Err.number: description = Err.description: Resume CleanExit
 End Sub
 
+
+' Définit les champs logiques des tables visibles d'activités financières et de dépenses, indépendamment de leurs titres traduits.
 Public Function Finance_Keys(ByVal tableName As String) As Variant
     Select Case tableName
         Case FIN_TABLE
@@ -1144,10 +1262,14 @@ Public Function Finance_Keys(ByVal tableName As String) As Variant
     End Select
 End Function
 
+
+' Résout un texte financier dans le catalogue en utilisant la langue propre au domaine FINANCE.
 Public Function Finance_Text(ByVal key As String) As String
     Finance_Text = TextCatalog_Get("FINANCE." & key, Settings_GetOwnerLanguage("FINANCE"))
 End Function
 
+
+' Traduit la devise sélectionnée en symbole d'affichage connu et conserve son code lorsqu'aucun symbole particulier n'est prévu.
 Public Function Finance_CurrencySymbol() As String
     Dim code As String
     code = CStr(ThisWorkbook.Worksheets("FINANCE").Range("S1").Value2)
@@ -1161,15 +1283,21 @@ Public Function Finance_CurrencySymbol() As String
     End Select
 End Function
 
+
+' Prépare le format Excel à deux décimales avec le symbole de la devise courante.
 Private Function Finance_MoneyFormat() As String
     Finance_MoneyFormat = "#,##0.00 """ & Replace$(Finance_CurrencySymbol(), """", """""") & """"
 End Function
 
+
+' Présente un montant renseigné avec deux décimales et sa devise, sans transformer une absence de montant en zéro.
 Public Function Finance_MoneyCaption(ByVal value As Variant, Optional ByVal symbol As String = "") As String
     If symbol = "" Then symbol = Finance_CurrencySymbol()
     If Finance_Has(value) Then Finance_MoneyCaption = Format$(value, "#,##0.00") & " " & symbol
 End Function
 
+
+' Prépare une clé de tri qui respecte l'ordre numérique des segments WBS sans confondre, par exemple, 2 et 10.
 Private Function Finance_WBSSortKey(ByVal wbs As String) As String
     Dim part As Variant
     For Each part In Split(wbs, ".")
@@ -1177,6 +1305,8 @@ Private Function Finance_WBSSortKey(ByVal wbs As String) As String
     Next part
 End Function
 
+
+' Met en évidence les niveaux de synthèse financière et, sur demande, recrée les regroupements de lignes selon la hiérarchie WBS.
 Private Sub Finance_OutlineTotals(ByVal tbl As ListObject, Optional ByVal regroup As Boolean = True)
     Dim data As Variant, keys() As String, ranks() As Long, nodes As Object, i As Long, j As Long, parent As String, token As String, row As Range
     Dim perf As clsPerfScope
@@ -1222,6 +1352,8 @@ Private Sub Finance_OutlineTotals(ByVal tbl As ListObject, Optional ByVal regrou
     tbl.parent.Outline.ShowLevels RowLevels:=8
 End Sub
 
+
+' Reconnaît une feuille d'extraction financière par son nom ou celui de sa table, pour le nettoyage explicitement demandé.
 Private Function Finance_IsExtractSheet(ByVal ws As Worksheet) As Boolean
     Dim tbl As ListObject
     If ws.name Like "Extract Finance #*" Then Finance_IsExtractSheet = True: Exit Function
@@ -1230,6 +1362,8 @@ Private Function Finance_IsExtractSheet(ByVal ws As Worksheet) As Boolean
     Next tbl
 End Function
 
+
+' Crée une nouvelle feuille horodatée du journal des dépenses du périmètre courant, avec devise et contexte projet ; supprime la feuille créée si l'extraction échoue.
 Public Sub Finance_Extract()
     Dim rows As Collection, expenses As Collection, known As Object, d As PEFinanceRow, e As PEFinanceRow, ws As Worksheet, existing As Worksheet, tbl As ListObject
     Dim serial As Long, i As Long, col As Long, stamp As Date, output() As Variant, fields As Variant, headers(1 To 1, 1 To 8) As Variant
@@ -1309,6 +1443,8 @@ Failed:
     Err.Raise errorNumber, "Finance_Extract", description
 End Sub
 
+
+' Installe le compteur d'extractions dans sa cellule masquée et récupère son ancien emplacement lorsque cette récupération est compatible avec la disposition du journal.
 Private Sub Finance_MigrateExtractCounter()
     Dim ws As Worksheet, counter As Range
     Set ws = ThisWorkbook.Worksheets("FINANCE"): Set counter = ws.Range(FIN_EXTRACT_COUNTER)
@@ -1323,11 +1459,15 @@ Private Sub Finance_MigrateExtractCounter()
     counter.numberFormat = ";;;": counter.EntireColumn.hidden = True
 End Sub
 
+
+' Choisit le titre traduit d'un champ financier selon le vocabulaire débutant ou expert demandé.
 Public Function Finance_ColumnTitle(ByVal key As String, ByVal language As String, Optional ByVal mode As String = "") As String
     If mode = "" Then mode = Settings_FinanceVocabulary()
     Finance_ColumnTitle = TextCatalog_Get("FINANCE.COL." & key & "." & mode, language)
 End Function
 
+
+' Adapte les titres de montants au sens de la consolidation globale, sinon utilise les titres ordinaires de Finance.
 Private Function Finance_VisibleTitle(ByVal key As String, Optional ByVal tableName As String = FIN_TABLE) As String
     If FinanceStore_Exists(ThisWorkbook) Then
         If Finance_ScopeId() = 0 Then
@@ -1341,6 +1481,8 @@ Private Function Finance_VisibleTitle(ByVal key As String, Optional ByVal tableN
     Finance_VisibleTitle = Finance_ColumnTitle(key, Settings_GetOwnerLanguage("FINANCE"))
 End Function
 
+
+' Compose l'intitulé du total affiché selon qu'il représente l'unique projet, tous les projets ou un projet sélectionné.
 Private Function Finance_ScopeCaption() As String
     Dim graph As Object, scope As Long
     Set graph = Finance_PresentationDomain(): scope = CLng(graph("META")(1)("SCOPE_ID"))
@@ -1353,6 +1495,8 @@ Private Function Finance_ScopeCaption() As String
     End If
 End Function
 
+
+' Associe les en-têtes physiques aux champs financiers en reconnaissant les langues, les vocabulaires et certains anciens titres. Refuse les colonnes inconnues, ambiguës, répétées ou obligatoires manquantes.
 Public Function Finance_Map(ByVal tbl As ListObject) As Object
     Dim result As Object, aliases As Object, key As Variant, lang As Variant, mode As Variant, col As listColumn, title As String
     Dim perf As clsPerfScope
@@ -1413,6 +1557,8 @@ Public Function Finance_Map(ByVal tbl As ListObject) As Object
     Set Finance_Map = result
 End Function
 
+
+' Remet les colonnes d'activités financières dans l'ordre attendu en conservant leurs valeurs et largeurs, et retire l'ancienne colonne de type de tâche si elle subsiste.
 Private Sub Finance_OrderColumns(ByVal tbl As ListObject)
     Dim order As Variant, map As Object, rows As Collection, widths() As Double, i As Long, changed As Boolean, retired As Range
     order = Array("TASK_ID", "WBS", "TASK_NAME", "PROJECT", "STATE", "PROGRESS", "START", "FINISH", "BUDGET", "PROFILE", "ACTUAL", "ETC", "EAC", "VARIANCE", "DIAGNOSTIC", "OTHERS", "RELATION")
@@ -1441,6 +1587,8 @@ Private Sub Finance_OrderColumns(ByVal tbl As ListObject)
     Finance_Write tbl, rows
 End Sub
 
+
+' Définit l'ordre des champs des sorties mensuelles et des totaux, y compris les indicateurs de couverture des données connues.
 Public Function Finance_OutputKeys(ByVal name As String) As Variant
     If name = "tbl_FINANCE_MONTHS" Then
         Finance_OutputKeys = Array("MONTH", "SERIES1", "SERIES3", "SERIES2", "SERIES4")
@@ -1449,6 +1597,8 @@ Public Function Finance_OutputKeys(ByVal name As String) As Variant
     End If
 End Function
 
+
+' Place au-dessus des en-têtes le statut de saisie et une aide issue du catalogue, en distinguant les entrées du projet des valeurs calculées.
 Private Sub Finance_ColumnHelp(ByVal tbl As ListObject)
     Dim keys As Variant, map As Object, key As Variant, cell As Range, text As String, status As String, language As String, i As Long, col As Long
     Dim modern As Boolean, exists As Boolean, actual As String, title As String
@@ -1478,6 +1628,8 @@ Private Sub Finance_ColumnHelp(ByVal tbl As ListObject)
     If tbl.HeaderRowRange.offset(-1).rowHeight < 18 Then tbl.HeaderRowRange.offset(-1).rowHeight = 18
 End Sub
 
+
+' Retire les aides de colonnes reconnues comme commentaires de l'application, sans effacer indistinctement toutes les notes classiques présentes.
 Private Sub Finance_ClearColumnHelp(ByVal tbl As ListObject)
     Dim cell As Range, exists As Boolean, text As String
     For Each cell In tbl.HeaderRowRange.offset(-1).cells
@@ -1489,6 +1641,8 @@ Private Sub Finance_ClearColumnHelp(ByVal tbl As ListObject)
     Next cell
 End Sub
 
+
+' Traduit les états, profils et diagnostics déjà présents dans les tables, en ne réécrivant une colonne que si son contenu change.
 Private Sub Finance_LocalizeValues(ByVal tbl As ListObject, ByVal map As Object)
     Dim key As Variant, codes As Variant, code As Variant, lang As Variant, translations As Object, field As listColumn
     Dim values As Variant, r As Long, oldValue As String, newValue As String, changed As Boolean, replacement As Variant
@@ -1533,6 +1687,8 @@ NextField:
     Next key
 End Sub
 
+
+' Retrouve une table financière dans le classeur demandé ; cherche d'abord les sorties sur FINANCE SUMMARY puis à leur ancien emplacement sur FINANCE.
 Public Function Finance_Table(ByVal name As String, Optional ByVal wb As Workbook) As ListObject
     If wb Is Nothing Then Set wb = ThisWorkbook
     If name = "tbl_FINANCE_MONTHS" Or name = "tbl_FINANCE_TOTALS" Then
@@ -1545,6 +1701,8 @@ Public Function Finance_Table(ByVal name As String, Optional ByVal wb As Workboo
 End Function
 
 ' Date-only projection shared by Finance presentation and Settings; no calculation.
+
+' Applique le format de date aux dates financières et à la saisie temporaire ouverte ; le mode de contrôle seul résout les plages sans changer leur format.
 Public Sub Finance_ApplyDateNumberFormat(ByVal dateFormat As String, Optional ByVal validateOnly As Boolean = False)
     Dim tbl As ListObject, map As Object, key As Variant, dates As Range, target As Range
     Set tbl = Finance_Table(FIN_TABLE): Set map = Finance_Map(tbl)
@@ -1561,6 +1719,8 @@ Public Sub Finance_ApplyDateNumberFormat(ByVal dateFormat As String, Optional By
     If Not validateOnly Then dates.NumberFormat = dateFormat
 End Sub
 
+
+' Retrouve la feuille de synthèse financière ou la crée avec une disposition initiale après FINANCE.
 Private Function Finance_SummarySheet() As Worksheet
     Dim ws As Worksheet
     On Error Resume Next: Set ws = ThisWorkbook.Worksheets(FIN_SUMMARY): On Error GoTo 0
@@ -1573,6 +1733,8 @@ Private Function Finance_SummarySheet() As Worksheet
     Set Finance_SummarySheet = ws
 End Function
 
+
+' Détermine où placer les totaux sous la table mensuelle, en réservant un espacement et une position minimale.
 Private Function Finance_TotalsAddress(Optional ByVal monthCount As Long = -1) As String
     Dim tbl As ListObject, row As Long
     row = 29
@@ -1583,6 +1745,8 @@ Private Function Finance_TotalsAddress(Optional ByVal monthCount As Long = -1) A
     Finance_TotalsAddress = "A" & CStr(row)
 End Function
 
+
+' Lit une table visible en bloc puis produit des lignes financières en mémoire, avec états et profils ramenés à leurs codes internes.
 Public Function Finance_Read(ByVal tbl As ListObject) As Collection
     Dim rows As New Collection, keys As Variant, data As Variant, map As Object, r As Long, c As Long, item As PEFinanceRow
     mReads = mReads + 1
@@ -1603,6 +1767,8 @@ Public Function Finance_Read(ByVal tbl As ListObject) As Collection
     Set Finance_Read = rows
 End Function
 
+
+' Prépare une ligne avec les champs de la table demandée et un profil linéaire initial pour les activités financières.
 Public Function Finance_NewRow(ByVal tableName As String) As Object
     Dim d As New PEFinanceRow
     d.Initialize Finance_Keys(tableName)
@@ -1610,6 +1776,8 @@ Public Function Finance_NewRow(ByVal tableName As String) As Object
     Set Finance_NewRow = d
 End Function
 
+
+' Compare les champs demandés de deux lignes sous leur forme textuelle pour décider si leur contenu est inchangé.
 Private Function Finance_RowEquals(ByVal left As Object, ByVal right As Object, ByVal keys As Variant) As Boolean
     Dim key As Variant
     For Each key In keys
@@ -1618,6 +1786,8 @@ Private Function Finance_RowEquals(ByVal left As Object, ByVal right As Object, 
     Finance_RowEquals = True
 End Function
 
+
+' Vérifie que deux collections ont les mêmes lignes dans le même ordre pour les champs de la table concernée.
 Private Function Finance_RowsEqual(ByVal left As Collection, ByVal right As Collection, ByVal tableName As String) As Boolean
     Dim i As Long, keys As Variant
     If left.count <> right.count Then Exit Function
@@ -1628,6 +1798,8 @@ Private Function Finance_RowsEqual(ByVal left As Collection, ByVal right As Coll
     Finance_RowsEqual = True
 End Function
 
+
+' Détermine si une nouvelle collection ne fait que retirer des lignes sans modifier ni réordonner celles qui restent.
 Private Function Finance_StableSubset(ByVal rows As Collection, ByVal original As Collection, ByVal tableName As String) As Boolean
     Dim row As Object, wanted As Long, keys As Variant
     If rows.count > original.count Then Exit Function
@@ -1642,6 +1814,8 @@ Private Function Finance_StableSubset(ByVal rows As Collection, ByVal original A
     Finance_StableSubset = (wanted = rows.count + 1)
 End Function
 
+
+' Reconstitue les activités choisies en conservant d'abord l'ordre des lignes existantes, puis celui des nouvelles activités disponibles.
 Public Function Finance_SelectedRows(ByVal original As Collection, ByVal chosen As Object, ByVal activities As Collection) As Collection
     Dim rows As New Collection, included As Object, row As Object, reference As String
     Set included = CreateObject("Scripting.Dictionary")
@@ -1659,6 +1833,8 @@ Public Function Finance_SelectedRows(ByVal original As Collection, ByVal chosen 
     Set Finance_SelectedRows = rows
 End Function
 
+
+' Projette les lignes financières dans une table visible en traduisant états et profils et en préservant les textes. Optimise le cas d'une simple suppression et nettoie les anciennes lignes devenues inutiles.
 Public Sub Finance_Write(ByVal tbl As ListObject, ByVal rows As Collection)
     Dim keys As Variant, map As Object, a() As Variant, r As Long, c As Long, value As Variant, row As PEFinanceRow
     Dim activeCaption As String, historyCaption As String
@@ -1755,6 +1931,8 @@ Failed:
     Resume CleanExit
 End Sub
 
+
+' Dimensionne une table puis écrit le tableau de valeurs ou de textes protégés, et vérifie que le nombre de lignes physiques obtenu est correct.
 Private Sub Finance_AssignBody(ByVal tbl As ListObject, ByVal data As Variant, Optional ByVal formulaSafe As Boolean = False)
     Dim target As Range, count As Long, previous As Range
     If Not tbl.DataBodyRange Is Nothing Then Set previous = tbl.DataBodyRange
@@ -1771,6 +1949,8 @@ Private Sub Finance_AssignBody(ByVal tbl As ListObject, ByVal data As Variant, O
     End If
 End Sub
 
+
+' Valide un montant limité à deux décimales et au plafond autorisé ; les crédits ne sont admis que sur demande et une saisie vide reste vide.
 Public Function Finance_Money(ByVal value As Variant, Optional ByVal allowCredit As Boolean = False) As Variant
     Dim amount As Currency
     If isError(value) Then GoTo InvalidAmount
@@ -1786,6 +1966,8 @@ InvalidAmount:
     Err.Raise 5, "Finance", Finance_Text(IIf(allowCredit, "INVALID_EXPENSE", "INVALID_MONEY"))
 End Function
 
+
+' Interprète un montant saisi avec point ou virgule en tenant compte du séparateur local, puis applique les règles de montant des dépenses.
 Public Function Finance_ParseAmount(ByVal text As String) As Variant
     Dim value As String, separator As String
     value = Trim$(Replace$(Replace$(text, ChrW$(160), " "), ChrW$(8239), " "))
@@ -1797,6 +1979,8 @@ Public Function Finance_ParseAmount(ByVal text As String) As Variant
     Finance_ParseAmount = Finance_Money(value, True)
 End Function
 
+
+' Convertit une date de dépense Excel, ISO ou reconnue localement en jour valide ; refuse les dates hors plage et les jours ISO impossibles.
 Public Function Finance_ParseExpenseDate(ByVal value As Variant) As Double
     Dim text As String, parts As Variant, result As Date
     On Error GoTo invalid
@@ -1819,6 +2003,8 @@ invalid:
     Err.Raise 5, "Finance", Finance_Text("INVALID_DATE")
 End Function
 
+
+' Prépare la reconnaissance des activités par référence, intitulé ou WBS, en privilégiant l'activité active lorsque la WBS a aussi un historique.
 Private Function Finance_ExpenseInputIndex(ByVal rows As Collection) As Object
     Dim Index As Object, row As PEFinanceRow, key As String
     Set Index = CreateObject("Scripting.Dictionary"): Index.CompareMode = vbTextCompare
@@ -1835,6 +2021,8 @@ Private Function Finance_ExpenseInputIndex(ByVal rows As Collection) As Object
     Set Finance_ExpenseInputIndex = Index
 End Function
 
+
+' Rattache une saisie de dépense à une activité connue et valide sa date, son montant et la longueur du commentaire avant de créer la ligne.
 Private Function Finance_ExpenseInputRow(ByVal Index As Object, ByVal reference As String, ByVal recordedDate As Variant, ByVal amount As Variant, ByVal comment As String) As Object
     Dim source As PEFinanceRow, row As PEFinanceRow, money As Variant
     reference = Trim$(reference)
@@ -1851,10 +2039,14 @@ Private Function Finance_ExpenseInputRow(ByVal Index As Object, ByVal reference 
     Set Finance_ExpenseInputRow = row
 End Function
 
+
+' Prépare une dépense de brouillon avec les mêmes contrôles et références que la saisie groupée.
 Public Function Finance_ExpenseDraftRow(ByVal rows As Collection, ByVal reference As String, ByVal recordedDate As Variant, ByVal amount As Variant, ByVal comment As String) As Object
     Set Finance_ExpenseDraftRow = Finance_ExpenseInputRow(Finance_ExpenseInputIndex(rows), reference, recordedDate, amount, comment)
 End Function
 
+
+' Vérifie les quatre colonnes d'un collage et indique si la ligne examinée est un en-tête de dépenses reconnu.
 Public Function Finance_BulkExpenseHeader(ByVal data As Variant, ByVal row As Long) As Boolean
     Dim c As Long
     c = LBound(data, 2)
@@ -1862,6 +2054,8 @@ Public Function Finance_BulkExpenseHeader(ByVal data As Variant, ByVal row As Lo
     Finance_BulkExpenseHeader = Finance_ExpenseHeaderTitles(CStr(data(row, c)), CStr(data(row, c + 1)), CStr(data(row, c + 2)), CStr(data(row, c + 3)))
 End Function
 
+
+' Reconnaît l'en-tête WBS, date, montant et commentaire en français ou en anglais, et refuse un en-tête WBS dont les autres titres ne conviennent pas.
 Private Function Finance_ExpenseHeaderTitles(ByVal wbs As String, ByVal recordedDate As String, ByVal amount As String, ByVal comment As String) As Boolean
     Dim title As String
     If UCase$(Trim$(wbs)) <> "WBS" Then Exit Function
@@ -1873,6 +2067,8 @@ Private Function Finance_ExpenseHeaderTitles(ByVal wbs As String, ByVal recorded
     Finance_ExpenseHeaderTitles = True
 End Function
 
+
+' Transforme un collage à quatre colonnes en dépenses validées, en ignorant l'en-tête éventuel et les lignes vides et en situant la ligne fautive dans le diagnostic.
 Public Function Finance_BulkExpenseRows(ByVal rows As Collection, ByVal data As Variant) As Collection
     Dim result As New Collection, Index As Object, row As PEFinanceRow, r As Long, c As Long, firstColumn As Long, blank As Boolean, details As String, rowNumber As Long
     On Error GoTo Failed
@@ -1902,6 +2098,8 @@ Failed:
     Err.Raise 5, "Finance", TextCatalog_Format("FINANCE.BULK_ROW_ERROR", Settings_GetOwnerLanguage("FINANCE"), TextCatalog_Arguments("Row", CStr(rowNumber), "Details", details))
 End Function
 
+
+' Demande une confirmation explicite pour les dépenses datées après aujourd'hui et indique si leur enregistrement peut continuer.
 Public Function Finance_ConfirmExpenseDates(ByVal rows As Collection, ByVal entries As Collection) As Boolean
     Dim targets As New Collection, Index As Object, entry As PEFinanceRow, source As PEFinanceRow, target As PEFinanceRow
     Set Index = Finance_ExpenseInputIndex(rows)
@@ -1922,6 +2120,8 @@ Public Function Finance_ConfirmExpenseDates(ByVal rows As Collection, ByVal entr
     Unload frmFinanceResolution
 End Function
 
+
+' Ramène un état financier français ou anglais à son code interne, en laissant intacte une valeur inconnue pour les contrôles suivants.
 Private Function Finance_State(ByVal value As String) As String
     Dim key As Variant, lang As Variant
     For Each key In Array("ACTIVE", "HISTORICAL", "MIXED")
@@ -1933,6 +2133,8 @@ Private Function Finance_State(ByVal value As String) As String
     Finance_State = value
 End Function
 
+
+' Reconnaît les codes et les libellés traduits des profils de budget, y compris le cas mélangé, sans accepter silencieusement une valeur inconnue.
 Private Function Finance_Profile(ByVal value As String) As String
     Dim key As Variant, lang As Variant
     value = Trim$(value)
@@ -1951,11 +2153,15 @@ Private Function Finance_Profile(ByVal value As String) As String
     Finance_Profile = value
 End Function
 
+
+' Distingue une valeur financière renseignée d'une erreur, d'une cellule vide ou d'un texte vide, tout en considérant zéro comme renseigné.
 Public Function Finance_Has(ByVal value As Variant) As Boolean
     If isError(value) Then Exit Function
     Finance_Has = Not IsEmpty(value) And Len(CStr(value)) > 0
 End Function
 
+
+' Utilise le rattachement d'une contribution lorsqu'il est fourni, sinon le couple état et WBS, pour identifier une ligne de projection.
 Public Function Finance_Reference(ByVal row As Object) As String
     If row.exists("CONTRIBUTION") Then
         If Finance_Has(row("CONTRIBUTION")) Then Finance_Reference = "LINK|" & CStr(row("CONTRIBUTION")): Exit Function
@@ -1963,6 +2169,8 @@ Public Function Finance_Reference(ByVal row As Object) As String
     Finance_Reference = CStr(row("STATE")) & "|" & CStr(row("WBS"))
 End Function
 
+
+' Liste les activités retirées de la sélection qui portent encore un budget, un reste à dépenser ou des dépenses et nécessitent donc une attention particulière.
 Public Function Finance_RemovalTargets(ByVal original As Collection, ByVal chosen As Object, ByVal expenses As Collection) As Collection
     Dim targets As New Collection, recorded As Object, row As Object, reference As String
     Set recorded = CreateObject("Scripting.Dictionary")
@@ -1979,6 +2187,8 @@ Public Function Finance_RemovalTargets(ByVal original As Collection, ByVal chose
     Set Finance_RemovalTargets = targets
 End Function
 
+
+' Lit les activités WBS et leurs saisies utiles à Finance, contrôle l'unicité des identifiants et codes puis distingue les parents des tâches feuilles.
 Public Function Finance_Activities() As Collection
     Dim tbl As ListObject, map As Object, a As Variant, rows As New Collection, seen As Object, ids As Object, parents As Object
     Dim r As Long, d As Object, wbs As String, raw As String, id As Variant, re As Object, parent As String, key As Variant
@@ -2018,6 +2228,8 @@ Public Function Finance_Activities() As Collection
     Set Finance_Activities = rows
 End Function
 
+
+' Vérifie les références, états, montants et profils des activités ainsi que le rattachement et les dates entières des dépenses, avant leur utilisation financière.
 Public Sub Finance_Validate(ByVal rows As Collection, ByVal expenses As Collection)
     Dim refs As Object, d As PEFinanceRow, e As PEFinanceRow, key As String, w As String, re As Object, v As Variant
     Set refs = CreateObject("Scripting.Dictionary")
@@ -2028,7 +2240,7 @@ Public Sub Finance_Validate(ByVal rows As Collection, ByVal expenses As Collecti
         key = Finance_Reference(d)
         If refs.exists(key) Then Err.Raise 5, "Finance", Finance_Text("HISTORY_COLLISION")
         refs.Add key, True
-        v = Finance_Money(d("BUDGET")): v = Finance_Money(d("ETC"))
+        v = Finance_Money(d("BUDGET")): v = Finance_Money(d("ETC"), True)
         If d("PROFILE") <> "START" And d("PROFILE") <> "END" And d("PROFILE") <> "LINEAR" Then Err.Raise 5, "Finance", "Invalid budget profile"
     Next d
     For Each e In expenses
@@ -2041,6 +2253,8 @@ Public Sub Finance_Validate(ByVal rows As Collection, ByVal expenses As Collecti
 End Sub
 
 ' Build-time only. No caller in Workbook_Open or planning workflows.
+
+' Outil de préparation du classeur, hors ouverture et parcours de planning : tente de créer FINANCE, ses tables et sa présentation, et refuse une feuille déjà présente.
 Public Sub Finance_Install()
     Dim ws As Worksheet, tbl As ListObject, keys As Variant, i As Long, shp As shape
     On Error Resume Next: Set ws = ThisWorkbook.Worksheets("FINANCE"): On Error GoTo 0
@@ -2071,6 +2285,8 @@ Public Sub Finance_Install()
     Settings_Initialize
 End Sub
 
+
+' Retrouve ou crée le bouton de démarrage de Finance et le relie à la commande d'ouverture de la sélection d'activités.
 Private Function Finance_StartButton(ByVal ws As Worksheet) As shape
     Dim shp As shape
     On Error Resume Next: Set shp = ws.Shapes("peFinanceStart"): On Error GoTo 0
@@ -2088,6 +2304,8 @@ Private Function Finance_StartButton(ByVal ws As Worksheet) As shape
     Set Finance_StartButton = shp
 End Function
 
+
+' Crée ou actualise le cartouche de dernière actualisation financière au niveau de l'en-tête de feuille.
 Private Sub Finance_StatusCaption(ByVal ws As Worksheet, ByVal text As String)
     Dim shp As shape, anchor As Range
     Set anchor = ws.Range("L1")
@@ -2109,6 +2327,8 @@ Private Sub Finance_StatusCaption(ByVal ws As Worksheet, ByVal text As String)
     End With
 End Sub
 
+
+' Applique les styles, formats monétaires, aides de saisie et regroupements des tables financières. Malgré son nom, cette procédure déprotège la feuille et ne réactive pas sa protection Excel.
 Public Sub Finance_Protect(Optional ByVal regroupTotals As Boolean = False)
     Dim ws As Worksheet, tbl As ListObject, map As Object, key As Variant, template As ListObject, name As Variant, i As Long
     Dim autoHeader As Long, autoBody As Long, moneyFormat As String, phase As String, errorNumber As Long, description As String
@@ -2213,6 +2433,8 @@ Failed:
     Err.Raise errorNumber, "Finance_Protect", description
 End Sub
 
+
+' Laisse saisir uniquement les champs financiers autorisés d'un projet individuel ; tente d'annuler les modifications des résultats et affiche la raison du refus.
 Public Sub Handle_Finance_Change(ByVal ws As Worksheet, ByVal target As Range)
     Dim tbl As ListObject, hit As Range, editable As Range, map As Object, key As Variant, name As Variant
     Dim oldEvents As Boolean, details As String
@@ -2271,6 +2493,8 @@ UndoFailed:
     CalcBridge_ShowSingleConsoleMessage "STOP", "COMMON.ERROR.PROCEDURE_INLINE", TextCatalog_Arguments("Procedure", "Finance input guard", "Details", details)
 End Sub
 
+
+' Harmonise titres, aides, contrôles, formats et emplacements des tables et du graphique avec les paramètres courants, sans recalculer le planning ni les montants financiers.
 Public Sub Finance_Present(Optional ByVal regroupTotals As Boolean = False)
     Dim ws As Worksheet, name As Variant, tbl As ListObject, keys As Variant, i As Long, shp As shape, options(1 To 3, 1 To 1) As Variant
     Dim oldEvents As Boolean, errorNumber As Long, description As String, chartTop As Double, chart As ChartObject, report As Worksheet, activeBefore As Object, phase As String, statusText As String
@@ -2414,6 +2638,8 @@ Failed:
     Resume CleanExit
 End Sub
 
+
+' Traduit les en-têtes de synthèse et adapte les indicateurs de comptage et de couverture au périmètre global.
 Private Function Finance_OutputHeaders(ByVal name As String) As Variant
     Dim keys As Variant, i As Long, globalScope As Boolean
     keys = Finance_OutputKeys(name)
@@ -2428,6 +2654,8 @@ Private Function Finance_OutputHeaders(ByVal name As String) As Variant
     Finance_OutputHeaders = keys
 End Function
 
+
+' Ouvre la gestion des activités uniquement lorsque l'appel provient du bouton de démarrage attendu sur la feuille FINANCE du bon classeur.
 Public Sub Finance_Start()
     If Not (Application.ActiveWorkbook Is ThisWorkbook) Then Exit Sub
     If Application.ActiveSheet.name <> "FINANCE" Or TypeName(Application.Caller) <> "String" Then Exit Sub
@@ -2435,6 +2663,8 @@ Public Sub Finance_Start()
     Finance_Manage
 End Sub
 
+
+' Prépare et ouvre la sélection modale d'activités financières, en encadrant sa durée comme un brouillon et en refusant une saisie de dépenses déjà ouverte.
 Public Sub Finance_Manage()
     Dim n As Long, description As String, entered As Boolean
     If Not WorkbookSchema_UserActionAllowed() Then Exit Sub
@@ -2454,6 +2684,8 @@ Failed:
     n = Err.number: description = Err.description: Resume CleanExit
 End Sub
 
+
+' Ouvre actuellement la feuille temporaire de saisie des dépenses ; conserve un autre chemin vers l'ancien formulaire lorsque l'option de feuille native est désactivée.
 Public Sub Finance_ExpensesCommand()
     Dim n As Long, description As String, entered As Boolean
     If Not WorkbookSchema_UserActionAllowed() Then Exit Sub
@@ -2477,10 +2709,14 @@ Failed:
     n = Err.number: description = Err.description: Resume CleanExit
 End Sub
 
+
+' Indique si une session de saisie des dépenses sur feuille temporaire est ouverte.
 Public Function Finance_ExpenseSheetActive() As Boolean
     Finance_ExpenseSheetActive = mExpenseActive
 End Function
 
+
+' Ouvre ou réactive une feuille temporaire contenant le journal éditable du projet et ses identifiants masqués, puis affiche au besoin le panneau de confirmation.
 Public Sub Finance_ExpenseSheetOpen(Optional ByVal showPanel As Boolean = True)
     Dim ws As Worksheet, rows() As Variant, headers(1 To 1, 1 To 5) As Variant, entry As PEFinanceRow
     Dim name As String, suffix As Long, found As Boolean, i As Long, oldEvents As Boolean, n As Long, description As String, projectName As String
@@ -2551,6 +2787,8 @@ Failed:
     Err.Raise n, "Finance", description
 End Sub
 
+
+' Vérifie que les cinq colonnes de la feuille de saisie sont encore présentes dans l'ordre et sous les titres capturés à l'ouverture.
 Private Function Finance_ExpenseSheetColumnsValid() As Boolean
     Dim i As Long
     On Error GoTo invalid
@@ -2563,6 +2801,8 @@ Private Function Finance_ExpenseSheetColumnsValid() As Boolean
 invalid:
 End Function
 
+
+' Reconnaît les modifications de la feuille temporaire et étend sa table pour conserver une ligne disponible, tout en réappliquant les formats de saisie.
 Public Function Finance_ExpenseSheetChanged(ByVal sheet As Object, ByVal target As Range) As Boolean
     Dim last As Range, row As Long, oldEvents As Boolean, n As Long, description As String
     If mExpenseSheet Is Nothing Then Exit Function
@@ -2591,6 +2831,8 @@ Failed:
     n = Err.number: description = Err.description: Resume CleanExit
 End Function
 
+
+' Lit le brouillon sur feuille en refusant les formules et les identifiants inconnus ou répétés, puis construit les dépenses validées avec un diagnostic situé sur la feuille.
 Public Function Finance_ExpenseSheetRows() As Collection
     Dim result As New Collection, Index As Object, ids As Object, seen As Object, data As Variant, r As Long, c As Long, blank As Boolean
     Dim entry As PEFinanceRow, id As String, details As String, reference As String
@@ -2629,6 +2871,8 @@ Failed:
     Err.Raise 5, "Finance", TextCatalog_Format("FINANCE.BULK_ROW_ERROR", Settings_GetOwnerLanguage("FINANCE"), TextCatalog_Arguments("Row", CStr(mExpenseErrorRow), "Details", details))
 End Function
 
+
+' Traite la confirmation ou l'annulation du panneau ; avant enregistrement, vérifie révision et identité des activités et fait confirmer les dates futures modifiées.
 Public Sub Finance_ExpenseSheetAction(ByVal name As String)
     Dim entry As PEFinanceRow, entries As Collection, pending As New Collection, before As Object, current As PEFinanceRow, activities As Object
     Dim id As String, n As Long, description As String
@@ -2676,6 +2920,8 @@ Failed:
     Err.Raise n, "Finance", description
 End Sub
 
+
+' Ferme la session de saisie en supprimant sa feuille temporaire et en libérant ses références ; conserve l'état nécessaire pour réessayer si ce nettoyage échoue.
 Public Sub Finance_ExpenseSheetCancel(Optional ByVal unloadPanel As Boolean = True)
     Dim oldAlerts As Boolean, oldEvents As Boolean, wasActive As Boolean, wasVisible As Boolean, n As Long, description As String
     Dim sheet As Worksheet, present As Boolean
@@ -2716,6 +2962,8 @@ Failed:
     n = Err.number: description = Err.description: Resume CleanExit
 End Sub
 
+
+' Demande confirmation avant d'effacer les données financières et leurs extractions, après vérification qu'aucune opération financière n'est en cours.
 Public Sub Finance_Clean()
     If Not WorkbookSchema_UserActionAllowed() Then Exit Sub
     If mDraftDepth > 0 Or mBusy Or mTransaction Or mStorageFailed Then Err.Raise 5, "Finance", Finance_Text("STORAGE_BLOCKED")
@@ -2723,6 +2971,8 @@ Public Sub Finance_Clean()
     Finance_Reset True
 End Sub
 
+
+' Déduit la référence de l'activité financière sous la cellule active, uniquement si la sélection appartient à la table du classeur courant.
 Private Function Finance_SelectedReference() As String
     Dim tbl As ListObject, cell As Range, map As Object, row As Long
     If Not (Application.ActiveWorkbook Is ThisWorkbook) Then Exit Function
@@ -2734,6 +2984,8 @@ Private Function Finance_SelectedReference() As String
     Finance_SelectedReference = Finance_State(CStr(tbl.DataBodyRange.cells(row, CLng(map("STATE"))).Value2)) & "|" & NormalizeWBS(tbl.DataBodyRange.cells(row, CLng(map("WBS"))).Value2)
 End Function
 
+
+' Installe ou actualise les sélecteurs de vocabulaire, devise et projet, avec leurs listes et leurs commandes de feuille.
 Private Sub Finance_PresentationControls(ByVal ws As Worksheet)
     Dim choice As DropDown, codes As Variant, values() As Variant, i As Long, selected As Long, current As String, macro As String
     macro = "'" & Replace(ThisWorkbook.name, "'", "''") & "'!"
@@ -2764,6 +3016,8 @@ Private Sub Finance_PresentationControls(ByVal ws As Worksheet)
     Finance_ProjectControl ws
 End Sub
 
+
+' Bascule entre vocabulaire débutant et expert puis actualise la présentation ; tente de rétablir le choix précédent si l'opération échoue.
 Public Sub Finance_ToggleVocabulary()
     Dim oldMode As String
     If Not (Application.ActiveWorkbook Is ThisWorkbook) Then Exit Sub
@@ -2783,6 +3037,8 @@ Failed:
     CalcBridge_ShowSingleConsoleMessage "STOP", "COMMON.ERROR.PROCEDURE_INLINE", TextCatalog_Arguments("Procedure", "Finance", "Details", description)
 End Sub
 
+
+' Enregistre la devise choisie après confirmation si des comptes existent, puis refait la présentation des montants sans effectuer de conversion monétaire.
 Public Sub Finance_SelectCurrency()
     Dim ws As Worksheet, value As String, oldValue As String, choice As DropDown, graph As Object
     If Not (Application.ActiveWorkbook Is ThisWorkbook) Then Exit Sub
@@ -2813,6 +3069,8 @@ Failed:
     CalcBridge_ShowSingleConsoleMessage "STOP", "COMMON.ERROR.PROCEDURE_INLINE", TextCatalog_Arguments("Procedure", "Finance", "Details", description)
 End Sub
 
+
+' Remplace les finances par un domaine vide en conservant la devise, vide leurs sorties et supprime les extractions uniquement si l'appelant le demande.
 Public Sub Finance_Reset(Optional ByVal clearExtracts As Boolean = False)
     If mExpenseActive Then Err.Raise 5, "Finance", Finance_Text("DRAFT_PENDING")
     Dim emptyRows As New Collection, ws As Worksheet, report As Worksheet, i As Long, oldAlerts As Boolean, oldEvents As Boolean, errorNumber As Long, description As String
@@ -2850,14 +3108,20 @@ Failed:
     Resume CleanExit
 End Sub
 
+
+' Expose le nombre d'actualisations financières terminées par la commande d'actualisation pour les observations et les tests.
 Public Function Finance_CalculationCount() As Long
     Finance_CalculationCount = mCalculations
 End Function
 
+
+' Expose le nombre de lectures des tables visibles effectuées par Finance_Read pour observer le travail réalisé.
 Public Function Finance_ReadCount() As Long
     Finance_ReadCount = mReads
 End Function
 
+
+' Vide les tables de résultats et retire graphiques et repère de date du classeur Finance, sans effacer les saisies financières.
 Public Sub Finance_ClearOutputs(ByVal ws As Worksheet)
     Dim name As Variant, tbl As ListObject, area As Range, report As Worksheet
     Dim marker As shape
@@ -2887,6 +3151,8 @@ Public Sub Finance_ClearOutputs(ByVal ws As Worksheet)
     If Not marker Is Nothing Then marker.Delete
 End Sub
 
+
+' Valide le brouillon de dépenses, reprend les saisies visibles et enregistre le journal via la transaction commune avec une projection sans recalcul complet.
 Public Sub Finance_Commit(ByVal rows As Collection, ByVal expenses As Collection)
     Dim graph As Object
     Finance_RequireIndividual
@@ -2896,6 +3162,8 @@ Public Sub Finance_Commit(ByVal rows As Collection, ByVal expenses As Collection
     Finance_CommitDomain graph, 1
 End Sub
 
+
+' Contrôle le brouillon puis applique la sélection d'activités et ses relations financières avant de l'enregistrer dans le périmètre individuel demandé.
 Public Sub Finance_CommitActivities(ByVal graph As Object, ByVal scope As Long, ByVal rows As Collection, ByVal decisions As Object)
     Dim phase As String, n As Long, description As String
     On Error GoTo Failed
@@ -2914,6 +3182,8 @@ Failed:
     Err.Raise n, "Finance_CommitActivities", phase & ": " & description
 End Sub
 
+
+' Empêche un brouillon de modifier les saisies ou le journal de comptes existants auxquels le projet de la vue courante n'a pas accès.
 Private Sub Finance_CheckDraftInputs(ByVal graph As Object)
     Dim before As Object, records As Object, allowed As Object, row As Object, key As Variant, id As String
     Dim candidateRecords As Object, originalJournal As Object, candidateJournal As Object, f As String
@@ -2953,6 +3223,8 @@ Private Sub Finance_CheckDraftInputs(ByVal graph As Object)
     Next row
 End Sub
 
+
+' Additionne les dépenses par compte financier, ou par référence d'activité lorsqu'il n'y a pas d'identifiant financier.
 Private Function Finance_RecordedCosts(ByVal expenses As Collection) As Object
     Dim actuals As Object, e As Object, ref As String
     Set actuals = CreateObject("Scripting.Dictionary")
@@ -2964,6 +3236,8 @@ Private Function Finance_RecordedCosts(ByVal expenses As Collection) As Object
     Set Finance_RecordedCosts = actuals
 End Function
 
+
+' Repère les activités financières actives dont la WBS a disparu ou est devenue parent, et regroupe les projets concernés pour demander une décision.
 Public Function Finance_MissingTargets(ByVal graph As Object, ByVal activities As Collection) As Collection
     Dim available As Object, unique As Object, projects As Object, d As Object, link As Object, target As Object, missing As New Collection, wbs As String
     Set available = CreateObject("Scripting.Dictionary")
@@ -2989,6 +3263,8 @@ Public Function Finance_MissingTargets(ByVal graph As Object, ByVal activities A
     Set Finance_MissingTargets = missing
 End Function
 
+
+' Applique les choix de conservation en historique ou de suppression des activités disparues, en refusant les références périmées et les collisions d'historique.
 Public Sub Finance_ApplyMissingDecisions(ByVal graph As Object, ByVal decisions As Object)
     Dim historical As Object, matched As Object, link As Object, kept As New Collection, key As String, historyKey As String, choice As String, d As Variant
     Set historical = CreateObject("Scripting.Dictionary"): Set matched = CreateObject("Scripting.Dictionary")
@@ -3021,6 +3297,8 @@ Public Sub Finance_ApplyMissingDecisions(ByVal graph As Object, ByVal decisions 
     Finance_DomainValidate graph
 End Sub
 
+
+' Présente les activités disparues à l'utilisateur et applique ses décisions au brouillon seulement s'il confirme.
 Public Function Finance_ResolveMissing(ByVal graph As Object, ByVal activities As Collection) As Boolean
     Dim missing As Collection
     Set missing = Finance_MissingTargets(graph, activities)
@@ -3034,6 +3312,8 @@ Public Function Finance_ResolveMissing(ByVal graph As Object, ByVal activities A
     Unload frmFinanceResolution
 End Function
 
+
+' Vérifie qu'une date financière est un numéro de jour entier dans la plage Excel autorisée.
 Private Function Finance_UsableDate(ByVal v As Variant) As Boolean
     If isError(v) Or IsEmpty(v) Then Exit Function
     If Not IsNumeric(v) Then Exit Function
@@ -3041,10 +3321,14 @@ Private Function Finance_UsableDate(ByVal v As Variant) As Boolean
     Finance_UsableDate = (CDbl(v) >= 1 And CDbl(v) <= 2958465# And CDbl(v) = Fix(CDbl(v)))
 End Function
 
+
+' Ramène une date au premier jour de son mois pour les regroupements financiers mensuels.
 Private Function Finance_Month(ByVal v As Variant) As Long
     Finance_Month = CLng(DateSerial(Year(CDate(v)), Month(CDate(v)), 1))
 End Function
 
+
+' Crée, déplace ou redimensionne une table de sortie financière et y projette les résultats avec leurs en-têtes et formats.
 Private Sub Finance_Output(ByVal ws As Worksheet, ByVal name As String, ByVal address As String, ByVal headers As Variant, ByVal data As Variant)
     Dim tbl As ListObject, i As Long, n As Long, oldCount As Long, physicalRows As Long, oldHeaderRow As Long
     If Not IsEmpty(data) Then n = UBound(data, 1)
@@ -3080,6 +3364,8 @@ Private Sub Finance_Output(ByVal ws As Worksheet, ByVal name As String, ByVal ad
     End If
 End Sub
 
+
+' Déplace une table vers l'emplacement demandé, en emportant sa ligne d'aide lorsqu'elle existe et en rétablissant la référence à la table déplacée.
 Private Sub Finance_PositionOutput(ByRef tbl As ListObject, ByVal address As String, Optional ByVal destination As Worksheet)
     Dim oldHeaderRow As Long, ws As Worksheet, original As Worksheet, tableName As String
     Dim help As Range, modern As Boolean, text As String, moveHelp As Boolean
@@ -3105,6 +3391,8 @@ Private Sub Finance_PositionOutput(ByRef tbl As ListObject, ByVal address As Str
     If tbl.HeaderRowRange.rowHeight < 60 Then tbl.HeaderRowRange.rowHeight = 60
 End Sub
 
+
+' Calcule coûts constatés, estimations finales et écarts à partir du journal et des dates déjà présentes dans CALC. Répartit les budgets par mois selon leur profil et prépare les totaux globaux, WBS et historiques, sans lancer le moteur de planning.
 Private Function Finance_Compute(ByVal rows As Collection, ByVal expenses As Collection, Optional ByVal activities As Collection, Optional ByVal groups As Object) As Object
     Dim ws As Worksheet, result As Object
     Dim available As Object, calcMap As Object, calcIndex As Object, tbl As ListObject, calc As Variant
@@ -3177,7 +3465,11 @@ Private Function Finance_Compute(ByVal rows As Collection, ByVal expenses As Col
         End If
         ref = Finance_Reference(d)
         If actuals.exists(Finance_FinancialReference(d)) Then d("ACTUAL") = actuals(Finance_FinancialReference(d))
-        If Finance_Has(d("ACTUAL")) And Finance_Has(d("ETC")) Then d("EAC") = CCur(d("ACTUAL")) + CCur(Finance_Money(d("ETC")))
+        If Finance_Has(d("ACTUAL")) Or Finance_Has(d("ETC")) Then
+            d("EAC") = CCur(0)
+            If Finance_Has(d("ACTUAL")) Then d("EAC") = CCur(d("ACTUAL"))
+            If Finance_Has(d("ETC")) Then d("EAC") = CCur(d("EAC")) + CCur(Finance_Money(d("ETC"), True))
+        End If
         If Finance_Has(d("EAC")) And Finance_Has(d("BUDGET")) Then d("VARIANCE") = CCur(d("EAC")) - CCur(Finance_Money(d("BUDGET")))
         If Finance_Has(d("BUDGET")) Then
             If Not sourceMissing And Finance_UsableDate(d("START")) And Finance_UsableDate(d("FINISH")) Then
@@ -3301,6 +3593,8 @@ Failed:
     Err.Raise errorNumber, "Finance_Compute", description
 End Function
 
+
+' Cumule les montants et compte les données connues dans une synthèse, en distinguant les budgets répartissables de ceux qui restent sans allocation temporelle.
 Private Sub Finance_AddTotal(ByVal totals As Object, ByVal order As Collection, ByVal scope As String, ByVal d As Object, ByVal allocated As Boolean)
     Dim a As Variant, fields As Variant, i As Long
     If Not totals.exists(scope) Then
@@ -3324,6 +3618,8 @@ Private Sub Finance_AddTotal(ByVal totals As Object, ByVal order As Collection, 
     totals(scope) = a
 End Sub
 
+
+' Capture les valeurs d'une table de sortie existante pour pouvoir comparer ou restaurer son contenu lors d'une transaction.
 Private Function Finance_OutputSnapshot(ByVal ws As Worksheet, ByVal name As String) As Variant
     Dim tbl As ListObject
     On Error Resume Next: Set tbl = Finance_Table(name): On Error GoTo 0
@@ -3332,6 +3628,8 @@ Private Function Finance_OutputSnapshot(ByVal ws As Worksheet, ByVal name As Str
     End If
 End Function
 
+
+' Compare dimensions et contenu de deux captures de sortie, en traitant séparément le cas où les deux sont vides.
 Private Function Finance_OutputEqual(ByVal expected As Variant, ByVal actual As Variant) As Boolean
     Dim r As Long, c As Long
     If IsEmpty(expected) Or IsEmpty(actual) Then
@@ -3346,6 +3644,8 @@ Private Function Finance_OutputEqual(ByVal expected As Variant, ByVal actual As 
     Finance_OutputEqual = True
 End Function
 
+
+' Réécrit un bloc capturé et recrée sa table à l'adresse indiquée ; une capture vide ne déclenche aucune restauration.
 Private Sub Finance_RestoreOutput(ByVal ws As Worksheet, ByVal name As String, ByVal address As String, ByVal data As Variant)
     Dim tbl As ListObject
     If IsEmpty(data) Then Exit Sub
@@ -3354,6 +3654,8 @@ Private Sub Finance_RestoreOutput(ByVal ws As Worksheet, ByVal name As String, B
     If UBound(data, 1) = 1 And tbl.ListRows.count > 0 Then tbl.ListRows(1).Delete
 End Sub
 
+
+' Configure les quatre séries de budget et de dépenses mensuelles et cumulées. Lors de leur reconstruction, borne les séries de dépenses à la date de dernière actualisation et exclut les dépenses futures du mois courant.
 Private Sub Finance_DrawChart(ByVal ws As Worksheet, Optional ByVal rebuildActual As Boolean = False)
     Dim chart As ChartObject, tbl As ListObject, series As series, i As Long, columns As Variant, moneyFormat As String
     Dim data As Variant, actualMonths() As Variant, actualCumulative() As Variant, r As Long, asOfMonth As Long
@@ -3431,12 +3733,16 @@ Private Sub Finance_DrawChart(ByVal ws As Worksheet, Optional ByVal rebuildActua
     End With
 End Sub
 
+
+' Extrait le jour de la dernière actualisation financière pour dater le graphique et son repère vertical.
 Private Function Finance_ChartDate() As Double
     Dim stamp As Variant
     stamp = ThisWorkbook.Worksheets("FINANCE").Range("S2").Value2
     If IsNumeric(stamp) And Len(CStr(stamp)) > 0 Then Finance_ChartDate = Fix(CDbl(stamp))
 End Function
 
+
+' Place le repère vertical à la date financière de référence sur le graphique, ou le masque si les données nécessaires ne sont pas disponibles.
 Private Sub Finance_DrawTodayLine(ByVal ws As Worksheet)
     Dim tbl As ListObject, marker As shape, endExclusive As Double, asOfDate As Double
     asOfDate = Finance_ChartDate()

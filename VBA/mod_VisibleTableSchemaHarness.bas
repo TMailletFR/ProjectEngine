@@ -1,6 +1,16 @@
 Attribute VB_Name = "mod_VisibleTableSchemaHarness"
 Option Explicit
 
+' Nom et mission : mod_VisibleTableSchemaHarness est un banc d'essai explicite des schémas et en-têtes visibles traduits.
+' Responsabilité : il vérifie les 81 colonnes attendues de cinq tables, leur correspondance au catalogue, leur résolution et les diagnostics de schéma.
+' Entrées : tables WBS, S-Curve, contraintes, historique et acquittements, définitions du catalogue et langues de contrôle.
+' Sorties : statuts textuels et diagnostics ; le test de changement de langue modifie réellement les en-têtes de la copie utilisée.
+' Interactions : VisibleTableSchema résout les clés de colonnes et VisibleHeaders applique les traductions après contrôle préalable.
+' Limites : à déclencher sur copies isolées ; le parcours français puis anglais termine en anglais et ne constitue ni une validation des calculs métier ni un parcours utilisateur normal.
+
+
+
+' Compare les 81 définitions d'en-têtes à leurs textes français et anglais dans le catalogue pour vérifier qu'une seule source de libellés fait autorité.
 Public Function VisibleTableSchemaHarness_ValidateCatalogAuthority() As String
 
     Dim definitions As Variant
@@ -48,6 +58,8 @@ End Function
 
 ' Test-only proof harness. It is invoked explicitly on isolated workbook copies.
 
+
+' Contrôle explicitement les cinq tables visibles, totalise leurs 81 colonnes et vérifie les erreurs attendues pour des demandes de schéma invalides.
 Public Function VisibleTableSchemaHarness_Run() As String
     Dim tables As Variant
     Dim tableKey As Variant
@@ -74,6 +86,8 @@ Fail:
     VisibleTableSchemaHarness_Run = "FAIL|" & CStr(Err.Number) & "|" & Err.Description
 End Function
 
+
+' Tente de résoudre une colonne et renvoie son résultat ou l'erreur capturée sous forme de texte pour le banc d'essai.
 Public Function VisibleTableSchemaHarness_CaptureListColumnError( _
     ByVal tableKey As String, _
     ByVal columnKey As String) As String
@@ -92,6 +106,8 @@ Captured:
         "ERROR|" & CStr(Err.Number) & "|" & Err.Description
 End Function
 
+
+' Sur une copie isolée, applique et vérifie les en-têtes français puis anglais avec le moteur commun ; nettoie les dérogations de langue physique même en cas d'échec.
 Public Function VisibleTableSchemaHarness_RunHeaderEngineRoundtrip() As String
     Dim tables As Variant
     Dim tableKey As Variant
@@ -129,6 +145,8 @@ Fail:
         "FAIL|" & CStr(Err.Number) & "|" & Err.Source & "|" & Err.Description
 End Function
 
+
+' Expose au banc d'essai le succès ou l'erreur du contrôle préalable de changement de langue d'un domaine donné.
 Public Function VisibleTableSchemaHarness_CaptureOwnerPreflight( _
     ByVal ownerKey As String, _
     ByVal targetLanguage As String) As String
@@ -143,6 +161,8 @@ Captured:
         "ERROR|" & CStr(Err.Number) & "|" & Err.Source & "|" & Err.Description
 End Function
 
+
+' Expose sous forme de texte le résultat du contrôle préalable global des en-têtes, sans appliquer lui-même leur traduction.
 Public Function VisibleTableSchemaHarness_CaptureAllPreflight( _
     ByVal targetLanguage As String) As String
 
@@ -156,6 +176,8 @@ Captured:
         "ERROR|" & CStr(Err.Number) & "|" & Err.Source & "|" & Err.Description
 End Function
 
+
+' Vérifie titres non vides et uniques dans les deux langues, langue physique, résolution des colonnes et taille de la correspondance des champs d'une table.
 Private Function VisibleTableSchemaHarness_CheckTable(ByVal tableKey As String) As Long
     Dim tableObject As ListObject
     Dim columnKeys As Variant
@@ -213,6 +235,8 @@ Private Function VisibleTableSchemaHarness_CheckTable(ByVal tableKey As String) 
     VisibleTableSchemaHarness_CheckTable = UBound(columnKeys) - LBound(columnKeys) + 1
 End Function
 
+
+' Retrouve la table de test par son nom exact dans le classeur et lève une erreur explicite si elle manque.
 Private Function VisibleTableSchemaHarness_FindTable(ByVal tableKey As String) As ListObject
     Dim worksheetObject As Worksheet
     Dim tableObject As ListObject
@@ -230,6 +254,8 @@ Private Function VisibleTableSchemaHarness_FindTable(ByVal tableKey As String) A
         "Visible table '" & tableKey & "' was not found in the workbook."
 End Function
 
+
+' Soumet au schéma une table, une colonne et une langue inconnues pour contrôler leur refus et la précision des diagnostics.
 Private Sub VisibleTableSchemaHarness_CheckErrors()
     VisibleTableSchemaHarness_ExpectError "UNKNOWN_TABLE", "ID", VTS_LANG_EN, _
         "UNKNOWN_TABLE", "ID", VTS_LANG_EN
@@ -239,6 +265,8 @@ Private Sub VisibleTableSchemaHarness_CheckErrors()
         VTS_TABLE_WBS, VTS_COL_ID, "DE"
 End Sub
 
+
+' Vérifie qu'une demande de titre invalide produit un message mentionnant la table, la colonne et la langue attendues.
 Private Sub VisibleTableSchemaHarness_ExpectError( _
     ByVal tableKey As String, _
     ByVal columnKey As String, _
@@ -266,6 +294,8 @@ Private Sub VisibleTableSchemaHarness_ExpectError( _
         "Schema error does not identify language '" & expectedLanguage & "'."
 End Sub
 
+
+' Transforme une condition de test non satisfaite en erreur du banc d'essai avec le message fourni.
 Private Sub VisibleTableSchemaHarness_Assert( _
     ByVal condition As Boolean, _
     ByVal message As String)

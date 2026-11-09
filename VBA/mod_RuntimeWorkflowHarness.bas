@@ -1,27 +1,15 @@
 Attribute VB_Name = "mod_RuntimeWorkflowHarness"
 Option Explicit
 
-'===============================================================================
-' MODULE : mod_RuntimeWorkflowHarness
-' DOMAINE / DOMAIN : Validation Harnesses
-'
-' FR
-' Harnais de preuve du contrat Runtime Workflow sur des copies de test.
-' N'appartient a aucun workflow produit et ne doit pas etre appele en usage normal.
-'
-' EN
-' Proof harness for the Runtime Workflow contract on test copies.
-' Is not production workflow code and must not run during normal use.
-'
-' CONTRATS / CONTRACTS : RuntimeWorkflowHarness_Smoke
-' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : Aucun / None
-'===============================================================================
+' Nom et mission : mod_RuntimeWorkflowHarness vérifie explicitement les contrats du contexte d'exécution planning et du garde d'abandon de macro.
+' Responsabilité : exercer l'imbrication des opérations, la filiation des identifiants, les modes de présentation et le report des messages à l'opération racine.
+' Entrées : services de contexte planning et de macro disponibles sur une copie de test.
+' Sorties : assertions sur les états intermédiaires, résultat PASS ou erreur et contexte réinitialisé en cas d'échec.
+' Interactions : les services RuntimeWorkflow portent les niveaux et messages différés ; MacroGuard reçoit la demande d'arrêt traduite et la transforme en erreur.
+' Limites : hors fonctionnement normal et à exécuter sur copie ; réinitialise le contexte global et demande un abandon qui désactive les événements Excel. Ne teste ni calcul planning ni rendu.
 
 
-'------------------------------------------------------------------------------
-' FR: Execute le smoke test de contrat Runtime Workflow / MacroGuard.
-' EN: Runs the Runtime Workflow / MacroGuard contract smoke test.
-'------------------------------------------------------------------------------
+' Exerce sur une copie les contextes racine et enfant, les modes de présentation et la vidange unique des messages différés. Vérifie aussi qu'une demande d'abandon devient une erreur puis que la fin de macro efface ses indicateurs.
 Public Function RuntimeWorkflowHarness_Smoke() As String
 
     Dim rootId As String
@@ -116,10 +104,7 @@ FailSmoke:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Valide une condition du harnais Runtime Workflow.
-' EN: Validates one Runtime Workflow harness condition.
-'------------------------------------------------------------------------------
+' Fait échouer le test de contexte avec le message de l'observation non satisfaite.
 Private Sub RuntimeWorkflowHarness_Assert(ByVal condition As Boolean, ByVal messageText As String)
 
     If Not condition Then

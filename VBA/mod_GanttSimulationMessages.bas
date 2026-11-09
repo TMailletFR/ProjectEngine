@@ -1,28 +1,15 @@
 Attribute VB_Name = "mod_GanttSimulationMessages"
 Option Explicit
 
-'===============================================================================
-' MODULE : mod_GanttSimulationMessages
-' DOMAINE / DOMAIN : Gantt
-'
-' FR
-' Transforme les resultats TEST/SCENARIO/LOCK en messages bilingues sans recalcul metier.
-' Ne doit pas contourner les contrats publics des autres domaines.
-'
-' EN
-' Transforms TEST/SCENARIO/LOCK results into bilingual messages without business recalculation.
-' Must not bypass public contracts owned by other domains.
-'
-' CONTRATS / CONTRACTS : ShowGanttLiveGroupedMessage, GanttLive_IsInheritedCoreError, GanttLive_RemoveDerivedLOERootErrors, GanttLive_CalcGanttTestHasErrors, GanttLive_HasConsoleCollection, GanttLive_AddVbaOrStructuredError, GanttLive_AddBiConsoleMessage
-' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : Aucun / None
-'===============================================================================
+' Nom et mission : mod_GanttSimulationMessages prépare les diagnostics présentés pendant les tests, scénarios et verrouillages Gantt.
+' Responsabilité : formater et regrouper les messages, distinguer les erreurs racines des erreurs dérivées et consulter les indicateurs d'erreur des résultats de test.
+' Entrées : ensembles d'ID, correspondances WBS, diagnostics Core, clés de traduction et descriptions d'erreur.
+' Sorties : messages bilingues ajoutés à une collection ou présentés par la console, listes abrégées et ensemble d'erreurs racines filtré.
+' Interactions : le catalogue fournit les textes ; les diagnostics Core donnent les classifications ; le pont de calcul porte la collection et l'affichage de console.
+' Limites : ne recalcule ni simulation ni planning, ne dessine pas le Gantt et ne doit pas transformer une erreur héritée en cause racine.
 
 
-
-'------------------------------------------------------------------------------
-' FR: Publie un message groupe live dans la console existante ou dans une console locale.
-' EN: Publishes a grouped live message to the existing console or to a local console.
-'------------------------------------------------------------------------------
+' Prépare un diagnostic regroupé des ID et WBS concernés, puis l'ajoute à la collection reçue ou ouvre sa présentation par la console commune.
 Public Sub ShowGanttLiveGroupedMessage( _
     ByVal idsDict As Object, _
     ByVal idToWbs As Object, _
@@ -50,10 +37,7 @@ Public Sub ShowGanttLiveGroupedMessage( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Formate une liste compacte d'IDs avec limite d'affichage.
-' EN: Formats a compact capped ID list.
-'------------------------------------------------------------------------------
+' Abrège les identifiants à afficher dans un diagnostic de simulation et indique le nombre d'éléments restants.
 Private Function BuildInlineList_GanttLive(ByVal idsDict As Object, ByVal maxItems As Long) As String
 
     Dim result As String
@@ -83,10 +67,7 @@ Private Function BuildInlineList_GanttLive(ByVal idsDict As Object, ByVal maxIte
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Formate une liste compacte de WBS correspondant a une liste d'IDs.
-' EN: Formats a compact WBS list corresponding to an ID list.
-'------------------------------------------------------------------------------
+' Construit la liste bornée des WBS normalisées correspondant aux ID du diagnostic, avec un tiret pour une correspondance absente.
 Private Function BuildInlineWBSList_GanttLive(ByVal idsDict As Object, ByVal idToWbs As Object, ByVal maxItems As Long) As String
 
     Dim result As String
@@ -123,11 +104,7 @@ Private Function BuildInlineWBSList_GanttLive(ByVal idsDict As Object, ByVal idT
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Retire des causes racines les erreurs LOE qui ne font que refleter un predecesseur deja en erreur.
-' EN: Removes LOE errors from root causes when they only reflect an already failing predecessor.
-'------------------------------------------------------------------------------
+' Retire de l'ensemble des causes racines les tâches que les diagnostics Core ne classent pas ROOT, sans effacer l'ensemble général des erreurs.
 Public Sub GanttLive_RemoveDerivedLOERootErrors( _
     ByVal coreDiagnostics As Object, _
     ByVal errorIds As Object, _
@@ -154,10 +131,7 @@ Public Sub GanttLive_RemoveDerivedLOERootErrors( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Detecte les erreurs presentes dans tbl_CALC_GANTT_TEST avant un lock.
-' EN: Detects errors present in tbl_CALC_GANTT_TEST before lock.
-'------------------------------------------------------------------------------
+' Recherche un marqueur ERROR dans les résultats de test et considère une erreur de lecture comme bloquante ; une table vide, absente ou sans colonne de drapeau renvoie ici faux.
 Public Function GanttLive_CalcGanttTestHasErrors(ByVal tblTest As ListObject) As Boolean
 
     Dim mapTest As Object
@@ -191,10 +165,7 @@ SafeExit:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie si un parametre optionnel contient une collection console utilisable.
-' EN: Checks whether an optional argument contains a usable console collection.
-'------------------------------------------------------------------------------
+' Vérifie que l'argument facultatif est un objet présent avant d'y accumuler les messages ; ne contrôle pas son type précis.
 Public Function GanttLive_HasConsoleCollection(Optional ByVal consoleMessages As Variant) As Boolean
 
     On Error GoTo SafeExit
@@ -209,10 +180,7 @@ Public Function GanttLive_HasConsoleCollection(Optional ByVal consoleMessages As
 SafeExit:
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Convertit un style MsgBox en type de message console STOP/WARNING/INFO.
-' EN: Converts a MsgBox style into a STOP/WARNING/INFO console message type.
-'------------------------------------------------------------------------------
+' Convertit les indicateurs d'icône de message en gravité STOP, WARNING ou INFO pour conserver le circuit commun de console.
 Private Function GanttLive_MessageTypeFromMsgBoxStyle(ByVal boxStyle As VbMsgBoxStyle) As String
 
     If (boxStyle And vbCritical) = vbCritical Then
@@ -225,10 +193,7 @@ Private Function GanttLive_MessageTypeFromMsgBoxStyle(ByVal boxStyle As VbMsgBox
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Detecte un message deja structure en blocs FR/EN.
-' EN: Detects a message already structured as FR/EN blocks.
-'------------------------------------------------------------------------------
+' Reconnaît un texte commençant par FR: et contenant EN: pour éviter de l'envelopper une seconde fois dans un diagnostic bilingue.
 Private Function GanttLive_IsStructuredBiMessage(ByVal msgText As String) As Boolean
 
     Dim txt As String
@@ -240,10 +205,7 @@ Private Function GanttLive_IsStructuredBiMessage(ByVal msgText As String) As Boo
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Ajoute a la console une erreur VBA, en preservant les messages FR/EN deja structures.
-' EN: Adds a VBA error to the console while preserving already structured FR/EN messages.
-'------------------------------------------------------------------------------
+' Conserve directement une erreur déjà structurée FR/EN ; sinon l'insère dans le message de catalogue qui précise la fonction et les détails de l'erreur VBA.
 Public Sub GanttLive_AddVbaOrStructuredError( _
     ByVal consoleMessages As Collection, _
     ByVal functionName As String, _
@@ -261,10 +223,7 @@ Public Sub GanttLive_AddVbaOrStructuredError( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute un message console bilingue FR/EN avec le type fourni.
-' EN: Adds a bilingual FR/EN console message with the supplied type.
-'------------------------------------------------------------------------------
+' Formate la clé demandée dans les deux langues avec les mêmes arguments puis ajoute le message à la collection du workflow.
 Public Sub GanttLive_AddBiConsoleMessage( _
     ByVal consoleMessages As Collection, _
     ByVal msgType As String, _

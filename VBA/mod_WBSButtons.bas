@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_WBSButtons"
 Option Explicit
 
+' Nom et mission : mod_WBSButtons prépare la saisie WBS, son guide d'aide et les commandes de remise à zéro.
+' Responsabilité : organise les réinitialisations, les validations de saisie, les repères de colonnes et leurs textes dans la langue WBS.
+' Entrées : table tbl_WBS, schéma des colonnes, préférences de langue et de dates, textes du catalogue et confirmations utilisateur.
+' Sorties : WBS vide préparée ou aide et formats actualisés ; appels aux mises à jour planning et aux services de remise à zéro.
+' Interactions : utilise les commandes de calcul existantes, les services Finance, historique, tutoriel et paramètres, ainsi que la compatibilité des commentaires Excel.
+' Limites : ne possède pas les moteurs de calcul ou de rendu ; les commandes principales sont présentées par le ruban. Les fonctions de harnais et compteurs servent à des vérifications explicites.
+
+
 '===============================================================================
-' MODULE : mod_WBSButtons
 ' DOMAINE / DOMAIN : WBS
 '
 ' FR
@@ -30,11 +37,8 @@ Private gWBSOnboardingStructuralMutationCount As Long
 Private gWBSOnboardingThreadedReadCount As Long
 Private gWBSOnboardingThreadedAddCount As Long
 Private gWBSOnboardingThreadedClearCount As Long
-'------------------------------------------------------------------------------
-' FR: Traite la reference Armageddon sans modifier les donnees d'entree.
-' EN: Handles the Armageddon reference without mutating input data.
-'------------------------------------------------------------------------------
 
+' Après autorisation et confirmation éventuelle, remet à zéro Finance et la WBS, lance la mise à jour complète puis efface tableau de bord, historique, acquittements et progression du tutoriel.
 Public Sub Armageddon(Optional ByVal skipConfirmation As Boolean = False)
     If Not WorkbookSchema_UserActionAllowed() Then Exit Sub
 
@@ -91,11 +95,7 @@ ErrHandler:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Reinitialise Reset Planning dans le perimetre possede par le composant.
-' EN: Resets Reset Planning within the state owned by the component.
-'------------------------------------------------------------------------------
-
+' Après confirmation, vide et prépare la WBS puis lance uniquement la mise à jour planning ; n'appelle pas les remises à zéro globales de l'historique ou du tableau de bord.
 Public Sub Reset_Planning()
     If Not WorkbookSchema_UserActionAllowed() Then Exit Sub
 
@@ -145,13 +145,7 @@ ErrHandler:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Reinitialise Reset Planning Prepare Empty WBS dans le perimetre possede par le composant.
-' EN: Resets Reset Planning Prepare Empty WBS within the state owned by the component.
-' FR - Effet de bord : efface uniquement les donnees ou objets cibles du contrat.
-' EN - Side effect: clears only data or objects targeted by the contract.
-'------------------------------------------------------------------------------
-
+' Ramène la WBS à cinq lignes vides, retire contenus, notes et hyperliens, puis restaure formules et conditions de saisie.
 Private Sub ResetPlanning_PrepareEmptyWBS( _
     ByVal ws As Worksheet, _
     ByVal tbl As ListObject)
@@ -177,11 +171,7 @@ Private Sub ResetPlanning_PrepareEmptyWBS( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Reinitialise Reset Planning Apply WBS Input Setup dans le perimetre possede par le composant.
-' EN: Resets Reset Planning Apply WBS Input Setup within the state owned by the component.
-'------------------------------------------------------------------------------
-
+' Réinstalle les listes de validation localisées et les formats des colonnes sur la table WBS préparée.
 Private Sub ResetPlanning_ApplyWBSInputSetup(ByVal tbl As ListObject)
 
     If tbl Is Nothing Then Exit Sub
@@ -192,10 +182,7 @@ Private Sub ResetPlanning_ApplyWBSInputSetup(ByVal tbl As ListObject)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Rematerialise les validations WBS dans la langue de l'owner sans toucher aux donnees.
-' EN: Rematerializes WBS validations in the owner language without changing data.
-'------------------------------------------------------------------------------
+' Pose les listes et messages d'aide de type de tâche, synthèse et calendrier dans la langue WBS courante.
 Private Sub WBS_ApplyLocalizedInputValidations(ByVal tbl As ListObject)
 
     If tbl Is Nothing Then Exit Sub
@@ -224,13 +211,7 @@ Private Sub WBS_ApplyLocalizedInputValidations(ByVal tbl As ListObject)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Reinitialise Reset Planning Apply List Validation dans le perimetre possede par le composant.
-' EN: Resets Reset Planning Apply List Validation within the state owned by the component.
-' FR - Effet de bord : efface uniquement les donnees ou objets cibles du contrat.
-' EN - Side effect: clears only data or objects targeted by the contract.
-'------------------------------------------------------------------------------
-
+' Remplace la validation d'une colonne par la liste fournie, sans alerte Excel visible : le traitement des changements WBS reste chargé de rejeter les saisies invalides.
 Private Sub ResetPlanning_ApplyListValidation( _
     ByVal tbl As ListObject, _
     ByVal columnKey As String, _
@@ -266,11 +247,7 @@ Private Sub ResetPlanning_ApplyListValidation( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Reinitialise Reset Planning Apply WBS Formats dans le perimetre possede par le composant.
-' EN: Resets Reset Planning Apply WBS Formats within the state owned by the component.
-'------------------------------------------------------------------------------
-
+' Rétablit les formats de texte, d'identifiants, de durées et de dates configurées sur les colonnes WBS présentes.
 Private Sub ResetPlanning_ApplyWBSFormats(ByVal tbl As ListObject)
 
     Dim dateFormat As String
@@ -291,22 +268,7 @@ Private Sub ResetPlanning_ApplyWBSFormats(ByVal tbl As ListObject)
 
 End Sub
 
-'=====================================================
-' mod_WBSButtons
-'
-' WBS main buttons + Task Type setup.
-'
-' Console routing:
-' - confirmation utilisateur autorisee pour Reset Planning
-' - les erreurs sont envoyées vers frmPlanningMessages
-'=====================================================
-
-'------------------------------------------------------------------------------
-' FR: Garantit le layout d'aide WBS v1.0.1 et migre un ancien layout compatible.
-' EN: Ensures the v1.0.1 WBS help layout and migrates a compatible legacy layout.
-' FR - Effet de bord : insere la ligne 3 une seule fois si tbl_WBS commence en ligne 4.
-' EN - Side effect: inserts row 3 exactly once when tbl_WBS starts on row 4.
-'------------------------------------------------------------------------------
+' Prépare le guide d'aide sur la feuille WBS en utilisant son schéma et la langue enregistrée.
 Public Sub WBS_EnsureOnboardingGuide()
 
     Dim ws As Worksheet
@@ -316,12 +278,7 @@ Public Sub WBS_EnsureOnboardingGuide()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Migre et maintient le guide de saisie WBS sans dependre de la position des colonnes.
-' EN: Migrates and maintains the WBS onboarding guide without relying on column positions.
-' FR - Effet de bord : insere la ligne 3 une seule fois dans les anciens classeurs compatibles.
-' EN - Side effect: inserts row 3 exactly once in compatible legacy workbooks.
-'------------------------------------------------------------------------------
+' Vérifie les colonnes et la place du guide, corrige sa structure si nécessaire puis applique son contenu localisé. Encadre aussi le renommage de l'ancienne colonne Package et sa restitution en cas d'échec.
 Private Sub Ensure_WBS_Onboarding_Guide( _
     ByVal ws As Worksheet, _
     Optional ByVal applyLocalizedContent As Boolean = True)
@@ -433,13 +390,14 @@ ErrHandler:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Resout la ligne d'onboarding relativement au vrai header de tbl_WBS.
-' EN: Resolves the onboarding row relative to the physical tbl_WBS header.
-'------------------------------------------------------------------------------
+' Désigne la ligne immédiatement au-dessus des en-têtes pour l'aide de saisie et refuse une table sans place disponible.
 Private Function WBS_OnboardingHelpRow(ByVal tbl As ListObject) As Long
 
-    If tbl Is Nothing Or tbl.HeaderRowRange.row <= 1 Then
+    If tbl Is Nothing Then
+        Err.Raise vbObjectError + 2334, "WBS_OnboardingHelpRow", _
+            PlanningMessageText_Format("WBS.ERROR.INVALID_ONBOARDING_ROW")
+    End If
+    If tbl.HeaderRowRange.row <= 1 Then
         Err.Raise vbObjectError + 2334, "WBS_OnboardingHelpRow", _
             PlanningMessageText_Format("WBS.ERROR.INVALID_ONBOARDING_ROW")
     End If
@@ -447,6 +405,8 @@ Private Function WBS_OnboardingHelpRow(ByVal tbl As ListObject) As Long
 
 End Function
 
+
+' Outil de test explicite : renvoie sous forme de texte le résultat du contrôle de structure et de mise en forme du guide WBS.
 Public Function WBS_OnboardingHarness_CheckStructure() As String
     Dim ws As Worksheet
     Dim tbl As ListObject
@@ -457,6 +417,8 @@ Public Function WBS_OnboardingHarness_CheckStructure() As String
         WBS_Onboarding_StructureIsCurrent(ws, tbl, WBS_Onboarding_BuildStatusMap()))
 End Function
 
+
+' Outil de test explicite : choisit la langue de vérification et contrôle les libellés et commentaires du guide sans les réécrire.
 Public Function WBS_OnboardingHarness_CheckLocalized( _
     Optional ByVal languageCode As String = "") As String
     Dim ws As Worksheet
@@ -473,6 +435,8 @@ Public Function WBS_OnboardingHarness_CheckLocalized( _
         WBS_Onboarding_LocalizedContentIsCurrent(ws, tbl))
 End Function
 
+
+' Outil de test explicite : applique le contenu du guide dans la langue enregistrée et renvoie PASS si l'appel se termine, sans contrôle indépendant après écriture.
 Public Function WBS_OnboardingHarness_ApplyLocalized() As String
     Dim ws As Worksheet
     Dim tbl As ListObject
@@ -484,10 +448,7 @@ Public Function WBS_OnboardingHarness_ApplyLocalized() As String
     WBS_OnboardingHarness_ApplyLocalized = "PASS"
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie en lecture seule que la ligne d'onboarding utilise la structure canonique.
-' EN: Read-only check that the onboarding row uses the canonical structure.
-'------------------------------------------------------------------------------
+' Contrôle la position des premières données et les attributs physiques attendus de la ligne d'aide ; ne vérifie pas ses textes.
 Private Function WBS_Onboarding_StructureIsCurrent( _
     ByVal ws As Worksheet, _
     ByVal tbl As ListObject, _
@@ -537,10 +498,7 @@ NotCurrent:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Repare la ligne d'onboarding lorsqu'un ecart structurel est demontre.
-' EN: Repairs the onboarding row when a structural mismatch is proven.
-'------------------------------------------------------------------------------
+' Réinitialise la ligne d'aide au-dessus de la table, applique sa présentation et écrit les statuts des colonnes.
 Private Sub WBS_Onboarding_ApplyStructure( _
     ByVal ws As Worksheet, _
     ByVal tbl As ListObject, _
@@ -586,10 +544,7 @@ Private Sub WBS_Onboarding_ApplyStructure( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Reconstruit les statuts, le Quick Start et les commentaires dans la langue active.
-' EN: Rebuilds statuses, the Quick Start and comments in the active language.
-'------------------------------------------------------------------------------
+' Actualise statuts, commentaires d'aide et note de démarrage dans la langue WBS, tout en retirant les commentaires des en-têtes et en restaurant l'état des événements.
 Private Sub WBS_Onboarding_ApplyLocalizedContent( _
     ByVal ws As Worksheet, _
     Optional ByVal tbl As ListObject = Nothing)
@@ -681,10 +636,7 @@ ErrHandler:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie en lecture seule que les contenus localises correspondent au catalogue actif.
-' EN: Read-only check that localized content matches the active catalog.
-'------------------------------------------------------------------------------
+' Vérifie les statuts, les couleurs, la note de démarrage et les commentaires attendus selon la langue et les capacités d'Excel.
 Private Function WBS_Onboarding_LocalizedContentIsCurrent( _
     ByVal ws As Worksheet, _
     Optional ByVal tbl As ListObject = Nothing) As Boolean
@@ -794,6 +746,8 @@ NotCurrent:
 
 End Function
 
+
+' Réunit les colonnes annoncées comme calculées et délègue leur distinction visuelle au service des en-têtes ; ne crée pas elle-même une protection de saisie.
 Private Sub WBS_Onboarding_ApplyReadOnlyStyle(ByVal tbl As ListObject)
     Dim statuses As Object, key As Variant, automaticColumns As Range
     Set statuses = WBS_Onboarding_BuildStatusMap()
@@ -809,20 +763,14 @@ Private Sub WBS_Onboarding_ApplyReadOnlyStyle(ByVal tbl As ListObject)
     VisibleHeaders_ApplyReadOnlyStyle tbl, automaticColumns
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne le Quick Start canonique dans la langue runtime WBS.
-' EN: Returns the canonical Quick Start in the WBS runtime language.
-'------------------------------------------------------------------------------
+' Récupère dans le catalogue la note de démarrage correspondant à la langue WBS.
 Private Function WBS_Onboarding_QuickStartText() As String
 
     WBS_Onboarding_QuickStartText = TextCatalog_Get("WBS.ONBOARDING.QUICK_START", WBS_CurrentLanguage())
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Normalise uniquement les fins de ligne avant une comparaison de contenu.
-' EN: Normalizes line endings only before comparing content.
-'------------------------------------------------------------------------------
+' Uniformise les sauts de ligne pour comparer les aides sans considérer leur encodage de fin de ligne comme une différence.
 Private Function WBS_Onboarding_NormalizeComparisonText( _
     ByVal value As String) As String
 
@@ -832,10 +780,7 @@ Private Function WBS_Onboarding_NormalizeComparisonText( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si une cellule possede un commentaire classique.
-' EN: Reports whether a cell owns a legacy comment.
-'------------------------------------------------------------------------------
+' Détecte une note Excel classique sur une cellule sans échouer si elle est absente.
 Private Function WBS_Onboarding_CellHasLegacyComment( _
     ByVal cell As Range) As Boolean
 
@@ -848,10 +793,7 @@ Private Function WBS_Onboarding_CellHasLegacyComment( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Lit une Note Excel classique sans utiliser l'API threaded.
-' EN: Reads a classic Excel Note without using the threaded API.
-'------------------------------------------------------------------------------
+' Lit le texte d'une note classique et distingue explicitement son absence d'un texte vide.
 Private Function WBS_Onboarding_LegacyCommentText( _
     ByVal cell As Range, _
     ByRef commentExists As Boolean) As String
@@ -870,10 +812,7 @@ Private Function WBS_Onboarding_LegacyCommentText( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Lit un commentaire threaded sans modifier la cellule.
-' EN: Reads a threaded comment without mutating the cell.
-'------------------------------------------------------------------------------
+' Lit un commentaire moderne seulement si Excel le prend en charge et comptabilise cette lecture pour les mesures du guide.
 Public Function WBS_Onboarding_ThreadedCommentText( _
     ByVal cell As Range, _
     ByRef commentExists As Boolean) As String
@@ -895,10 +834,7 @@ Public Function WBS_Onboarding_ThreadedCommentText( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si une cellule possede un commentaire classique ou threaded.
-' EN: Reports whether a cell owns a legacy or threaded comment.
-'------------------------------------------------------------------------------
+' Détecte indifféremment une note classique ou un commentaire moderne avant nettoyage ou validation du guide.
 Private Function WBS_Onboarding_CellHasAnyComment( _
     ByVal cell As Range) As Boolean
 
@@ -911,10 +847,7 @@ Private Function WBS_Onboarding_CellHasAnyComment( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Supprime les commentaires d'une cellule uniquement lorsqu'une reparation est requise.
-' EN: Clears cell comments only when a repair is required.
-'------------------------------------------------------------------------------
+' Retire les notes classiques et, si disponibles, les commentaires modernes d'une cellule, en comptabilisant les suppressions modernes.
 Public Sub WBS_Onboarding_ClearCellComments(ByVal cell As Range)
 
     Dim legacyComment As Object
@@ -934,10 +867,7 @@ Public Sub WBS_Onboarding_ClearCellComments(ByVal cell As Range)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute un commentaire threaded uniquement lorsque l'API Excel est disponible.
-' EN: Adds a threaded comment only when the Excel API is available.
-'------------------------------------------------------------------------------
+' Ajoute une aide sous forme de commentaire moderne si cette capacité existe dans Excel, et compte l'opération.
 Public Sub WBS_Onboarding_AddThreadedComment( _
     ByVal cell As Range, _
     ByVal commentText As String)
@@ -949,10 +879,7 @@ Public Sub WBS_Onboarding_AddThreadedComment( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute une Note Excel classique sur les versions sans commentaires threaded.
-' EN: Adds a classic Excel Note on versions without threaded comments.
-'------------------------------------------------------------------------------
+' Conserve une aide déjà conforme, actualise un commentaire moderne ou remplace le commentaire par le type compatible avec Excel. En cas d'échec, précise la cellule et l'étape concernées.
 Public Sub WBS_Onboarding_ApplyHelpCell(ByVal cell As Range, ByVal text As String, Optional ByVal titleLength As Long = 0)
     Dim actual As String, exists As Boolean, modern As Boolean
     Dim phase As String
@@ -992,6 +919,8 @@ Failed:
     Err.Raise Err.number, "WBS_Onboarding_ApplyHelpCell", cell.address & ": " & phase & ": " & Err.description
 End Sub
 
+
+' Ajoute une note classique éventuellement signée ProjectEngine, puis restaure le nom d'utilisateur Excel même si l'ajout échoue.
 Public Sub WBS_Onboarding_AddLegacyComment( _
     ByVal cell As Range, _
     ByVal commentText As String, _
@@ -1012,10 +941,7 @@ Failed:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Construit le catalogue canonique des aides de colonnes WBS en FR et EN.
-' EN: Builds the canonical FR and EN catalog of WBS column help text.
-'------------------------------------------------------------------------------
+' Associe à chaque colonne du schéma, sauf le calendrier, ses textes d'aide français et anglais issus du catalogue WBS.
 Private Function WBS_Onboarding_BuildHelpCommentMap() As Object
 
     Dim comments As Object
@@ -1038,9 +964,7 @@ Private Function WBS_Onboarding_BuildHelpCommentMap() As Object
 
 End Function
 
-' FR: Definit le statut fonctionnel de chaque colonne canonique WBS.
-' EN: Defines the functional status of every canonical WBS column.
-'------------------------------------------------------------------------------
+' Définit les repères obligatoire, facultatif ou calculé de chaque colonne WBS avec les suffixes métier affichés dans le guide.
 Private Function WBS_Onboarding_BuildStatusMap() As Object
 
     Dim statuses As Object
@@ -1098,20 +1022,14 @@ Private Function WBS_Onboarding_BuildStatusMap() As Object
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne le libelle Requis dans la langue runtime WBS.
-' EN: Returns the Required label in the WBS runtime language.
-'------------------------------------------------------------------------------
+' Fournit le mot désignant une saisie obligatoire dans la langue WBS pour l'affichage et sa mise en évidence.
 Private Function WBS_Onboarding_RequiredLabel() As String
 
     WBS_Onboarding_RequiredLabel = TextCatalog_Get("WBS.ONBOARDING.REQUIRED", WBS_CurrentLanguage())
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Applique le style compact et met uniquement le statut Requis en evidence.
-' EN: Applies the compact style and highlights only the Required status.
-'------------------------------------------------------------------------------
+' Met en rouge la mention obligatoire d'un statut tout en gardant son éventuel suffixe en noir.
 Private Sub WBS_Onboarding_FormatStatusCell(ByVal cell As Range)
 
     Dim requiredStart As Long
@@ -1133,10 +1051,7 @@ Private Sub WBS_Onboarding_FormatStatusCell(ByVal cell As Range)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Affiche le guide général WBS dans O1:R2 en respectant la langue active.
-' EN: Displays the general WBS guide in O1:R2 using the active language.
-'------------------------------------------------------------------------------
+' Prépare la zone fusionnée O1:R2 et y actualise la note de démarrage, en évitant les réécritures de texte inutiles.
 Private Sub WBS_Onboarding_WriteQuickStart(ByVal ws As Worksheet)
 
     Dim noteArea As Range
@@ -1183,10 +1098,7 @@ Private Sub WBS_Onboarding_WriteQuickStart(ByVal ws As Worksheet)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree WBS Main Buttons si necessaire.
-' EN: Ensures or creates WBS Main Buttons when needed.
-'------------------------------------------------------------------------------
+' Prépare le guide, les types de tâche et le sélecteur de chemin critique, puis retire les anciens boutons de commandes désormais portés par le ruban et actualise les libellés de synthèse.
 Public Sub Ensure_WBS_Main_Buttons()
 
     Dim ws As Worksheet
@@ -1224,11 +1136,7 @@ Public Sub Ensure_WBS_Main_Buttons()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise WBS Apply Language sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes WBS Apply Language without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Applique la langue aux textes WBS et validations, puis ne reconstruit le guide que si son contenu diffère ; réapplique sinon le style des colonnes calculées.
 Public Sub WBS_ApplyLanguage(Optional ByVal languageCode As String = "")
 
     Dim ws As Worksheet
@@ -1274,10 +1182,7 @@ ErrHandler:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Reinitialise les compteurs runtime utilises uniquement par le harnais WBS.
-' EN: Resets runtime counters used only by the WBS proof harness.
-'------------------------------------------------------------------------------
+' Remet à zéro les compteurs de vérification, reconstruction et accès aux commentaires modernes du guide.
 Public Sub WBS_OnboardingInstrumentation_Reset()
 
     gWBSOnboardingLocalizedCheckCount = 0
@@ -1289,10 +1194,7 @@ Public Sub WBS_OnboardingInstrumentation_Reset()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Expose un snapshot des compteurs runtime au harnais non interactif.
-' EN: Exposes a runtime counter snapshot to the noninteractive proof harness.
-'------------------------------------------------------------------------------
+' Restitue les compteurs et le résultat de détection des commentaires modernes pour mesurer le travail réellement effectué sur le guide.
 Public Function WBS_OnboardingInstrumentation_Snapshot() As String
 
     WBS_OnboardingInstrumentation_Snapshot = _
@@ -1306,10 +1208,7 @@ Public Function WBS_OnboardingInstrumentation_Snapshot() As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Ecrit une valeur de cellule uniquement lorsqu'elle differe.
-' EN: Writes a cell value only when it differs.
-'------------------------------------------------------------------------------
+' Évite une écriture Excel lorsque le libellé attendu est déjà présent dans la cellule.
 Private Sub WBS_SetCellValueIfDifferent( _
     ByVal target As Range, _
     ByVal expectedValue As String)
@@ -1319,11 +1218,7 @@ Private Sub WBS_SetCellValueIfDifferent( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Active ou initialise WBS Set Language dans l'etat runtime du composant.
-' EN: Activates or initializes WBS Set Language in the component runtime state.
-'------------------------------------------------------------------------------
-
+' Fixe la langue WBS en mémoire à FR ou EN, avec repli sur EN pour une valeur inconnue ; ne persiste pas ce choix.
 Public Sub WBS_SetLanguage(ByVal languageCode As String)
 
     Select Case UCase$(Trim$(languageCode))
@@ -1337,11 +1232,7 @@ Public Sub WBS_SetLanguage(ByVal languageCode As String)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur WBS Current Language sans modifier les donnees d'entree.
-' EN: Returns the WBS Current Language value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Retourne la langue WBS de session après avoir garanti une valeur FR ou EN.
 Public Function WBS_CurrentLanguage() As String
 
     EnsureWBSLanguageInitialized
@@ -1349,10 +1240,7 @@ Public Function WBS_CurrentLanguage() As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree WBSLanguage Initialized si necessaire.
-' EN: Ensures or creates WBSLanguage Initialized when needed.
-'------------------------------------------------------------------------------
+' Ramène une langue de session absente ou invalide à EN sans lire les paramètres persistés.
 Private Sub EnsureWBSLanguageInitialized()
 
     If UCase$(Trim$(gWBSLanguage)) <> "FR" And UCase$(Trim$(gWBSLanguage)) <> "EN" Then
@@ -1361,19 +1249,7 @@ Private Sub EnsureWBSLanguageInitialized()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur WBS L sans modifier les donnees d'entree.
-' EN: Returns the WBS L value without mutating input data.
-'------------------------------------------------------------------------------
-
-
-'------------------------------------------------------------------------------
-' FR: Active ou initialise WBS Set Shape Text dans l'etat runtime du composant.
-' EN: Activates or initializes WBS Set Shape Text in the component runtime state.
-' FR - Effet de bord : cree ou met a jour des shapes Excel.
-' EN - Side effect: creates or updates Excel shapes.
-'------------------------------------------------------------------------------
-
+' Actualise le texte d'une forme WBS existante seulement si nécessaire et ignore une forme absente.
 Private Sub WBS_SetShapeText( _
     ByVal ws As Worksheet, _
     ByVal shapeName As String, _
@@ -1394,10 +1270,8 @@ Private Sub WBS_SetShapeText( _
     End If
 
 End Sub
-'------------------------------------------------------------------------------
-' FR: Cree Or Update WBSFloating Button pour le domaine WBS buttons.
-' EN: Creates Or Update WBSFloating Button for the WBS buttons domain.
-'------------------------------------------------------------------------------
+
+' Crée ou repositionne un bouton flottant avec sa macro et sa présentation ; son existence ne signifie pas que les commandes principales l'utilisent encore.
 Private Sub CreateOrUpdateWBSFloatingButton( _
     ByVal ws As Worksheet, _
     ByVal shpName As String, _
@@ -1451,10 +1325,7 @@ Private Sub CreateOrUpdateWBSFloatingButton( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree WBS Task Type Input Setup si necessaire.
-' EN: Ensures or creates WBS Task Type Input Setup when needed.
-'------------------------------------------------------------------------------
+' Normalise les types des lignes identifiées, met Task par défaut et vide le type des lignes sans identité, puis réinstalle les validations de saisie.
 Private Sub Ensure_WBS_TaskType_Input_Setup(ByVal ws As Worksheet)
 
     Dim tbl As ListObject
@@ -1518,10 +1389,7 @@ SafeExit:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Normalise WBS Task Type Value dans un format exploitable.
-' EN: Normalizes WBS Task Type Value into a usable format.
-'------------------------------------------------------------------------------
+' Ramène les variantes reconnues aux valeurs Task, Milestone ou Level of Effort, en conservant les valeurs inconnues pour leur traitement ultérieur.
 Private Function Normalize_WBS_TaskType_Value(ByVal rawValue As Variant) As String
 
     Dim s As String
@@ -1546,11 +1414,7 @@ Private Function Normalize_WBS_TaskType_Value(ByVal rawValue As Variant) As Stri
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la reference WBS Buttons Row Has Task IDentity sans modifier les donnees d'entree.
-' EN: Returns the WBS Buttons Row Has Task IDentity reference without mutating input data.
-'------------------------------------------------------------------------------
-
+' Considère une ligne WBS comme identifiée dès qu'elle contient un ID ou un code WBS.
 Private Function WBSButtons_RowHasTaskIdentity( _
     ByVal tbl As ListObject, _
     ByVal rowIndex As Long) As Boolean
@@ -1577,11 +1441,8 @@ Private Function WBSButtons_RowHasTaskIdentity( _
 
 SafeExit:
 End Function
-'------------------------------------------------------------------------------
-' FR: Retourne la reference WBS Table Has Column sans modifier les donnees d'entree.
-' EN: Returns the WBS Table Has Column reference without mutating input data.
-'------------------------------------------------------------------------------
 
+' Vérifie la présence d'une colonne métier en passant par son titre physique dans la langue courante du schéma.
 Private Function WBS_TableHasSchemaColumn(ByVal tbl As ListObject, ByVal columnKey As String) As Boolean
 
     WBS_TableHasSchemaColumn = WBS_TableHasPhysicalColumn( _
@@ -1589,6 +1450,8 @@ Private Function WBS_TableHasSchemaColumn(ByVal tbl As ListObject, ByVal columnK
 
 End Function
 
+
+' Recherche une colonne par son nom Excel exact sans propager l'erreur d'absence.
 Private Function WBS_TableHasPhysicalColumn(ByVal tbl As ListObject, ByVal columnName As String) As Boolean
 
     Dim col As listColumn
@@ -1601,11 +1464,7 @@ Private Function WBS_TableHasPhysicalColumn(ByVal tbl As ListObject, ByVal colum
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Projette la collection WBS Buttons Show Console Error vers l'interface autorisee par la politique runtime.
-' EN: Projects the WBS Buttons Show Console Error collection to the UI allowed by runtime policy.
-'------------------------------------------------------------------------------
-
+' Transforme une erreur WBS identifiée par clé de texte en message bloquant et la transmet au circuit commun de console.
 Private Sub WBSButtons_ShowConsoleError( _
     ByVal messageKey As String, _
     Optional ByVal namedArguments As Object = Nothing)

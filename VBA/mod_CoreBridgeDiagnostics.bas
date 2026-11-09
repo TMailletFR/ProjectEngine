@@ -1,29 +1,15 @@
 Attribute VB_Name = "mod_CoreBridgeDiagnostics"
 Option Explicit
 
-'===============================================================================
-' MODULE : mod_CoreBridgeDiagnostics
-' DOMAINE / DOMAIN : Core Bridge
-'
-' FR
-' Projette les erreurs Core et analytics en messages structures, puis les route vers console et historique.
-' Ne doit pas contourner les contrats publics des autres domaines.
-'
-' EN
-' Projects Core and analytics errors into structured messages and routes them to console and history.
-' Must not bypass public contracts owned by other domains.
-'
-' CONTRATS / CONTRACTS : CalcBridge_AppendCoreErrorMessages, CalcBridge_AppendCoreErrorMessagesFromData, CalcBridge_ShowGroupedErrorMessage, CalcBridge_AddInfoMessage, CalcBridge_AddGroupedWarningToCollection, CalcBridge_AddConsoleMessage, CalcBridge_ShowPlanningConsole, CalcBridge_RecordPlanningMessages
-' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : Aucun / None
-'===============================================================================
+' Nom et mission : mod_CoreBridgeDiagnostics relie les diagnostics du moteur de planning à la console et à l'historique.
+' Responsabilité : classe les erreurs racines structurées, construit les messages et coordonne leur enregistrement puis leur présentation ou leur capture.
+' Entrées : résultats CALC ou tableaux en mémoire, diagnostics structurés, contexte production, test ou scénario et collections de messages.
+' Sorties : messages regroupés ou détaillés, événements journalisés, console modale ou capture non interactive selon les politiques actives.
+' Interactions : utilise CoreDiagnostics pour les codes, DiagFormatting pour les textes, MessageEngine pour la sélection et RuntimeWorkflow pour le report et les bilans de commandes.
+' Limites : ne répare pas les données et ne recalcule pas le planning ; l'affichage dépend de l'historisation, des acquittements, de l'opération englobante et des politiques d'interface.
 
 
-
-'------------------------------------------------------------------------------
-' FR: Ajoute la collection Constraint Root Messages a la structure cible fournie par l'appelant.
-' EN: Adds the Constraint Root Messages collection to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Ajoute un arrêt par message de contrainte racine après adaptation de sa formulation pour le responsable de planning.
 Private Sub CalcBridge_AddConstraintRootMessages( _
     ByVal consoleMessages As Collection, _
     ByVal constraintMessagesById As Object)
@@ -40,12 +26,7 @@ Private Sub CalcBridge_AddConstraintRootMessages( _
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Lit les erreurs bloquantes de CALC et ajoute leurs diagnostics structures a la collection console. En cas de source illisible, ajoute un STOP fallback fail-closed.
-' EN: Reads blocking CALC errors and appends their structured diagnostics to the console collection. If the source is unreadable, appends a fail-closed fallback STOP.
-'------------------------------------------------------------------------------
-
+' Lit CALC en bloc et confie la construction des messages au traitement en mémoire ; ajoute un arrêt de diagnostic si la source ne peut pas être exploitée.
 Public Sub CalcBridge_AppendCoreErrorMessages( _
     ByVal consoleMessages As Collection, _
     ByVal tblCalc As ListObject)
@@ -71,12 +52,7 @@ FailSafe:
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Projette les erreurs d'un dataset Core en messages racine, dependance, contrainte et cascade sans recalculer le planning. Les donnees invalides produisent un STOP fallback.
-' EN: Projects Core dataset errors into root, dependency, constraint and cascade messages without recalculating planning. Invalid input produces a fallback STOP.
-'------------------------------------------------------------------------------
-
+' Classe les seules erreurs déclarées racines par les diagnostics structurés, puis produit les explications adaptées au contexte. Les erreurs héritées restent dans les données sans être mises en avant dans la fenêtre principale.
 Public Sub CalcBridge_AppendCoreErrorMessagesFromData( _
     ByVal consoleMessages As Collection, _
     ByRef dataArr As Variant, _
@@ -334,12 +310,7 @@ FailSafe:
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Projette la collection Grouped Error Message vers l'interface autorisee par la politique runtime.
-' EN: Projects the Grouped Error Message collection to the UI allowed by runtime policy.
-'------------------------------------------------------------------------------
-
+' Construit un arrêt regroupant les tâches fournies puis le transmet au circuit commun d'historisation et d'affichage.
 Public Sub CalcBridge_ShowGroupedErrorMessage( _
     ByVal idsDict As Object, _
     ByVal idToWbs As Object, _
@@ -359,12 +330,7 @@ Public Sub CalcBridge_ShowGroupedErrorMessage( _
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Ajoute la collection Info Message a la structure cible fournie par l'appelant.
-' EN: Adds the Info Message collection to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Ajoute une information issue du catalogue à une collection sans ouvrir immédiatement la console.
 Public Sub CalcBridge_AddInfoMessage( _
     ByVal messages As Collection, _
     ByVal messageKey As String)
@@ -379,12 +345,7 @@ Public Sub CalcBridge_AddInfoMessage( _
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Ajoute la collection Grouped Warning To Collection a la structure cible fournie par l'appelant.
-' EN: Adds the Grouped Warning To Collection collection to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Délègue l'ajout d'un avertissement regroupé avec ses jetons d'acquittement et ses éventuels justificatifs de membres ; le paramètre historique hérité ne décide pas de l'enregistrement.
 Public Sub CalcBridge_AddGroupedWarningToCollection( _
     ByVal messages As Collection, _
     ByVal idsDict As Object, _
@@ -399,6 +360,8 @@ Public Sub CalcBridge_AddGroupedWarningToCollection( _
 
 End Sub
 
+
+' Construit un message collectif avec l'identité de ses membres ; exige un justificatif pour chaque tâche lorsque ces justificatifs sont fournis.
 Public Sub CalcBridge_AddGroupedConsoleMessage( _
     ByVal messages As Collection, _
     ByVal severity As String, _
@@ -436,12 +399,7 @@ Public Sub CalcBridge_AddGroupedConsoleMessage( _
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Construit la map Console Item a partir des donnees fournies par l'appelant.
-' EN: Builds the Console Item map from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Crée la fiche d'un message avec gravité, texte et métadonnées disponibles ; seule la présence d'un justificatif d'historique la déclare déjà persistée.
 Private Function CalcBridge_CreateConsoleItem( _
     ByVal msgType As String, _
     ByVal msgText As String, _
@@ -473,12 +431,7 @@ Private Function CalcBridge_CreateConsoleItem( _
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Ajoute la collection Console Message a la structure cible fournie par l'appelant.
-' EN: Adds the Console Message collection to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Ajoute un message non vide à la collection et en fait observer la gravité aux commandes en cours.
 Public Sub CalcBridge_AddConsoleMessage( _
     ByVal targetMessages As Collection, _
     ByVal msgType As String, _
@@ -499,12 +452,7 @@ Public Sub CalcBridge_AddConsoleMessage( _
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Projette la collection Planning Console vers l'interface autorisee par la politique runtime.
-' EN: Projects the Planning Console collection to the UI allowed by runtime policy.
-'------------------------------------------------------------------------------
-
+' Prépare et journalise les messages, respecte les reports et filtres d'affichage, puis ouvre la console ou capture son contenu. Un échec de stockage est ajouté comme arrêt explicite.
 Public Sub CalcBridge_ShowPlanningConsole(ByVal messages As Collection)
 
     Dim historyMessages As Collection
@@ -586,12 +534,7 @@ Public Sub CalcBridge_ShowPlanningConsole(ByVal messages As Collection)
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Retourne la collection Filter Console Messages By Severity sans modifier les donnees d'entree.
-' EN: Returns the Filter Console Messages By Severity collection without mutating input data.
-'------------------------------------------------------------------------------
-
+' Extrait les messages dont le type correspond à la gravité demandée sans modifier les éléments d'origine.
 Private Function CalcBridge_FilterConsoleMessagesBySeverity( _
     ByVal messages As Collection, _
     ByVal severity As String) As Collection
@@ -616,12 +559,7 @@ Private Function CalcBridge_FilterConsoleMessagesBySeverity( _
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Ecrit ou synchronise Record Planning Messages dans le stockage possede par le domaine.
-' EN: Writes or synchronizes Record Planning Messages in the store owned by the domain.
-'------------------------------------------------------------------------------
-
+' Enregistre les messages et leurs gravités sans ouvrir la console ; retourne l'échec d'historisation et en laisse une trace VBA.
 Public Function CalcBridge_RecordPlanningMessages( _
     ByVal messages As Collection, _
     Optional ByVal sourceProcedure As String = "CalcBridge_RecordPlanningMessages") As Boolean
@@ -657,12 +595,7 @@ Public Function CalcBridge_RecordPlanningMessages( _
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Retourne la collection Try Add Constraint Diagnostic Stops sans modifier les donnees d'entree.
-' EN: Returns the Try Add Constraint Diagnostic Stops collection without mutating input data.
-'------------------------------------------------------------------------------
-
+' Ajoute les détails structurés de contrainte lorsqu'ils existent, sinon la formulation lisible disponible pour chaque tâche ; indique si au moins un arrêt a été ajouté.
 Private Function CalcBridge_TryAddConstraintDiagnosticStops( _
     ByVal messages As Collection, _
     ByVal constraintMessagesById As Object, _
@@ -708,12 +641,7 @@ Private Function CalcBridge_TryAddConstraintDiagnosticStops( _
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Retourne la collection Try Add Forecast Start Dependency Diagnostic Stops sans modifier les donnees d'entree.
-' EN: Returns the Try Add Forecast Start Dependency Diagnostic Stops collection without mutating input data.
-'------------------------------------------------------------------------------
-
+' Ajoute les explications structurées disponibles pour les débuts bloqués par une dépendance et indique si au moins une a été produite.
 Private Function CalcBridge_TryAddForecastStartDependencyDiagnosticStops( _
     ByVal messages As Collection, _
     ByVal idsDict As Object, _
@@ -751,11 +679,7 @@ Private Function CalcBridge_TryAddForecastStartDependencyDiagnosticStops( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la collection Grouped Stop To Collection a la structure cible fournie par l'appelant.
-' EN: Adds the Grouped Stop To Collection collection to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Ajoute un arrêt de catalogue accompagné des listes d'ID et de WBS des tâches concernées.
 Public Sub CalcBridge_AddGroupedStopToCollection( _
     ByVal messages As Collection, _
     ByVal idsDict As Object, _
@@ -771,12 +695,7 @@ Public Sub CalcBridge_AddGroupedStopToCollection( _
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Ajoute la collection Upstream Stop To Collection a la structure cible fournie par l'appelant.
-' EN: Adds the Upstream Stop To Collection collection to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Ajoute un arrêt décrivant un conflit amont avec des éléments associant chacun ID et WBS.
 Private Sub CalcBridge_AddUpstreamStopToCollection( _
     ByVal messages As Collection, _
     ByVal idsDict As Object, _
@@ -800,12 +719,7 @@ Private Sub CalcBridge_AddUpstreamStopToCollection( _
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Projette la collection Single Console Message vers l'interface autorisee par la politique runtime.
-' EN: Projects the Single Console Message collection to the UI allowed by runtime policy.
-'------------------------------------------------------------------------------
-
+' Formate une clé de message avec ses arguments et passe cet élément unique au circuit commun de console.
 Public Sub CalcBridge_ShowSingleConsoleMessage( _
     ByVal msgType As String, _
     ByVal messageKey As String, _
@@ -822,12 +736,7 @@ Public Sub CalcBridge_ShowSingleConsoleMessage( _
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Ajoute la collection Or Show Raw Console Message a la structure cible fournie par l'appelant.
-' EN: Adds the Or Show Raw Console Message collection to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Accumule le texte fourni si une collection existe, sinon crée une collection locale et la présente par le circuit commun.
 Public Sub CalcBridge_AddOrShowRawConsoleMessage( _
     ByVal consoleMessages As Collection, _
     ByVal msgType As String, _
@@ -847,12 +756,7 @@ Public Sub CalcBridge_AddOrShowRawConsoleMessage( _
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Ajoute la collection Or Show Console Message a la structure cible fournie par l'appelant.
-' EN: Adds the Or Show Console Message collection to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Formate un message de catalogue avant de choisir entre accumulation et présentation immédiate selon la collection reçue.
 Public Sub CalcBridge_AddOrShowConsoleMessage( _
     ByVal consoleMessages As Collection, _
     ByVal msgType As String, _
@@ -864,12 +768,7 @@ Public Sub CalcBridge_AddOrShowConsoleMessage( _
 
 End Sub
 
-
-
-'------------------------------------------------------------------------------
-' FR: Classe les diagnostics Core par codes stables, jamais par texte rendu.
-' EN: Classifies Core diagnostics by stable codes, never rendered text.
-'------------------------------------------------------------------------------
+' Répartit les codes racines d'une tâche dans les catégories de dépendances, dates, contraintes et activités de niveau d'effort, sans déduire la catégorie du texte affiché.
 Private Sub CalcBridge_ClassifyStructuredCoreDiagnostics( _
     ByVal coreDiagnostics As Object, _
     ByVal taskId As String, _

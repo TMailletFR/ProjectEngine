@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_GanttEngine"
 Option Explicit
 
+' Nom et mission : mod_GanttEngine est le point commun de validation des mises à jour physiques du Gantt.
+' Responsabilité : choisit le traitement sans changement, incrémental ou complet, appelle le rendu partagé et sa finalisation, ou marque un rendu différé.
+' Entrées : source déclarée, portée demandée, intention d'affichage et raison ; l'état GanttLive fournit séparément le mode normal, Test ou scénario effectif.
+' Sorties : succès du commit, état prêt validé pour un rendu immédiat, ou marquage d'une actualisation différée, avec compteurs de décision.
+' Interactions : RunGanttRefreshCore réalise le rendu ; Gantt_FinalizeReadyState valide sa cohérence ; les états froid et différé suivent les travaux en attente ; GanttDrag est réarmé pour une vue montrée.
+' Limites : ne calcule pas les dates métier et ne sélectionne pas la projection à partir du seul paramètre dataSource. Le mode différé n'atteste pas READY ; une reprise complète n'est tentée qu'après échec ou escalade du traitement demandé.
+
+
 '===============================================================================
-' MODULE : mod_GanttEngine
 ' DOMAIN : Gantt
 '
 ' Owns the single product path that turns the current planning projection into a
@@ -24,6 +31,8 @@ Public Const GANTT_RENDER_INTENT_OFFSCREEN As String = "OFFSCREEN"
 Public Const GANTT_RENDER_INTENT_SHOW As String = "SHOW"
 Public Const GANTT_RENDER_INTENT_DEFER As String = "DEFER"
 
+
+' Fait converger la mise à jour vers le rendu commun puis sa validation READY, avec escalade vers un traitement complet si nécessaire. Une intention différée marque seulement le rendu en attente et conserve la dernière vue physique engagée.
 Public Function CommitGanttUpdate( _
     ByVal dataSource As String, _
     ByVal updateScope As String, _
@@ -113,6 +122,7 @@ Public Function CommitGanttUpdate( _
 
     If Not ready Then GoTo Failed
 
+    GanttDeferredRender_Clear "Committed|" & reason
     If normalizedIntent = GANTT_RENDER_INTENT_SHOW Then ws.Activate
 
     GanttEngine_RearmDragWatcherIfReady normalizedIntent
@@ -132,6 +142,7 @@ Failed:
         ready = GanttRefresh_LastRunSucceeded() And _
             Gantt_FinalizeReadyState("CommitGanttUpdate|ERROR_FALLBACK_FULL|" & normalizedSource & "|" & reason)
         If ready Then
+            GanttDeferredRender_Clear "CommittedErrorFallback|" & reason
             If normalizedIntent = GANTT_RENDER_INTENT_SHOW Then ws.Activate
             GanttEngine_RearmDragWatcherIfReady normalizedIntent
             GanttEngine_RecordScopeDecision requestedScope, GANTT_UPDATE_SCOPE_FULL, escalationReason
@@ -147,6 +158,8 @@ Failed:
 
 End Function
 
+
+' Enregistre dans le profileur la portée demandée, celle réellement utilisée et la raison d'une éventuelle escalade.
 Private Sub GanttEngine_RecordScopeDecision( _
     ByVal requestedScope As String, _
     ByVal effectiveScope As String, _
@@ -164,6 +177,8 @@ Private Sub GanttEngine_RecordScopeDecision( _
 
 End Sub
 
+
+' Consulte la conformité de l'état physique des dépendances SVG ; considère cet état comme à reprendre si le contrôle échoue.
 Public Function GanttEngine_IsPhysicalGeometryDirty() As Boolean
 
     Dim ws As Worksheet
@@ -178,6 +193,8 @@ Dirty:
 
 End Function
 
+
+' Réarme la surveillance des déplacements après une mise à jour réussie destinée à être montrée, sans le faire pour un rendu hors écran.
 Private Sub GanttEngine_RearmDragWatcherIfReady(ByVal renderIntent As String)
 
     On Error Resume Next
@@ -188,6 +205,8 @@ Private Sub GanttEngine_RearmDragWatcherIfReady(ByVal renderIntent As String)
 
 End Sub
 
+
+' Prépare la disposition visuelle avant dessin si le Gantt doit être montré et n'est pas déjà la feuille active.
 Private Sub GanttEngine_PrepareShowIntent( _
     ByVal ws As Worksheet, _
     ByVal renderIntent As String, _
@@ -208,6 +227,8 @@ Private Sub GanttEngine_PrepareShowIntent( _
 
 End Sub
 
+
+' Déduit la source active du mode de rendu en attente, puis du mode de simulation courant, avec NORMAL par défaut.
 Public Function GanttEngine_ActiveDataSource() As String
 
     Dim modeValue As String

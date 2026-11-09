@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_GanttSimulationState"
 Option Explicit
 
+' Nom et mission : mod_GanttSimulationState mémorise le mode de simulation demandé ou actif dans le Gantt.
+' Responsabilité : distingue la demande du prochain rendu TEST ou SCENARIO du mode de simulation déjà actif en session.
+' Entrées : demandes des services de test, scénario et remise à zéro, état des analyses simulées et conservation des saisies de test.
+' Sorties : indicateurs de mode consultés par le calcul et le rendu ; effacement de l'instantané analytique à la sortie du mode actif.
+' Interactions : les services Gantt consomment la demande ; GanttTestAnalyticsSnapshot conserve les analyses simulées et le service de remise à zéro consulte ces états.
+' Limites : ne calcule pas de dates et ne dessine rien ; ces indicateurs en mémoire ne suffisent pas à prouver que l'affichage physique est à jour.
+
+
 '===============================================================================
-' MODULE : mod_GanttSimulationState
 ' DOMAINE / DOMAIN : Gantt
 '
 ' FR
@@ -20,89 +27,48 @@ Option Explicit
 Private gPendingRenderMode As String
 Private gActiveSimulationMode As String
 
-
-'=====================================================
-' One-shot render request.
-' The test engine raises this flag just before calling
-' Refresh_Gantt. Refresh_Gantt consumes it and clears it.
-' This avoids stale simulation staying active on later
-' normal refreshes.
-'=====================================================
-'------------------------------------------------------------------------------
-' FR: Demande au prochain refresh GANTT d'utiliser le rendu TEST une seule fois.
-' EN: Requests the next GANTT refresh to use TEST rendering once.
-'------------------------------------------------------------------------------
+' Enregistre TEST comme mode demandé pour le prochain rendu Gantt.
 Public Sub GanttLive_RequestTestRender()
     gPendingRenderMode = "TEST"
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Demande au prochain refresh GANTT d'utiliser le rendu SCENARIO une seule fois.
-' EN: Requests the next GANTT refresh to use SCENARIO rendering once.
-'------------------------------------------------------------------------------
+' Enregistre SCENARIO comme mode demandé pour le prochain rendu commun.
 Public Sub GanttLive_RequestScenarioRender()
     gPendingRenderMode = "SCENARIO"
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Efface la demande de rendu live en attente pour eviter un overlay stale.
-' EN: Clears the pending live render request to avoid a stale overlay.
-'------------------------------------------------------------------------------
+' Efface toute demande de rendu simulé en attente, qu'elle concerne un test ou un scénario.
 Public Sub GanttLive_ClearTestRenderRequest()
     gPendingRenderMode = ""
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Indique si un refresh GANTT doit consommer un mode de rendu live en attente.
-' EN: Returns whether a GANTT refresh must consume a pending live render mode.
-'------------------------------------------------------------------------------
+' Indique si une demande de rendu simulé est présente ; le résultat couvre aussi SCENARIO malgré le nom historique.
 Public Function GanttLive_IsTestRenderRequested() As Boolean
     GanttLive_IsTestRenderRequested = (Trim$(gPendingRenderMode) <> "")
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne le mode de rendu live en attente normalise pour le renderer GANTT.
-' EN: Returns the normalized pending live render mode for the GANTT renderer.
-'------------------------------------------------------------------------------
+' Fournit le mode demandé normalisé pour que les consommateurs choisissent leurs données de rendu.
 Public Function GanttLive_GetPendingRenderMode() As String
     GanttLive_GetPendingRenderMode = UCase$(Trim$(gPendingRenderMode))
 End Function
 
-
-
-'------------------------------------------------------------------------------
-' FR: Memorise le mode de simulation actif consomme par le rendu et le workflow lock.
-' EN: Stores the active simulation mode consumed by rendering and lock workflow.
-'------------------------------------------------------------------------------
+' Mémorise le mode actif en majuscules sans vérifier qu'il appartient à une liste de valeurs autorisées.
 Public Sub GanttLive_SetActiveSimulationMode(ByVal modeName As String)
     gActiveSimulationMode = UCase$(Trim$(modeName))
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Efface le mode de simulation actif.
-' EN: Clears the active simulation mode.
-'------------------------------------------------------------------------------
+' Efface le mode actif et l'instantané d'analyses simulées, sans supprimer la demande de rendu en attente.
 Public Sub GanttLive_ClearActiveSimulationMode()
     gActiveSimulationMode = ""
     GanttTestAnalyticsSnapshot_Clear
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne le mode de simulation actif normalise.
-' EN: Returns the normalized active simulation mode.
-'------------------------------------------------------------------------------
+' Expose le mode de simulation actif en session sous une forme normalisée.
 Public Function GanttLive_GetActiveSimulationMode() As String
     GanttLive_GetActiveSimulationMode = UCase$(Trim$(gActiveSimulationMode))
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si le mode SCENARIO est actuellement actif.
-' EN: Returns whether SCENARIO mode is currently active.
-'------------------------------------------------------------------------------
-'------------------------------------------------------------------------------
-' FR: Indique si une projection de simulation runtime doit etre abandonnee.
-' EN: Returns whether a runtime simulation projection must be abandoned.
-'------------------------------------------------------------------------------
+' Recherche tout état de simulation encore présent : demande, mode actif, analyses courantes ou conservation des saisies de test.
 Public Function GanttLive_HasActiveSimulationRuntimeState() As Boolean
 
     GanttLive_HasActiveSimulationRuntimeState = _
@@ -113,14 +79,13 @@ Public Function GanttLive_HasActiveSimulationRuntimeState() As Boolean
 
 End Function
 
+
+' Indique si le mode actif enregistré est précisément SCENARIO.
 Public Function GanttLive_IsScenarioActive() As Boolean
     GanttLive_IsScenarioActive = (UCase$(Trim$(gActiveSimulationMode)) = "SCENARIO")
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si le mode TEST est actuellement actif.
-' EN: Returns whether TEST mode is currently active.
-'------------------------------------------------------------------------------
+' Indique si le mode actif enregistré est précisément TEST.
 Public Function GanttLive_IsLiveTestActive() As Boolean
     GanttLive_IsLiveTestActive = (UCase$(Trim$(gActiveSimulationMode)) = "TEST")
 End Function

@@ -1,6 +1,14 @@
 Attribute VB_Name = "mod_CalcCoreEngine"
 Option Explicit
 
+' Nom et mission : mod_CalcCoreEngine coordonne le calcul commun des dates de planning en mémoire.
+' Responsabilité : ordonner le calcul des feuilles, préserver les sorties hors périmètre incrémental, traiter les LOE, propager les erreurs et consolider les dates des synthèses.
+' Entrées : tableau CALC, colonnes, liens développés, périmètre éventuel de recalcul, diagnostics et réseau compilé réutilisable.
+' Sorties : dates et durées calculées dans le tableau, indicateurs d'erreur et diagnostics structurés spécialisés ou consolidés.
+' Interactions : le calcul unitaire de feuille résout dates et contraintes ; le réseau compilé fournit ses index ; les services LOE, cycles, calendrier et synthèses réalisent leurs étapes dédiées.
+' Limites : n'écrit pas les tables Excel et ne rend pas le Gantt ; le chemin indexé est réservé au calcul complet avec réseau compilé, tandis que le recalcul partiel réutilise les dates hors périmètre.
+
+
 Private Const CORE_INPUT_CAL As Long = 1
 Private Const CORE_INPUT_BASELINE_START As Long = 2
 Private Const CORE_INPUT_BASELINE_DURATION As Long = 3
@@ -16,52 +24,7 @@ Private Const CORE_INPUT_FINISH_CONSTRAINT_DATE As Long = 12
 Private Const CORE_INPUT_TASK_TYPE As Long = 13
 Public Const CORE_DIAGNOSTIC_SCHEMA_VERSION As Long = 1
 
-'===============================================================================
-' MODULE : mod_CalcCoreEngine
-' DOMAINE / DOMAIN : Core Calculation
-'
-' FR
-' Execute le calcul planning unique sur les taches feuilles, les contraintes, les dependances et le post-process LOE.
-' Ne doit pas contourner les contrats publics des autres domaines.
-'
-' EN
-' Runs the single planning calculation over leaf tasks, constraints, dependencies and LOE post-processing.
-' Must not bypass public contracts owned by other domains.
-'
-' CONTRATS / CONTRACTS : Run_Calc_Core
-' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : Aucun / None
-'===============================================================================
-
-'------------------------------------------------------------------------------
-' FR:
-' Orchestre le calcul Core en memoire: prepare les index, nettoie le scope de
-' recalcul, calcule les taches feuilles en ordre topologique, traite les LOE,
-' propage les erreurs bloquantes puis consolide les summaries.
-'
-' EN:
-' Orchestrates the in-memory Core calculation: builds indexes, clears the
-' recalculation scope, computes leaf tasks in topological order, processes LOE
-' tasks, propagates blocking errors, and rolls up summary dates.
-'
-' Entrees / Inputs:
-' - dataArr avec les colonnes Core deja mappees dans mapCol.
-' - linksBySuccId prepare par le Bridge, indexe par successeur.
-' - recalcScope optionnel pour un recalcul partiel.
-' - dictionnaires optionnels de diagnostics dependency/constraint/cascade.
-'
-' Sorties / Outputs:
-' - Met a jour dans dataArr les dates calculees, durees, flags et messages.
-' - Renseigne les diagnostics structures passes par le caller.
-' - Preserve les sorties hors scope lors d'un recalcul partiel.
-'
-' Appele par / Called by:
-' - Les adaptateurs Bridge/production qui preparent les donnees Core.
-' - Les workflows TEST/SCENARIO qui executent le moteur en memoire.
-'
-' Notes:
-' - Point d'entree stable du moteur Core; aucune lecture/ecriture feuille.
-' - Les taches LOE sont exclues du topo standard puis calculees en post-process.
-'------------------------------------------------------------------------------
+' Vérifie la structure, prépare ou réutilise le réseau et calcule les feuilles dans l'ordre des dépendances, en mode complet ou partiel. Enchaîne les LOE, la propagation d'erreurs et les synthèses, puis rassemble les diagnostics sans écrire dans Excel.
 Public Sub Run_Calc_Core( _
     ByRef dataArr As Variant, _
     ByVal mapCol As Object, _
@@ -284,11 +247,7 @@ SafeExit:
     CoreDiagnostics_MergeSpecialized coreDiagnostics, constraintDiagnostics, cascadeDiagnostics
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Materialise une seule fois les buffers indexes pour les post-process historiques.
-' EN: Materializes indexed buffers once for the historical post-process boundaries.
-'------------------------------------------------------------------------------
+' Transfère les dates disponibles des tableaux indexés par noeud vers les dictionnaires par ID utilisés par les étapes LOE et de consolidation.
 Private Sub Core_MaterializeIndexedResults( _
     ByRef nodeIds As Variant, _
     ByRef calcStartByNode As Variant, _
@@ -310,29 +269,7 @@ Private Sub Core_MaterializeIndexedResults( _
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR:
-' Recharge les dates calculees deja presentes dans dataArr afin qu'un recalcul
-' partiel puisse reutiliser les predecesseurs et successeurs hors scope.
-'
-' EN:
-' Reloads calculated dates already present in dataArr so a partial recalculation
-' can reuse predecessors and successors that are outside the scope.
-'
-' Entrees / Inputs:
-' - dataArr, mapCol et rowById du run Core courant.
-' - Dictionnaires calcStartById et calcFinishById a alimenter.
-'
-' Sorties / Outputs:
-' - Ajoute les dates Calculated Start/Finish existantes dans les caches Core.
-'
-' Appele par / Called by:
-' - Run_Calc_Core en mode recalcul partiel.
-'
-' Notes:
-' - Ne calcule rien; cette procedure ne fait que rehydrater l'etat existant.
-'------------------------------------------------------------------------------
+' Charge les dates déjà calculées par ID pour qu'un recalcul partiel puisse utiliser les prédécesseurs qui restent hors de son périmètre.
 Private Sub Core_LoadExistingCalcOutputs( _
     ByRef dataArr As Variant, _
     ByVal mapCol As Object, _
@@ -368,35 +305,7 @@ Private Sub Core_LoadExistingCalcOutputs( _
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR:
-' Calcule une tache feuille standard a partir de ses dates terrain, de ses
-' contraintes et de ses liens predecesseurs; enregistre les blocages metier
-' des que la tache devient non calculable.
-'
-' EN:
-' Computes one standard leaf task from actual/forecast dates, constraints, and
-' predecessor links; records business blocking errors as soon as the task cannot
-' be scheduled consistently.
-'
-' Entrees / Inputs:
-' - currentId, dataArr, mapCol et rowById pour lire la ligne de tache.
-' - linksBySuccId, directChildrenById et calcStart/FinishById pour les dependances.
-' - Dictionnaires de diagnostics dependency/constraint et erreurs bloquantes.
-'
-' Sorties / Outputs:
-' - Ajoute start/finish calcules dans calcStartById et calcFinishById.
-' - Ajoute Error flag/ErrorMsg et diagnostics en cas de violation.
-'
-' Appele par / Called by:
-' - Run_Calc_Core pendant le parcours topologique des taches feuilles.
-'
-' Notes:
-' - Gere FS/SS/FF, lag, sources summary, contraintes start/finish et dates
-'   actual/forecast.
-' - Les LOE ne passent pas par ce calcul; elles sont traitees ensuite.
-'------------------------------------------------------------------------------
+' Étend les blocages aux successeurs et marque leurs lignes en erreur, en distinguant les erreurs initiales des blocages hérités et en conservant les diagnostics de cascade.
 Private Sub Core_PropagateBlockingErrors( _
     ByRef dataArr As Variant, _
     ByVal mapCol As Object, _
@@ -439,28 +348,7 @@ Private Sub Core_PropagateBlockingErrors( _
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR:
-' Cree les diagnostics de cascade pour tous les descendants d'une erreur racine,
-' en conservant la cause initiale et le parent qui propage le blocage.
-'
-' EN:
-' Creates cascade diagnostics for all descendants of one root error, preserving
-' the initial cause and the parent that propagated the block.
-'
-' Entrees / Inputs:
-' - rootId, childrenByPred, allErrorIds et diagnostics racines disponibles.
-'
-' Sorties / Outputs:
-' - cascadeDiagnostics enrichi pour chaque descendant impacte.
-'
-' Appele par / Called by:
-' - Core_PropagateBlockingErrors, une fois par erreur racine.
-'
-' Notes:
-' - Parcours en largeur pour produire une chaine de responsabilite lisible.
-'------------------------------------------------------------------------------
+' Parcourt les successeurs d'une erreur racine pour mémoriser son type, la tâche source et l'étape de propagation ayant atteint chaque tâche bloquée.
 Private Sub Core_RecordCascadeDiagnosticsForRoot( _
     ByVal rootId As String, _
     ByVal childrenByPred As Object, _
@@ -529,10 +417,7 @@ Private Sub Core_RecordCascadeDiagnosticsForRoot( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Efface les sorties calculees uniquement pour les IDs du recalcul partiel et retire leurs caches en memoire.
-' EN: Clears calculated outputs only for partial recalculation IDs and removes their in-memory cache entries.
-'------------------------------------------------------------------------------
+' Efface uniquement les sorties et les dates mémorisées des ID à recalculer, afin de préserver les données utiles hors périmètre.
 Private Sub Core_ClearCalcOutputs_ForScope( _
     ByRef dataArr As Variant, _
     ByVal mapCol As Object, _
@@ -573,11 +458,7 @@ Private Sub Core_ClearCalcOutputs_ForScope( _
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Identifie les taches Level of Effort afin de les exclure du calcul topo standard et de les traiter a part.
-' EN: Identifies Level of Effort tasks so they can be excluded from standard topological calculation and handled separately.
-'------------------------------------------------------------------------------
+' Sélectionne dans le tableau les ID de tâches LOE après normalisation du type, pour les sortir du calcul ordinaire des feuilles.
 Private Function Core_BuildLOEIds( _
     ByRef dataArr As Variant, _
     ByVal mapCol As Object, _
@@ -614,10 +495,7 @@ Private Function Core_BuildLOEIds( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Normalise les libelles de type de tache consommes par le Core.
-' EN: Normalizes task type labels consumed by the Core.
-'------------------------------------------------------------------------------
+' Ramène les variantes usuelles de tâche, jalon et LOE à leurs valeurs communes, tout en conservant les types inconnus en majuscules pour les contrôles ultérieurs.
 Public Function Core_NormalizeTaskType(ByVal rawValue As Variant) As String
 
     Dim s As String
@@ -642,10 +520,7 @@ Public Function Core_NormalizeTaskType(ByVal rawValue As Variant) As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retire d'un dictionnaire de travail tous les IDs presents dans un second dictionnaire.
-' EN: Removes from a working dictionary every ID present in a second dictionary.
-'------------------------------------------------------------------------------
+' Retire les ID d'un ensemble d'un autre dictionnaire, notamment pour exclure les LOE du réseau des feuilles ordinaires.
 Private Sub Core_RemoveIdsFromDictionary( _
     ByVal targetDict As Object, _
     ByVal idsToRemove As Object)
@@ -663,11 +538,7 @@ Private Sub Core_RemoveIdsFromDictionary( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Valide Core Validate LOE As Non Predecessor et applique la politique d'erreur definie par le composant.
-' EN: Validates Core Validate LOE As Non Predecessor and applies the component's defined failure policy.
-'------------------------------------------------------------------------------
-
+' Interdit qu'une LOE pilote une autre tâche et enregistre des erreurs sur la LOE ainsi que sur ses successeurs directs avant le calcul.
 Private Sub Core_ValidateLOEAsNonPredecessor( _
     ByRef dataArr As Variant, _
     ByVal mapCol As Object, _

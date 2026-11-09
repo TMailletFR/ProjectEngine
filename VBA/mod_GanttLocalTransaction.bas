@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_GanttLocalTransaction"
 Option Explicit
 
+' Nom et mission : mod_GanttLocalTransaction compare le modèle visuel courant à la dernière référence validée pour préparer les actualisations locales du Gantt.
+' Responsabilité : conserver les signatures par tâche, identifier les lignes et ancêtres touchés et décider si la taille ou la nature du changement permet un traitement local.
+' Entrées : données WBS, hiérarchie, valeurs normales et simulées, vue et échelle actives, type de transaction.
+' Sorties : ensemble des tâches et lignes modifiées, nouvelle référence proposée, indication de topologie modifiée et motif éventuel de reprise plus large.
+' Interactions : GanttLive fournit les valeurs affichées ; le pipeline de rafraîchissement consomme la comparaison ; le service des dépendances prépare l'index local lors de l'amorçage.
+' Limites : ne mesure pas la géométrie des formes et ne calcule pas le planning. L'admissibilité locale ne remplace pas les vérifications physiques effectuées par le pipeline de rendu.
+
+
 '===============================================================================
-' MODULE : mod_GanttLocalTransaction
 ' DOMAIN : Gantt
 '
 ' Owns the last committed visual model and builds workbook-local change sets.
@@ -15,6 +22,8 @@ Private gCommittedView As String
 Private gCommittedRowCount As Long
 Private gSnapshotVersion As Long
 
+
+' Abandonne la référence visuelle mémorisée et sa compatibilité de vue, d'échelle et de taille, puis compte cette invalidation pour le diagnostic.
 Public Sub GanttLocal_Invalidate(Optional ByVal reason As String = "")
 
     Set gCommittedSnapshot = Nothing
@@ -29,6 +38,8 @@ Public Sub GanttLocal_Invalidate(Optional ByVal reason As String = "")
 
 End Sub
 
+
+' Retire de la référence les seules tâches indiquées pour qu'elles soient considérées comme nouvelles à la prochaine comparaison.
 Public Sub GanttLocal_ForgetIds( _
     ByVal ids As Object, _
     Optional ByVal reason As String = "")
@@ -56,12 +67,16 @@ Public Sub GanttLocal_ForgetIds( _
 
 End Sub
 
+
+' Indique uniquement si une référence a été mémorisée, sans garantir sa compatibilité avec la géométrie actuelle.
 Public Function GanttLocal_HasCommittedSnapshot() As Boolean
 
     GanttLocal_HasCommittedSnapshot = Not gCommittedSnapshot Is Nothing
 
 End Function
 
+
+' Prépare une référence du modèle normal à partir de WBS et initialise l'index local des dépendances. Invalide cette préparation si l'index ne peut pas être établi.
 Public Function GanttLocal_PrimeNormalState() As Boolean
 
     Dim perfScope As clsPerfScope
@@ -114,6 +129,8 @@ Failed:
 
 End Function
 
+
+' Compare les signatures des tâches, ajoute leurs ancêtres et repère les changements de structure ou de prédécesseurs. Refuse le traitement local si la référence, la vue, l'échelle ou le volume de modifications ne le permettent pas.
 Public Function GanttLocal_BuildChangeSet( _
     ByRef dataArr As Variant, _
     ByVal mapWBS As Object, _
@@ -272,6 +289,8 @@ Public Function GanttLocal_BuildChangeSet( _
 
 End Function
 
+
+' Adopte la nouvelle référence proposée et mémorise sa vue, son échelle, son nombre de lignes et sa version ; n'effectue aucun dessin.
 Public Sub GanttLocal_CommitChangeSet(ByVal changeSet As Object)
 
     If changeSet Is Nothing Then Exit Sub
@@ -287,6 +306,8 @@ Public Sub GanttLocal_CommitChangeSet(ByVal changeSet As Object)
 
 End Sub
 
+
+' Construit puis mémorise une référence complète du modèle visuel avec les mêmes règles de signature que les comparaisons locales.
 Public Sub GanttLocal_CaptureFullSnapshot( _
     ByRef dataArr As Variant, _
     ByVal mapWBS As Object, _
@@ -304,6 +325,8 @@ Public Sub GanttLocal_CaptureFullSnapshot( _
 
 End Sub
 
+
+' Résume l'identité, la position, les dates et l'apparence attendue d'une tâche. Inclut aussi les valeurs normales du panneau gauche lorsque les barres affichent une simulation.
 Public Function GanttLocal_BuildRowSignature( _
     ByRef dataArr As Variant, _
     ByVal mapWBS As Object, _
@@ -366,6 +389,8 @@ Public Function GanttLocal_BuildRowSignature( _
 
 End Function
 
+
+' Repère les changements de ligne, d'identité, de code WBS ou de famille de tâche qui rendent une simple actualisation locale insuffisante.
 Private Function GanttLocal_IsStructuralSignatureChange( _
     ByVal oldSignature As String, _
     ByVal newSignature As String) As Boolean
@@ -391,6 +416,8 @@ Private Function GanttLocal_IsStructuralSignatureChange( _
 
 End Function
 
+
+' Compare la partie prédécesseurs des signatures pour signaler une modification de topologie des dépendances.
 Private Function GanttLocal_IsPredecessorSignatureChange( _
     ByVal oldSignature As String, _
     ByVal newSignature As String) As Boolean
@@ -407,6 +434,8 @@ Private Function GanttLocal_IsPredecessorSignatureChange( _
 
 End Function
 
+
+' Convertit une valeur en représentation stable pour la comparaison visuelle, en distinguant les erreurs et valeurs absentes.
 Private Function GanttLocal_ValueSignature(ByVal value As Variant) As String
 
     If IsError(value) Then
@@ -423,6 +452,8 @@ Private Function GanttLocal_ValueSignature(ByVal value As Variant) As String
 
 End Function
 
+
+' Retrouve le code WBS du parent immédiat en retirant le dernier niveau afin de remonter les ancêtres affectés.
 Private Function GanttLocal_ParentWbs(ByVal wbs As String) As String
 
     Dim dotPos As Long

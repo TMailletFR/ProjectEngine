@@ -1,35 +1,15 @@
 Attribute VB_Name = "mod_GanttSimulationResetService"
 Option Explicit
 
-'===============================================================================
-' MODULE : mod_GanttSimulationResetService
-' DOMAINE / DOMAIN : Gantt Simulation
-'
-' FR
-' Propriétaire du contrat atomique qui quitte TEST ou SCENARIO et restaure la
-' projection normale du dernier planning calculé. Ne lance aucun moteur.
-'
-' EN
-' Owns the atomic contract that exits TEST or SCENARIO and restores the normal
-' projection of the latest calculated planning state. Runs no engine.
-'
-' CONTRATS / CONTRACTS : GanttSimulation_ResetToNormal
-' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : GanttSimulation_ResetToNormal
-'===============================================================================
+' Nom et mission : mod_GanttSimulationResetService quitte les états temporaires Test ou Scénario pour revenir au planning normal.
+' Responsabilité : il coordonne l'effacement des saisies et résultats temporaires, la remise à zéro des modes de simulation et la demande éventuelle de projection normale.
+' Entrées : état temporaire des simulations et choix de l'appelant de demander ou non une remise à jour de l'affichage.
+' Sorties : états de simulation nettoyés, rendu normal demandé au service commun et diagnostic console si l'opération échoue.
+' Interactions : les services de feuille et de stockage effacent leurs données, GanttLive conserve les modes et EnsureGanttForCurrentPlanning rétablit la projection ; la surveillance du déplacement est réconciliée ensuite.
+' Limites : il ne possède pas de moteur de rendu séparé et ne recalcule pas lui-même le planning ; False permet à un orchestrateur de reprendre exactement ce nettoyage sans lui déléguer son affichage.
 
-'------------------------------------------------------------------------------
-' FR:
-' Efface toutes les données temporaires TEST/SCENARIO puis, si une simulation
-' était effectivement rendue, restaure le Gantt normal sans recalcul.
-' L'argument False permet aux orchestrateurs qui possèdent déjà leur refresh de
-' réutiliser exactement le même nettoyage.
-'
-' EN:
-' Clears all temporary TEST/SCENARIO data and, when a simulation was actually
-' rendered, restores the normal Gantt without recalculation.
-' Passing False lets orchestrators that already own a refresh reuse the exact
-' same cleanup.
-'------------------------------------------------------------------------------
+
+' Nettoie les saisies, résultats et modes Test ou Scénario puis demande, sauf option False, une mise à jour normale par le service Gantt commun. Encadre l'opération dans le workflow de planning et signale les erreurs sans annuler les nettoyages déjà réalisés.
 Public Sub GanttSimulation_ResetToNormal( _
     Optional ByVal refreshDisplayIfNeeded As Boolean = True)
 
@@ -102,10 +82,7 @@ SafeExit:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Indique si le renderer consomme encore une projection TEST ou SCENARIO.
-' EN: Returns whether the renderer still consumes a TEST or SCENARIO projection.
-'------------------------------------------------------------------------------
+' Indique si un mode de simulation demandé ou actif, ou une capture analytique de test, subsiste ; ne contrôle pas directement les formes visibles.
 Private Function GanttSimulation_HasRenderedSimulationState() As Boolean
 
     GanttSimulation_HasRenderedSimulationState = _

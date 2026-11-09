@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_DiagnosticProducersHarness"
 Option Explicit
 
+' Nom et mission : mod_DiagnosticProducersHarness est un outil de test explicite de la circulation des diagnostics vers la console et le journal.
+' Responsabilité : prépare des messages synthétiques de plusieurs familles, capture leur présentation non interactive et contrôle leur présence dans les sorties observées.
+' Entrées : chemins de capture et de matrice, infrastructure de journalisation du classeur et jeux de diagnostics construits en mémoire.
+' Sorties : capture de console, matrice TSV, trace horodatée et verdict PASS ou FAIL sur les assertions exécutées.
+' Interactions : utilise CalcBridge pour les messages, PlanningConsolePolicy pour la capture et les services EventHistory pour l'historique et les acquittements.
+' Limites : réservé aux copies de test ; efface l'historique et les acquittements et force certains réglages de session. Il injecte des diagnostics sans exécuter les véritables moteurs Constraints et S-Curve et ne prouve pas le rendu du formulaire à l'écran.
+
+
 '===============================================================================
-' MODULE : mod_DiagnosticProducersHarness
 ' DOMAINE / DOMAIN : Validation Harnesses
 '
 ' FR
@@ -20,10 +27,7 @@ Option Explicit
 
 Private gDiagnosticProducersTracePath As String
 
-'------------------------------------------------------------------------------
-' FR: Execute un smoke contractuel des producteurs de diagnostics.
-' EN: Runs a contractual smoke for diagnostic producers.
-'------------------------------------------------------------------------------
+' Réinitialise le journal et ses acquittements puis injecte des diagnostics synthétiques, dont des erreurs structurées, pour vérifier leur capture et leur présence dans les tables observées. Écrit la matrice de preuve et désactive la capture en sortie.
 Public Function DiagnosticProducersHarness_Smoke( _
     ByVal capturePath As String, _
     ByVal matrixPath As String) As String
@@ -246,11 +250,7 @@ Fail:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Diagnostic Producers Harness Write Matrix et signale toute divergence au harnais.
-' EN: Verifies the Diagnostic Producers Harness Write Matrix contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Rassemble, pour chaque famille de message testée, les constats de présence dans la capture et le journal en une matrice TSV.
 Private Sub DiagnosticProducersHarness_WriteMatrix( _
     ByVal matrixPath As String, _
     ByVal capturePath As String)
@@ -273,11 +273,7 @@ Private Sub DiagnosticProducersHarness_WriteMatrix( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Diagnostic Producers Harness Write Matrix Row et signale toute divergence au harnais.
-' EN: Verifies the Diagnostic Producers Harness Write Matrix Row contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Écrit une ligne de matrice avec producteur, message, gravité, destination et constats observés, en protégeant la structure TSV.
 Private Sub DiagnosticProducersHarness_WriteMatrixRow( _
     ByVal fileNo As Integer, _
     ByVal producerName As String, _
@@ -297,11 +293,7 @@ Private Sub DiagnosticProducersHarness_WriteMatrixRow( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Diagnostic Producers Harness Event Type Exists et signale toute divergence au harnais.
-' EN: Verifies the Diagnostic Producers Harness Event Type Exists contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Recherche un type d'événement dans CALC_ALARM, qui est la table effectivement consultée par ce contrôle, et renvoie faux si sa lecture échoue.
 Private Function DiagnosticProducersHarness_EventTypeExists(ByVal eventType As String) As Boolean
 
     Dim tbl As ListObject
@@ -323,11 +315,7 @@ Private Function DiagnosticProducersHarness_EventTypeExists(ByVal eventType As S
 SafeExit:
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Diagnostic Producers Harness Capture Has Severity et signale toute divergence au harnais.
-' EN: Verifies the Diagnostic Producers Harness Capture Has Severity contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Recherche la gravité comme champ délimité par tabulations dans la capture de console.
 Private Function DiagnosticProducersHarness_CaptureHasSeverity( _
     ByVal capturePath As String, _
     ByVal severityName As String) As Boolean
@@ -337,11 +325,7 @@ Private Function DiagnosticProducersHarness_CaptureHasSeverity( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Diagnostic Producers Harness Capture Has Text et signale toute divergence au harnais.
-' EN: Verifies the Diagnostic Producers Harness Capture Has Text contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Parcourt le fichier de capture pour trouver le texte attendu sans tenir compte de la casse ; un fichier absent ou illisible ne satisfait pas le contrôle.
 Private Function DiagnosticProducersHarness_CaptureHasText( _
     ByVal capturePath As String, _
     ByVal expectedText As String) As Boolean
@@ -368,11 +352,7 @@ SafeExit:
     Close #fileNo
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Diagnostic Producers Harness Table Row Count et signale toute divergence au harnais.
-' EN: Verifies the Diagnostic Producers Harness Table Row Count contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Compte les lignes physiques d'une table de preuve et renvoie zéro si elle est vide ou inaccessible.
 Private Function DiagnosticProducersHarness_TableRowCount( _
     ByVal sheetName As String, _
     ByVal tableName As String) As Long
@@ -387,11 +367,7 @@ Private Function DiagnosticProducersHarness_TableRowCount( _
 SafeExit:
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Diagnostic Producers Harness Assert et signale toute divergence au harnais.
-' EN: Verifies the Diagnostic Producers Harness Assert contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Trace puis lève une erreur lorsqu'une attente du test n'est pas satisfaite, pour interrompre le scénario avec son motif.
 Private Sub DiagnosticProducersHarness_Assert(ByVal condition As Boolean, ByVal messageText As String)
 
     If Not condition Then
@@ -401,11 +377,7 @@ Private Sub DiagnosticProducersHarness_Assert(ByVal condition As Boolean, ByVal 
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Diagnostic Producers Harness Trace et signale toute divergence au harnais.
-' EN: Verifies the Diagnostic Producers Harness Trace contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Ajoute une étape horodatée au fichier de trace choisi, sans faire échouer le test si cette trace ne peut pas être écrite.
 Private Sub DiagnosticProducersHarness_Trace(ByVal messageText As String)
 
     Dim fileNo As Integer
@@ -419,11 +391,7 @@ Private Sub DiagnosticProducersHarness_Trace(ByVal messageText As String)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Diagnostic Producers Harness Delete File et signale toute divergence au harnais.
-' EN: Verifies the Diagnostic Producers Harness Delete File contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Supprime, s'il existe, un ancien fichier de sortie du harnais avant une nouvelle campagne.
 Private Sub DiagnosticProducersHarness_DeleteFile(ByVal filePath As String)
 
     On Error Resume Next
@@ -431,11 +399,7 @@ Private Sub DiagnosticProducersHarness_DeleteFile(ByVal filePath As String)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Diagnostic Producers Harness Tsv et signale toute divergence au harnais.
-' EN: Verifies the Diagnostic Producers Harness Tsv contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Nettoie les tabulations et représente les sauts de ligne afin de préserver les colonnes de la matrice.
 Private Function DiagnosticProducersHarness_Tsv(ByVal value As String) As String
 
     DiagnosticProducersHarness_Tsv = Replace(Replace(Replace(value, vbTab, " "), vbCr, "\r"), vbLf, "\n")

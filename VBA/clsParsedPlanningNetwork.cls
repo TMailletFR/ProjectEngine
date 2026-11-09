@@ -9,8 +9,15 @@ Attribute VB_PredeclaredId = False
 Attribute VB_Exposed = False
 Option Explicit
 
+' Nom et mission : clsParsedPlanningNetwork expose une collection ordonnée de liens de planning déjà interprétés.
+' Responsabilité : conserve la collection des liens et la disponibilité des colonnes de leur source pour les lecteurs du réseau canonique.
+' Entrées : collection de clsParsedPlanningLink et dictionnaire de colonnes fournis lors de l'initialisation interne.
+' Sorties : nombre de liens, accès à un lien par index et test de présence d'une colonne.
+' Interactions : est initialisé par le chargeur ParsedPlanningNetwork et consulté par les consommateurs du réseau, dont le calcul et le Gantt.
+' Limites : ne calcule ni dates, ni ordre des tâches, ni routes graphiques ; copie la collection mais conserve les références des liens et du dictionnaire de colonnes, sans copie profonde.
+
+
 '===============================================================================
-' MODULE : clsParsedPlanningNetwork
 ' DOMAINE / DOMAIN : Parsed Planning Network
 '
 ' FR
@@ -29,11 +36,7 @@ Option Explicit
 Private mLinks As Collection
 Private mColumns As Object
 
-'------------------------------------------------------------------------------
-' FR: Initialise la collection Network From et en prend une copie conforme au contrat du composant.
-' EN: Initializes the Network From collection and takes a contract-compliant copy of its input.
-'------------------------------------------------------------------------------
-
+' Copie les références des liens dans une collection propre au réseau et conserve le dictionnaire des colonnes fourni ; n'effectue pas une copie profonde des objets.
 Friend Sub InitializeNetworkFrom(ByVal links As Collection, ByVal columns As Object)
 
     Dim link As clsParsedPlanningLink
@@ -47,30 +50,18 @@ Friend Sub InitializeNetworkFrom(ByVal links As Collection, ByVal columns As Obj
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne le nombre d'elements exposes par le composant sans exposer de mutateur sur l'etat source.
-' EN: Returns the number of items exposed by the component without exposing a mutator for source state.
-'------------------------------------------------------------------------------
-
+' Fournit le nombre de liens du réseau chargé pour permettre leur parcours sans exposer la collection elle-même.
 Public Property Get Count() As Long
     Count = mLinks.Count
 End Property
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Item sans modifier les donnees d'entree.
-' EN: Returns the Item value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Retourne la référence du lien à l'index demandé ; cette propriété est aussi l'accès par défaut de l'objet réseau.
 Public Property Get Item(ByVal index As Long) As clsParsedPlanningLink
 Attribute Item.VB_UserMemId = 0
     Set Item = mLinks(index)
 End Property
 
-'------------------------------------------------------------------------------
-' FR: Indique si la condition Has Column est satisfaite sans modifier les donnees source.
-' EN: Returns whether the Has Column condition is satisfied without mutating source data.
-'------------------------------------------------------------------------------
-
+' Indique si la source chargée possédait la colonne demandée avant qu'un consommateur utilise ses informations.
 Public Function HasColumn(ByVal columnName As String) As Boolean
     HasColumn = mColumns.Exists(columnName)
 End Function

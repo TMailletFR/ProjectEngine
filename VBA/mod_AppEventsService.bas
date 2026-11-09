@@ -1,32 +1,15 @@
 Attribute VB_Name = "mod_AppEventsService"
 Option Explicit
 
-'===============================================================================
-' MODULE : mod_AppEventsService
-' DOMAINE / DOMAIN : Shared Infrastructure
-'
-' FR
-' Possede le workflow specialise indique par son nom et expose ses contrats stables.
-' Ne possede pas les domaines appeles en dependance.
-'
-' EN
-' Owns the named specialized workflow and exposes its stable contracts.
-' Does not own the domains it calls as dependencies.
-'
-' CONTRATS / CONTRACTS : AppEvents_EnsureInitialized
-' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : Aucun / None
-'===============================================================================
+' Nom et mission : mod_AppEventsService expose l'accès partagé à l'initialisation des événements Application du classeur.
+' Responsabilité : délègue cette initialisation sans créer ni conserver sa propre instance d'écoute des événements.
+' Entrées : demande d'un workflow qui a besoin des événements Application.
+' Sorties : appel à l'initialisation portée par ThisWorkbook.
+' Interactions : ThisWorkbook.Init_AppEvents crée si nécessaire clsAppEvents et la raccorde à l'Application Excel.
+' Limites : ThisWorkbook reste propriétaire de l'instance ; ce module ne possède ni traitement métier d'événement ni logique de rendu.
 
 
-'==============================================================
-' Stable boundary for application-event initialization.
-' ThisWorkbook remains the owner of the clsAppEvents instance.
-'==============================================================
-
-'------------------------------------------------------------------------------
-' FR: Garantit que les evenements Application du classeur sont initialises.
-' EN: Ensures that the workbook Application events are initialized.
-'------------------------------------------------------------------------------
+' Demande à ThisWorkbook de créer si nécessaire son écouteur d'événements et de le raccorder à l'Application Excel, sans introduire de second propriétaire.
 Public Sub AppEvents_EnsureInitialized()
 
     ThisWorkbook.Init_AppEvents

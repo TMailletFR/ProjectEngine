@@ -1,5 +1,13 @@
 Attribute VB_Name = "mod_PEConsoleStyle"
 Option Explicit
+
+' Nom et mission : mod_PEConsoleStyle partage le style, les mesures de texte et le défilement à la molette des consoles ProjectEngine.
+' Responsabilité : gère une interception de messages limitée au fil de l'interface active, applique le thème et dimensionne les messages et badges.
+' Entrées : formulaires et contrôles MSForms, messages à présenter, mouvements de molette et préférences de défilement Windows.
+' Sorties : positions, tailles et apparences des contrôles, déplacement de leur zone visible et mesure de durée de mise en page.
+' Interactions : PEPaint fournit les fonds vectoriels ; PEConsolePresentation décide du mode classique et relève ses recours ; le formatage des messages fournit le texte dans la langue courante.
+' Limites : ne modifie pas la sélection des listes ni les données métier ; l'interception doit être détachée à la désactivation ou fermeture et n'est pas installée à l'échelle du bureau.
+
 Private Declare PtrSafe Function QueryPerformanceCounter Lib "kernel32" (ByRef value As Currency) As Long
 Private Declare PtrSafe Function QueryPerformanceFrequency Lib "kernel32" (ByRef value As Currency) As Long
 Private mLayoutMs As Double
@@ -49,6 +57,8 @@ Private mWheelView As Object, mWheelControls As Collection, mWheelObserver As Ob
 Private mWheelBusy As Boolean, mWheelRemainder As Long, mWheelLines As Long, mWheelHandled As Long
 Private mWheelControl As String, mWheelError As String
 #End If
+
+' Rattache la molette aux listes et sélecteurs d'un formulaire actif après avoir détaché l'ancien rattachement. Vérifie la fenêtre MSForms et limite l'interception au fil courant.
 Public Sub PEConsole_WheelAttach(ByVal view As Object, Optional ByVal observer As Object = Nothing)
 #If VBA7 Then
     Dim control As Object, hwnd As LongPtr, className As String, length As Long
@@ -77,6 +87,8 @@ Failed:
 #End If
 End Sub
 
+
+' Retire l'interception Windows et ses références, en respectant l'identité du formulaire si un propriétaire est précisé.
 Public Sub PEConsole_WheelDetach(Optional ByVal view As Object = Nothing)
 #If VBA7 Then
     If Not view Is Nothing Then
@@ -91,6 +103,8 @@ Public Sub PEConsole_WheelDetach(Optional ByVal view As Object = Nothing)
 #End If
 End Sub
 
+
+' Expose l'état de l'interception, le nombre de contrôles suivis, les messages traités et la dernière erreur pour le diagnostic.
 Public Function PEConsole_WheelState() As String
 #If VBA7 Then
     Dim count As Long, message As PE_UI_MESSAGE
@@ -101,6 +115,8 @@ Public Function PEConsole_WheelState() As String
 #End If
 End Function
 
+
+' Déplace la première ligne visible d'une liste dans ses bornes sans changer sa sélection ni l'activité en cours d'édition.
 Public Function PEConsole_ScrollList(ByVal control As Object, ByVal lines As Long) As Boolean
     Dim top As Long, nextTop As Long, count As Long
     count = control.ListCount
@@ -116,11 +132,15 @@ Public Function PEConsole_ScrollList(ByVal control As Object, ByVal lines As Lon
 End Function
 
 #If VBA7 Then
+
+' Extrait la moitié haute signée d'un message Windows pour retrouver un déplacement de molette ou une coordonnée négative.
 Private Function FinanceUI_SignedHighWord(ByVal value As Long) As Long
     FinanceUI_SignedHighWord = (value And &H7FFF0000) \ &H10000
     If (value And &H80000000) <> 0 Then FinanceUI_SignedHighWord = FinanceUI_SignedHighWord - &H8000&
 End Function
 
+
+' Identifie la liste ou le menu déroulant sous la souris et y applique les crans de molette cumulés selon les préférences Windows, puis prévient l'observateur éventuel.
 Private Function PEConsole_WheelRoute(ByRef point As PE_UI_POINT, ByVal delta As Long) As Boolean
     Dim client As PE_UI_POINT, rectangle As PE_UI_RECT, popupRect As PE_UI_RECT
     Dim scaleX As Double, scaleY As Double, X As Double, Y As Double, control As Object, hit As Boolean
@@ -177,6 +197,8 @@ NextControl:
     Next control
 End Function
 
+
+' Intercepte les messages de molette destinés au formulaire, neutralise ceux pris en charge et transmet la chaîne Windows. Une erreur détache l'interception avant de rendre la main.
 Public Function PEConsole_WheelProc(ByVal code As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
     Dim message As PE_UI_MESSAGE, point As PE_UI_POINT, packed As Long, delta As Long
     On Error GoTo Failed
@@ -208,10 +230,14 @@ Failed:
 End Function
 #End If
 
+
+' Applique le fond commun à un formulaire puis harmonise ses contrôles.
 Public Sub PEConsole_Theme(ByVal form As Object)
     form.BackColor = RGB(247, 248, 250)
     ThemeControls form
 End Sub
+
+' Parcourt les contrôles et les cadres imbriqués pour unifier fonds, bordures et tailles minimales de police sans changer leur contenu.
 Private Sub ThemeControls(ByVal parent As Object)
     Dim control As Object
     For Each control In parent.controls
@@ -235,6 +261,8 @@ Private Sub ThemeControls(ByVal parent As Object)
     Next control
 End Sub
 
+
+' Ajoute un fond arrondi au libellé natif de gravité et aligne l'acquittement à côté. Conserve le badge classique si ce mode est demandé ou si la peinture échoue.
 Public Sub PEConsole_Badge(ByVal view As Object)
     Dim badge As MSForms.label, surface As MSForms.Image, failure As String
     Dim acknowledgement As MSForms.CheckBox
@@ -276,6 +304,8 @@ Classic:
     End If
     If Len(failure) > 0 Then PEPresentation_RecordFallback failure
 End Sub
+
+' Retire la surface graphique de gravité ajoutée au formulaire et rend le libellé natif visible.
 Public Sub PEConsole_ClearBadge(ByVal view As Object)
     Dim surface As MSForms.Image
     On Error Resume Next
@@ -287,6 +317,8 @@ Public Sub PEConsole_ClearBadge(ByVal view As Object)
     End If
     On Error GoTo 0
 End Sub
+
+' Mesure le message d'accueil et compacte le formulaire autour du texte et des commandes, avec une hauteur de texte bornée et défilable.
 Public Sub PEWelcome_Compact(ByVal view As Object)
     Dim measure As MSForms.TextBox, text As MSForms.TextBox, name As Variant
     Dim height As Single, top As Single, frameHeight As Single
@@ -315,6 +347,8 @@ Public Sub PEWelcome_Compact(ByVal view As Object)
 End Sub
 
 ' Same wrapped native TextBox measurement as validated 62.2 A, without its B assets or laboratory details panel.
+
+' Mesure les pages pour choisir une largeur et une hauteur de console compatibles avec la fenêtre Excel, puis mémorise le temps de mise en page.
 Public Sub PEMessageLayout_Calculate(ByVal form As Object, ByVal messages As Collection, ByRef outerWidth As Single, ByRef outerHeight As Single)
     Dim measure As MSForms.TextBox, clientWidth As Single, bodyHeight As Single
     Dim maxClientHeight As Single, frameWidth As Single, frameHeight As Single
@@ -346,6 +380,8 @@ Public Sub PEMessageLayout_Calculate(ByVal form As Object, ByVal messages As Col
     form.controls.Remove "peMeasure"
     PEConsole_RecordLayout PEClockMs() - started
 End Sub
+
+' Retient la plus grande hauteur parmi les messages formatés dans la langue courante à la largeur proposée.
 Private Function MeasurePages(ByVal measure As MSForms.TextBox, ByVal messages As Collection, ByVal width As Single) As Single
     Dim item As Variant, text As String
     MeasurePages = 12
@@ -361,18 +397,26 @@ Private Function MeasurePages(ByVal measure As MSForms.TextBox, ByVal messages A
         If height > MeasurePages Then MeasurePages = height
     Next item
 End Function
+
+' Utilise le dimensionnement automatique d'une zone de texte temporaire pour mesurer un message à largeur imposée.
 Private Function MeasureText(ByVal measure As MSForms.TextBox, ByVal text As String, ByVal width As Single) As Single
     With measure
         .AutoSize = False: .width = width: .height = 12: .text = text
         .AutoSize = True: MeasureText = .height: .AutoSize = False
     End With
 End Function
+
+' Mémorise la dernière durée de mise en page mesurée pour son observation ultérieure.
 Public Sub PEConsole_RecordLayout(ByVal value As Double)
     mLayoutMs = value
 End Sub
+
+' Renvoie la dernière durée de mise en page enregistrée, en millisecondes.
 Public Function PEConsole_LayoutMs() As Double
     PEConsole_LayoutMs = mLayoutMs
 End Function
+
+' Lit le compteur haute résolution Windows pour chronométrer les opérations de présentation en millisecondes.
 Public Function PEClockMs() As Double
     Dim counter As Currency, frequency As Currency
     QueryPerformanceCounter counter: QueryPerformanceFrequency frequency

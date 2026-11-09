@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_WBSOnboardingHarness"
 Option Explicit
 
+' Nom et mission : mod_WBSOnboardingHarness expose des vérifications ciblées du guide et des textes d'aide WBS pour un banc de test externe.
+' Responsabilité : rendre les erreurs du guide observables, vérifier son catalogue et provoquer un diagnostic de colonne absente.
+' Entrées : table WBS d'une copie de test et catalogue français et anglais des tutoriels de colonnes.
+' Sorties : chaînes de résultat ou descriptions d'erreur ; installation du guide et renommage temporaire d'une colonne pendant le test négatif.
+' Interactions : WBS_EnsureOnboardingGuide installe les aides ; le schéma identifie les colonnes ; TextCatalogWBS fournit les tutoriels.
+' Limites : uniquement sur copie ; ne valide pas l'apparence à l'écran. Le test négatif tente de rétablir le nom Task Name à la sortie, mais masque les erreurs de cette restauration.
+
+
 '===============================================================================
-' MODULE : mod_WBSOnboardingHarness
 ' DOMAINE / DOMAIN : WBS Proof Harness
 '
 ' FR
@@ -17,6 +24,8 @@ Option Explicit
 ' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : Aucun / None
 '===============================================================================
 
+
+' Appelle explicitement l'installation du guide WBS et convertit toute erreur en chaîne lisible par le banc de test ; PASS signifie ici absence d'erreur remontée.
 Public Function WBSOnboardingHarness_RunAndCapture() As String
     On Error GoTo Failed
     WBS_EnsureOnboardingGuide
@@ -28,6 +37,8 @@ Failed:
         "ERROR|" & CStr(Err.Number) & "|" & Err.Source & "|" & Err.Description
 End Function
 
+
+' Vérifie les trente-sept tutoriels attendus, l'absence voulue de tutoriel pour Cal et l'identité des textes français et anglais entre la source et le catalogue.
 Public Function WBSOnboardingHarness_ValidateTutorialCatalog() As String
 
     Dim sourceMap As Object
@@ -80,12 +91,7 @@ Failed:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Renomme temporairement Task Name et retourne le diagnostic produit par le contrat WBS.
-' EN: Temporarily renames Task Name and returns the diagnostic produced by the WBS contract.
-' FR - Effet de bord : restaure toujours le nom de colonne avant de rendre la main.
-' EN - Side effect: always restores the column name before returning.
-'------------------------------------------------------------------------------
+' Renomme temporairement la colonne de nom de tâche pour capturer l'erreur du guide sur une copie de test. Tente ensuite de rétablir Task Name avant de rendre le diagnostic, sans garantir ce rétablissement si Excel le refuse.
 Public Function WBSOnboardingHarness_CaptureMissingColumnDiagnostic() As String
 
     Dim ws As Worksheet

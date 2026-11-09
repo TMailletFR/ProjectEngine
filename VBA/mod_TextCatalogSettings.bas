@@ -1,6 +1,16 @@
 Attribute VB_Name = "mod_TextCatalogSettings"
 Option Explicit
 
+' Nom et mission : mod_TextCatalogSettings fournit les textes de l'écran des options.
+' Responsabilité : définir les titres, noms de domaines, commandes et valeurs visibles des réglages en français et en anglais.
+' Entrées : aucune valeur courante de réglage ; les textes sont des définitions de catalogue.
+' Sorties : tableau de triplets clé, texte anglais et texte français.
+' Interactions : mod_TextCatalog charge ces définitions pour que les présentateurs des options obtiennent leurs libellés par clé.
+' Limites : ne lit ni ne modifie les préférences persistantes et n'exécute aucune commande de nettoyage ou de réinitialisation.
+
+
+
+' Retourne les libellés bilingues des options, des domaines de langue et des commandes de nettoyage ; les choix FR/EN et ON/OFF sont des textes de catalogue, pas une modification des réglages.
 Public Function TextCatalogSettings_Definitions() As Variant
     TextCatalogSettings_Definitions = Array( _
         Array("SETTINGS.LANGUAGE.TITLE", "Language", "Langue"), _

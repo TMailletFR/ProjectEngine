@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_GanttVisualRegression"
 Option Explicit
 
+' Nom et mission : mod_GanttVisualRegression fournit un outil explicite de comparaison de l'état visuel Excel du Gantt.
+' Responsabilité : relève les propriétés des formes, cellules, dimensions et fusions puis compare leurs signatures enregistrées.
+' Entrées : feuille GANTT ou feuille désignée, fichiers de signatures avant/après et chemins de rapport.
+' Sorties : dictionnaires de propriétés, fichiers TSV, rapports d'écarts et résultats de contrôles du harnais.
+' Interactions : consulte les états du Gantt, de la simulation, du déplacement et des dépendances SVG ; écrit ses preuves dans performance_audit.
+' Limites : ne participe pas au rendu produit ; une signature peut être partielle après erreur et ne remplace pas une inspection du rendu à l'écran. Le test de mutation déplace temporairement une forme et se réserve aux copies de test.
+
+
 '===============================================================================
-' MODULE : mod_GanttVisualRegression
 ' DOMAINE / DOMAIN : Gantt
 '
 ' FR
@@ -28,10 +35,7 @@ Private Const GANTT_VR_MAX_CELL_SCAN_ROWS As Long = 2000
 Private Const GANTT_VR_MAX_CELL_SCAN_COLS As Long = 1000
 Private Const GANTT_VR_TRACE_CAPTURE As Boolean = False
 
-'------------------------------------------------------------------------------
-' FR: Capture l'etat visuel courant du GANTT dans un dictionnaire de signature.
-' EN: Captures the current visual state of GANTT into a signature dictionary.
-'------------------------------------------------------------------------------
+' Réunit les propriétés de la feuille et de ses objets dans une signature comparable. Retourne ce qui a déjà été capturé si une erreur interrompt le relevé.
 Public Function GanttVR_CaptureSignature(Optional ByVal sheetName As String = GANTT_VR_SHEET) As Object
 
     Dim signature As Object
@@ -62,10 +66,7 @@ SafeExit:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Capture le GANTT et sauvegarde la signature dans un fichier TSV.
-' EN: Captures GANTT and saves the signature to a TSV file.
-'------------------------------------------------------------------------------
+' Capture l'état courant du Gantt, l'enregistre dans le fichier choisi ou horodaté et renvoie ce chemin.
 Public Function GanttVR_CaptureToFile(Optional ByVal outputPath As String = "") As String
 
     Dim signature As Object
@@ -84,10 +85,7 @@ Public Function GanttVR_CaptureToFile(Optional ByVal outputPath As String = "") 
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Sauvegarde un dictionnaire de signature sous forme TSV deterministe.
-' EN: Saves a signature dictionary as deterministic TSV.
-'------------------------------------------------------------------------------
+' Écrit les propriétés triées dans un fichier TSV avec un marqueur de version et un échappement des champs.
 Public Sub GanttVR_SaveSignature(ByVal signature As Object, ByVal outputPath As String)
 
     Dim fso As Object
@@ -113,10 +111,7 @@ Public Sub GanttVR_SaveSignature(ByVal signature As Object, ByVal outputPath As 
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Compare deux fichiers de signature et retourne le nombre de differences.
-' EN: Compares two signature files and returns the number of differences.
-'------------------------------------------------------------------------------
+' Charge deux relevés, compte leurs propriétés différentes et écrit éventuellement le rapport détaillé.
 Public Function GanttVR_CompareSignatureFiles( _
     ByVal beforePath As String, _
     ByVal afterPath As String, _
@@ -140,10 +135,7 @@ Public Function GanttVR_CompareSignatureFiles( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Compare deux signatures et sauvegarde un rapport Markdown.
-' EN: Compares two signatures and saves a Markdown report.
-'------------------------------------------------------------------------------
+' Lance la comparaison de deux fichiers et renvoie le chemin du rapport créé.
 Public Function GanttVR_CompareToReport( _
     ByVal beforePath As String, _
     ByVal afterPath As String, _
@@ -163,10 +155,7 @@ Public Function GanttVR_CompareToReport( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Smoke interne: deux captures successives doivent etre identiques.
-' EN: Internal smoke: two consecutive captures must be identical.
-'------------------------------------------------------------------------------
+' Teste la stabilité du harnais en comparant deux captures successives du même Gantt ; ne vérifie pas sa conformité métier.
 Public Function GanttVR_SmokeSelfCompare(Optional ByVal reportPath As String = "") As Boolean
 
     Dim beforePath As String
@@ -191,10 +180,7 @@ Public Function GanttVR_SmokeSelfCompare(Optional ByVal reportPath As String = "
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Smoke interne: verifie qu'une modification volontaire est detectee.
-' EN: Internal smoke: verifies that an intentional modification is detected.
-'------------------------------------------------------------------------------
+' Sur une copie de test, décale une forme importante d'un point, vérifie que la comparaison détecte ce changement puis tente de restaurer sa position.
 Public Function GanttVR_SmokeDetectIntentionalChange(Optional ByVal reportPath As String = "") As Boolean
 
     Dim ws As Worksheet
@@ -246,11 +232,7 @@ SafeExit:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la map Meta Signature a la structure cible fournie par l'appelant.
-' EN: Adds the Meta Signature map to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Ajoute l'identité du classeur, les dimensions générales et les états de vue, de simulation et de surveillance accessibles au moment du relevé.
 Private Sub GanttVR_AddMetaSignature(ByVal signature As Object, ByVal ws As Worksheet)
 
     GanttVR_Add signature, "META|HarnessVersion", GANTT_VR_VERSION
@@ -274,11 +256,7 @@ Private Sub GanttVR_AddMetaSignature(ByVal signature As Object, ByVal ws As Work
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la map Sheet Signature a la structure cible fournie par l'appelant.
-' EN: Adds the Sheet Signature map to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Relève la largeur et le masquage des colonnes, la hauteur et le masquage des lignes ainsi que le gel des volets de la fenêtre active.
 Private Sub GanttVR_AddSheetSignature(ByVal signature As Object, ByVal ws As Worksheet)
 
     Dim lastRow As Long
@@ -312,11 +290,7 @@ Private Sub GanttVR_AddSheetSignature(ByVal signature As Object, ByVal ws As Wor
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la map Shape Signatures a la structure cible fournie par l'appelant.
-' EN: Adds the Shape Signatures map to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Parcourt les formes de la feuille pour ajouter leurs propriétés à la signature.
 Private Sub GanttVR_AddShapeSignatures(ByVal signature As Object, ByVal ws As Worksheet)
 
     Dim shp As Shape
@@ -328,11 +302,7 @@ Private Sub GanttVR_AddShapeSignatures(ByVal signature As Object, ByVal ws As Wo
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Traite la map Debug Trace sans modifier les donnees d'entree.
-' EN: Handles the Debug Trace map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Ajoute une étape horodatée au journal de capture uniquement lorsque la trace détaillée du harnais est activée.
 Private Sub GanttVR_DebugTrace(ByVal messageText As String)
 
     Dim fso As Object
@@ -354,11 +324,7 @@ Private Sub GanttVR_DebugTrace(ByVal messageText As String)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la map Shape Signature a la structure cible fournie par l'appelant.
-' EN: Adds the Shape Signature map to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Décrit une forme par sa géométrie, sa visibilité, son ordre et ses attributs, puis relève son style, son texte pertinent et ses éventuels enfants groupés.
 Private Sub GanttVR_AddShapeSignature(ByVal signature As Object, ByVal shp As Shape)
 
     Dim prefix As String
@@ -389,11 +355,7 @@ Private Sub GanttVR_AddShapeSignature(ByVal signature As Object, ByVal shp As Sh
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la map Fill Signature a la structure cible fournie par l'appelant.
-' EN: Adds the Fill Signature map to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Relève les couleurs, la transparence et le type de remplissage disponibles pour une forme.
 Private Sub GanttVR_AddFillSignature(ByVal signature As Object, ByVal prefix As String, ByVal shp As Shape)
 
     On Error Resume Next
@@ -407,11 +369,7 @@ Private Sub GanttVR_AddFillSignature(ByVal signature As Object, ByVal prefix As 
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la map Line Signature a la structure cible fournie par l'appelant.
-' EN: Adds the Line Signature map to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Capture l'apparence du contour et, pour une ligne, les caractéristiques de ses flèches.
 Private Sub GanttVR_AddLineSignature(ByVal signature As Object, ByVal prefix As String, ByVal shp As Shape)
 
     On Error Resume Next
@@ -434,11 +392,7 @@ Private Sub GanttVR_AddLineSignature(ByVal signature As Object, ByVal prefix As 
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la map Text Signature a la structure cible fournie par l'appelant.
-' EN: Adds the Text Signature map to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Lit le texte d'une forme avec recours à l'ancien objet texte Excel, puis consigne ses marges et sa typographie lorsqu'elle contient du texte.
 Private Sub GanttVR_AddTextSignature(ByVal signature As Object, ByVal prefix As String, ByVal shp As Shape)
 
     Dim txt As String
@@ -467,11 +421,7 @@ Private Sub GanttVR_AddTextSignature(ByVal signature As Object, ByVal prefix As 
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la map Group Signature a la structure cible fournie par l'appelant.
-' EN: Adds the Group Signature map to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Consigne le nombre et les noms des éléments d'un groupe, sans relever récursivement leurs propriétés.
 Private Sub GanttVR_AddGroupSignature(ByVal signature As Object, ByVal prefix As String, ByVal shp As Shape)
 
     Dim i As Long
@@ -488,11 +438,7 @@ Private Sub GanttVR_AddGroupSignature(ByVal signature As Object, ByVal prefix As
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la map Timeline Signature a la structure cible fournie par l'appelant.
-' EN: Adds the Timeline Signature map to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Capture les deux lignes d'en-têtes de la frise et le nombre de colonnes temporelles détectées.
 Private Sub GanttVR_AddTimelineSignature(ByVal signature As Object, ByVal ws As Worksheet)
 
     Dim lastCol As Long
@@ -514,11 +460,7 @@ Private Sub GanttVR_AddTimelineSignature(ByVal signature As Object, ByVal ws As 
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la map Left Pane Signature a la structure cible fournie par l'appelant.
-' EN: Adds the Left Pane Signature map to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Relève les valeurs et formats des dix premières colonnes du Gantt jusqu'à sa dernière ligne détectée.
 Private Sub GanttVR_AddLeftPaneSignature(ByVal signature As Object, ByVal ws As Worksheet)
 
     Dim lastRow As Long
@@ -536,11 +478,7 @@ Private Sub GanttVR_AddLeftPaneSignature(ByVal signature As Object, ByVal ws As 
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la map Merged Cells Signature a la structure cible fournie par l'appelant.
-' EN: Adds the Merged Cells Signature map to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Recherche les fusions dans les en-têtes et le volet gauche, avec des bornes de parcours et sans compter deux fois une même zone.
 Private Sub GanttVR_AddMergedCellsSignature(ByVal signature As Object, ByVal ws As Worksheet)
 
     Dim seen As Object
@@ -561,11 +499,7 @@ Private Sub GanttVR_AddMergedCellsSignature(ByVal signature As Object, ByVal ws 
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la map Merged Cells In Range a la structure cible fournie par l'appelant.
-' EN: Adds the Merged Cells In Range map to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Ajoute chaque zone fusionnée rencontrée dans une plage si elle n'a pas déjà été relevée.
 Private Sub GanttVR_AddMergedCellsInRange(ByVal signature As Object, ByVal seen As Object, ByVal scanRange As Range)
 
     Dim cell As Range
@@ -583,11 +517,7 @@ Private Sub GanttVR_AddMergedCellsInRange(ByVal signature As Object, ByVal seen 
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la map Cell Signature a la structure cible fournie par l'appelant.
-' EN: Adds the Cell Signature map to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Enregistre la valeur, le format, les couleurs, les alignements, la fusion et le verrouillage d'une cellule pour la comparaison.
 Private Sub GanttVR_AddCellSignature(ByVal signature As Object, ByVal cell As Range, ByVal keyPrefix As String)
 
     On Error Resume Next
@@ -612,11 +542,7 @@ Private Sub GanttVR_AddCellSignature(ByVal signature As Object, ByVal cell As Ra
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Charge la map Signature depuis sa source proprietaire sans appliquer de politique aval.
-' EN: Loads the Signature map from its owning source without applying downstream policy.
-'------------------------------------------------------------------------------
-
+' Reconstruit une signature à partir des lignes TSV ; un fichier absent donne un dictionnaire vide.
 Private Function GanttVR_LoadSignature(ByVal inputPath As String) As Object
 
     Dim fso As Object
@@ -649,11 +575,7 @@ Private Function GanttVR_LoadSignature(ByVal inputPath As String) As Object
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si la valeur Capture Shape Text satisfait la condition attendue, sans modifier les donnees source.
-' EN: Returns whether the Capture Shape Text value satisfies the expected condition without mutating source data.
-'------------------------------------------------------------------------------
-
+' Écarte le texte des dépendances, contraintes et ligne du jour, dont l'observation repose sur les propriétés graphiques.
 Private Function GanttVR_ShouldCaptureShapeText(ByVal shapeName As String) As Boolean
 
     Select Case GanttVR_ShapeFamily(shapeName)
@@ -665,11 +587,7 @@ Private Function GanttVR_ShouldCaptureShapeText(ByVal shapeName As String) As Bo
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit la map Comparison Report a partir des donnees fournies par l'appelant.
-' EN: Builds the Comparison Report map from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Classe les propriétés en identiques, ajoutées, supprimées ou modifiées et compose le rapport, en limitant les détails par catégorie.
 Private Function GanttVR_BuildComparisonReport( _
     ByVal beforeSig As Object, _
     ByVal afterSig As Object, _
@@ -750,11 +668,7 @@ NextComparisonKey:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si la valeur Ignore Comparison Key satisfait la condition attendue, sans modifier les donnees source.
-' EN: Returns whether the Ignore Comparison Key value satisfies the expected condition without mutating source data.
-'------------------------------------------------------------------------------
-
+' Exclut le nom du classeur pour permettre de comparer des copies portant des noms différents.
 Private Function GanttVR_ShouldIgnoreComparisonKey(ByVal keyText As String) As Boolean
 
     Select Case keyText
@@ -764,11 +678,7 @@ Private Function GanttVR_ShouldIgnoreComparisonKey(ByVal keyText As String) As B
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Diff Block sans modifier les donnees d'entree.
-' EN: Returns the Diff Block value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Présente un écart avec l'objet concerné, la propriété et les valeurs avant/après dans un bloc Markdown.
 Private Function GanttVR_DiffBlock(ByVal statusText As String, ByVal keyText As String, ByVal beforeValue As String, ByVal afterValue As String) As String
 
     Dim block As String
@@ -788,11 +698,7 @@ Private Function GanttVR_DiffBlock(ByVal statusText As String, ByVal keyText As 
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Entity From Key sans modifier les donnees d'entree.
-' EN: Returns the Entity From Key value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Tire d'une clé de signature le nom d'objet ou de zone à afficher dans le rapport.
 Private Function GanttVR_EntityFromKey(ByVal keyText As String) As String
 
     Dim parts As Variant
@@ -812,11 +718,7 @@ Private Function GanttVR_EntityFromKey(ByVal keyText As String) As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Property From Key sans modifier les donnees d'entree.
-' EN: Returns the Property From Key value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Isole le dernier segment d'une clé pour identifier la propriété comparée.
 Private Function GanttVR_PropertyFromKey(ByVal keyText As String) As String
 
     Dim pos As Long
@@ -830,11 +732,7 @@ Private Function GanttVR_PropertyFromKey(ByVal keyText As String) As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Values Equivalent sans modifier les donnees d'entree.
-' EN: Returns the Values Equivalent value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Compare exactement les textes et applique une tolérance numérique aux propriétés graphiques désignées.
 Private Function GanttVR_ValuesEquivalent(ByVal keyText As String, ByVal beforeValue As String, ByVal afterValue As String) As Boolean
 
     If beforeValue = afterValue Then
@@ -853,11 +751,7 @@ Private Function GanttVR_ValuesEquivalent(ByVal keyText As String, ByVal beforeV
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si la valeur Geometry Key satisfait la condition attendue, sans modifier les donnees source.
-' EN: Returns whether the Geometry Key value satisfies the expected condition without mutating source data.
-'------------------------------------------------------------------------------
-
+' Reconnaît les propriétés de position, dimension, trait, transparence et taille de police qui acceptent la tolérance du harnais.
 Private Function GanttVR_IsGeometryKey(ByVal keyText As String) As Boolean
 
     Dim propName As String
@@ -871,22 +765,14 @@ Private Function GanttVR_IsGeometryKey(ByVal keyText As String) As Boolean
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la map Add a la structure cible fournie par l'appelant.
-' EN: Adds the Add map to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Inscrit la valeur d'une propriété dans la signature, en remplaçant sa valeur précédente si la clé existe.
 Private Sub GanttVR_Add(ByVal signature As Object, ByVal keyText As String, ByVal valueText As String)
 
     signature(keyText) = valueText
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la reference Cell Text sans modifier les donnees d'entree.
-' EN: Returns the Cell Text reference without mutating input data.
-'------------------------------------------------------------------------------
-
+' Convertit la valeur brute d'une cellule en texte de comparaison et distingue une cellule vide d'une erreur Excel.
 Private Function GanttVR_CellText(ByVal cell As Range) As String
 
     On Error Resume Next
@@ -901,11 +787,7 @@ Private Function GanttVR_CellText(ByVal cell As Range) As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Shape Family sans modifier les donnees d'entree.
-' EN: Returns the Shape Family value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Classe les noms de formes en tâches, jalons, synthèses, dépendances, contraintes ou commandes pour guider le relevé.
 Private Function GanttVR_ShapeFamily(ByVal shapeName As String) As String
 
     If shapeName = "TODAY_LINE" Then
@@ -930,11 +812,7 @@ Private Function GanttVR_ShapeFamily(ByVal shapeName As String) As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si la valeur Important Shape Name satisfait la condition attendue, sans modifier les donnees source.
-' EN: Returns whether the Important Shape Name value satisfies the expected condition without mutating source data.
-'------------------------------------------------------------------------------
-
+' Sélectionne les familles graphiques du planning admises pour le test de déplacement volontaire.
 Private Function GanttVR_IsImportantShapeName(ByVal shapeName As String) As Boolean
 
     Select Case True
@@ -956,11 +834,7 @@ Private Function GanttVR_IsImportantShapeName(ByVal shapeName As String) As Bool
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la reference Last Timeline Col sans modifier les donnees d'entree.
-' EN: Returns the Last Timeline Col reference without mutating input data.
-'------------------------------------------------------------------------------
-
+' Retient la plus à droite des dernières cellules renseignées dans les deux lignes de la frise.
 Private Function GanttVR_LastTimelineCol(ByVal ws As Worksheet) As Long
 
     Dim c1 As Long
@@ -977,11 +851,7 @@ Private Function GanttVR_LastTimelineCol(ByVal ws As Worksheet) As Long
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la reference Last Gantt Row sans modifier les donnees d'entree.
-' EN: Returns the Last Gantt Row reference without mutating input data.
-'------------------------------------------------------------------------------
-
+' Détermine la limite des lignes Gantt depuis la première colonne, avec recours à la zone utilisée si aucune tâche n'y est détectée.
 Private Function GanttVR_LastGanttRow(ByVal ws As Worksheet) As Long
 
     Dim lastRow As Long
@@ -994,11 +864,7 @@ Private Function GanttVR_LastGanttRow(ByVal ws As Worksheet) As Long
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la reference Last Used Row sans modifier les donnees d'entree.
-' EN: Returns the Last Used Row reference without mutating input data.
-'------------------------------------------------------------------------------
-
+' Recherche la dernière ligne contenant une valeur ou formule et retourne au moins la ligne 1.
 Private Function GanttVR_LastUsedRow(ByVal ws As Worksheet) As Long
 
     On Error Resume Next
@@ -1008,11 +874,7 @@ Private Function GanttVR_LastUsedRow(ByVal ws As Worksheet) As Long
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la reference Last Used Col sans modifier les donnees d'entree.
-' EN: Returns the Last Used Col reference without mutating input data.
-'------------------------------------------------------------------------------
-
+' Recherche la dernière colonne contenant une valeur ou formule et retourne au moins la colonne 1.
 Private Function GanttVR_LastUsedCol(ByVal ws As Worksheet) As Long
 
     On Error Resume Next
@@ -1022,11 +884,7 @@ Private Function GanttVR_LastUsedCol(ByVal ws As Worksheet) As Long
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Default Signature Path sans modifier les donnees d'entree.
-' EN: Returns the Default Signature Path value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Construit un chemin horodaté dans le dossier de preuves de régression visuelle du classeur.
 Private Function GanttVR_DefaultSignaturePath(ByVal prefixText As String, Optional ByVal extensionText As String = ".tsv") As String
 
     Dim folderPath As String
@@ -1037,11 +895,7 @@ Private Function GanttVR_DefaultSignaturePath(ByVal prefixText As String, Option
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Cree ou remet en conformite la map Folder de maniere idempotente.
-' EN: Creates or restores the Folder map to a compliant state idempotently.
-'------------------------------------------------------------------------------
-
+' Crée le dossier de sortie manquant et ses parents avant l'écriture des preuves.
 Private Sub GanttVR_EnsureFolder(ByVal folderPath As String)
 
     Dim fso As Object
@@ -1061,11 +915,7 @@ Private Sub GanttVR_EnsureFolder(ByVal folderPath As String)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ecrit ou synchronise Write Text File dans le stockage possede par le domaine.
-' EN: Writes or synchronizes Write Text File in the store owned by the domain.
-'------------------------------------------------------------------------------
-
+' Écrit le rapport fourni dans un fichier texte en créant au préalable son dossier parent.
 Private Sub GanttVR_WriteTextFile(ByVal filePath As String, ByVal textValue As String)
 
     Dim fso As Object
@@ -1080,11 +930,7 @@ Private Sub GanttVR_WriteTextFile(ByVal filePath As String, ByVal textValue As S
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Trie la collection Sorted Keys en place selon l'ordre deterministic attendu par le consommateur.
-' EN: Sorts the Sorted Keys collection in place using the deterministic order expected by the consumer.
-'------------------------------------------------------------------------------
-
+' Renvoie les clés d'un dictionnaire dans l'ordre textuel pour stabiliser les fichiers et rapports.
 Private Function GanttVR_SortedKeys(ByVal d As Object) As Object
 
     Dim keys As Collection
@@ -1119,11 +965,7 @@ Private Function GanttVR_SortedKeys(ByVal d As Object) As Object
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Trie la valeur Quick Sort Strings en place selon l'ordre deterministic attendu par le consommateur.
-' EN: Sorts the Quick Sort Strings value in place using the deterministic order expected by the consumer.
-'------------------------------------------------------------------------------
-
+' Trie en mémoire les chaînes de clés utilisées par les signatures, sans solliciter de tri sur une feuille.
 Private Sub GanttVR_QuickSortStrings(ByRef values() As String, ByVal firstIndex As Long, ByVal lastIndex As Long)
 
     Dim lowIndex As Long
@@ -1156,11 +998,7 @@ Private Sub GanttVR_QuickSortStrings(ByRef values() As String, ByVal firstIndex 
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Union Sorted Keys sans modifier les donnees d'entree.
-' EN: Returns the Union Sorted Keys map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Réunit sans doublon les clés des deux signatures puis les trie pour comparer aussi les ajouts et suppressions.
 Private Function GanttVR_UnionSortedKeys(ByVal a As Object, ByVal b As Object) As Object
 
     Dim tmp As Object
@@ -1184,11 +1022,7 @@ Private Function GanttVR_UnionSortedKeys(ByVal a As Object, ByVal b As Object) A
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Encode Field sans modifier les donnees d'entree.
-' EN: Returns the Encode Field value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Échappe les barres obliques inverses, tabulations et sauts de ligne afin qu'une propriété tienne dans un champ TSV.
 Private Function GanttVR_EncodeField(ByVal valueText As String) As String
 
     valueText = Replace(valueText, "\", "\\")
@@ -1200,11 +1034,7 @@ Private Function GanttVR_EncodeField(ByVal valueText As String) As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Decode Field sans modifier les donnees d'entree.
-' EN: Returns the Decode Field value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Restitue les caractères échappés lors de la lecture d'un champ de signature.
 Private Function GanttVR_DecodeField(ByVal valueText As String) As String
 
     Dim result As String
@@ -1242,11 +1072,7 @@ Private Function GanttVR_DecodeField(ByVal valueText As String) As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Normalise ou formate Normalize Key Part selon le contrat canonique du composant.
-' EN: Normalizes or formats Normalize Key Part according to the component contract.
-'------------------------------------------------------------------------------
-
+' Neutralise les séparateurs et retours à la ligne d'un nom d'objet pour l'intégrer à une clé de signature.
 Private Function GanttVR_NormalizeKeyPart(ByVal valueText As String) As String
 
     valueText = Replace(valueText, "|", "_")
@@ -1257,33 +1083,21 @@ Private Function GanttVR_NormalizeKeyPart(ByVal valueText As String) As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Normalise ou formate Format Double selon le contrat canonique du composant.
-' EN: Normalizes or formats Format Double according to the component contract.
-'------------------------------------------------------------------------------
-
+' Écrit les mesures avec quatre décimales et un point décimal pour stabiliser leur représentation.
 Private Function GanttVR_FormatDouble(ByVal value As Double) As String
 
     GanttVR_FormatDouble = Replace(Format$(value, "0.0000"), ",", ".")
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Pad Long sans modifier les donnees d'entree.
-' EN: Returns the Pad Long value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Présente un indice sur six chiffres pour que le tri textuel conserve l'ordre des lignes et colonnes usuelles.
 Private Function GanttVR_PadLong(ByVal value As Long) As String
 
     GanttVR_PadLong = Right$("000000" & CStr(value), 6)
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Safe String Property sans modifier les donnees d'entree.
-' EN: Returns the Safe String Property map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Lit une propriété textuelle par son nom et laisse un champ vide si Excel refuse cet accès.
 Private Function GanttVR_SafeStringProperty(ByVal obj As Object, ByVal propertyName As String) As String
 
     On Error GoTo SafeExit
@@ -1295,11 +1109,7 @@ SafeExit:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Safe Long Property sans modifier les donnees d'entree.
-' EN: Returns the Safe Long Property map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Relève une propriété entière sous forme de texte, sans arrêter la capture si elle n'est pas accessible.
 Private Function GanttVR_SafeLongProperty(ByVal obj As Object, ByVal propertyName As String) As String
 
     On Error GoTo SafeExit
@@ -1311,11 +1121,7 @@ SafeExit:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la map Safe Bool Property sans modifier les donnees d'entree.
-' EN: Returns the Safe Bool Property map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Convertit une propriété booléenne en champ de signature, ou laisse ce champ vide en cas d'erreur.
 Private Function GanttVR_SafeBoolProperty(ByVal obj As Object, ByVal propertyName As String) As String
 
     On Error GoTo SafeExit
@@ -1327,11 +1133,7 @@ SafeExit:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Marque la valeur Markdown Inline dans la structure cible sans recalculer la condition source.
-' EN: Marks the Markdown Inline value in the target structure without recalculating the source condition.
-'------------------------------------------------------------------------------
-
+' Nettoie et raccourcit une valeur pour qu'elle reste lisible dans les détails Markdown du rapport.
 Private Function GanttVR_MarkdownInline(ByVal valueText As String) As String
 
     valueText = Replace(valueText, "`", "'")

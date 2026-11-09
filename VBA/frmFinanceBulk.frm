@@ -14,6 +14,14 @@ Attribute VB_Creatable = False
 Attribute VB_PredeclaredId = True
 Attribute VB_Exposed = False
 Option Explicit
+
+' Nom et mission : frmFinanceBulk propose une grille de préparation de dépenses par saisie ou collage de quatre colonnes.
+' Responsabilité : il possède le brouillon de grille, l'édition des cellules, la navigation clavier et le résultat accepté ou annulé.
+' Entrées : activités financières proposées par l'appelant, saisies WBS, date, montant et commentaire, texte du presse-papiers.
+' Sorties : collection ResultRows validée et indicateur Accepted ; aucune dépense n'est directement enregistrée par le formulaire.
+' Interactions : Finance valide les dépenses et les dates futures, FinanceUI crée les contrôles et le service de console gère les boutons et la molette.
+' Limites : ce formulaire n'est pas le chemin actuellement choisi par la commande native de dépenses ; l'enregistrement reste à la charge de l'appelant.
+
 Public Accepted As Boolean
 Public ResultRows As Collection
 Private mRows As Collection, mData() As Variant, mCount As Long, mRow As Long, mColumn As Long, mClickX As Single, mChanging As Boolean
@@ -29,6 +37,8 @@ Attribute mDefault.VB_VarHelpID = -1
 Private WithEvents mCancel As MSForms.CommandButton
 Attribute mCancel.VB_VarHelpID = -1
 
+
+' Construit une grille vide avec sélecteur d'activités, éditeurs superposés et boutons, puis prépare la collection de résultats sans enregistrer de dépense.
 Public Sub Prepare(ByVal rows As Collection)
     Dim row As PEFinanceRow, options() As Variant, i As Long
     Accepted = False: Set ResultRows = New Collection: Set mRows = rows
@@ -61,10 +71,14 @@ Public Sub Prepare(ByVal rows As Collection)
     RefreshGrid
 End Sub
 
+
+' Expose le nombre de lignes du brouillon, y compris la ligne vide disponible pour poursuivre la saisie.
 Public Property Get rowCount() As Long
     rowCount = mCount
 End Property
 
+
+' Remet le contenu interne de la grille sous forme de lignes à quatre colonnes pour l'affichage et la validation groupée.
 Public Function GridData() As Variant
     Dim result() As Variant, r As Long, c As Long
     ReDim result(0 To mCount - 1, 0 To 3)
@@ -74,6 +88,8 @@ Public Function GridData() As Variant
     GridData = result
 End Function
 
+
+' Recharge la liste affichée depuis le brouillon en préservant la sélection et le défilement, sans déclencher l'édition pendant cette mise à jour.
 Private Sub RefreshGrid()
     Dim top As Long, wasChanging As Boolean
     wasChanging = mChanging: mChanging = True
@@ -84,6 +100,8 @@ Private Sub RefreshGrid()
     mChanging = wasChanging
 End Sub
 
+
+' Enregistre la valeur d'une cellule du brouillon et ajoute une nouvelle ligne vide dès que la dernière ligne commence à être remplie.
 Public Sub SetCell(ByVal row As Long, ByVal column As Long, ByVal value As String)
     Dim c As Long, nonempty As Boolean
     If row < 0 Or row >= mCount Or column < 0 Or column > 3 Then Err.Raise 5, "Finance", "Grid cell out of bounds"
@@ -99,6 +117,8 @@ Public Sub SetCell(ByVal row As Long, ByVal column As Long, ByVal value As Strin
     End If
 End Sub
 
+
+' Insère un texte tabulé depuis la ligne courante, ignore son en-tête reconnu et agrandit la grille pour conserver une ligne de saisie supplémentaire.
 Public Sub PasteText(ByVal text As String)
     Dim data As Variant, first As Long, last As Long, required As Long, r As Long, c As Long, target As Long
     data = FinanceUI_ParseGridText(text)
@@ -117,16 +137,22 @@ Public Sub PasteText(ByVal text As String)
     RefreshGrid
 End Sub
 
+
+' Lit le texte du presse-papiers et le transmet au traitement commun du collage dans la grille.
 Private Sub PasteClipboard()
     Dim clipboard As New MSForms.DataObject
     clipboard.GetFromClipboard
     PasteText clipboard.GetText(1)
 End Sub
 
+
+' Masque les deux éditeurs superposés afin de revenir à la grille sans zone d'édition flottante.
 Private Sub HideEditors()
     mEditor.visible = False: mWBS.visible = False
 End Sub
 
+
+' Positionne l'éditeur sur la cellule choisie et utilise le sélecteur d'activités pour la WBS ou un champ texte pour les autres colonnes.
 Private Sub OpenCell()
     Dim left As Single, top As Single, width As Single, i As Long
     If mRow < 0 Or mRow >= mCount Then Exit Sub
@@ -147,9 +173,13 @@ Private Sub OpenCell()
     mChanging = False
 End Sub
 
+
+' Mémorise la position horizontale du clic pour identifier ensuite la colonne que l'utilisateur souhaite modifier.
 Private Sub mGrid_MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
     mClickX = X
 End Sub
+
+' Détermine la ligne et la colonne visées par le clic puis ouvre leur éditeur, sauf pendant un rechargement interne de la grille.
 Private Sub mGrid_Click()
     If mChanging Then Exit Sub
     If mGrid.ListIndex < 0 Then Exit Sub
@@ -162,9 +192,13 @@ Private Sub mGrid_Click()
     End Select
     OpenCell
 End Sub
+
+' Reporte immédiatement la saisie du champ texte dans la cellule de brouillon en cours, hors modifications internes du formulaire.
 Private Sub mEditor_Change()
     If Not mChanging Then SetCell mRow, mColumn, mEditor.text
 End Sub
+
+' Reporte dans la grille l'activité choisie ou le texte WBS librement saisi, sans traiter les changements provoqués par l'initialisation.
 Private Sub mWBS_Change()
     If mChanging Then Exit Sub
     If mWBS.ListIndex >= 0 Then
@@ -174,6 +208,8 @@ Private Sub mWBS_Change()
     End If
 End Sub
 
+
+' Gère le collage tabulé et les déplacements entre cellules par Tabulation ou Entrée ; Échap referme l'éditeur sans confirmer le formulaire.
 Private Sub EditKey(ByRef KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
     Dim clipboard As MSForms.DataObject, text As String
     If KeyCode = 86 And (Shift And 2) <> 0 Then
@@ -199,18 +235,24 @@ Private Sub EditKey(ByRef KeyCode As MSForms.ReturnInteger, ByVal Shift As Integ
         KeyCode = 0: HideEditors: mGrid.SetFocus
     End If
 End Sub
+
+' Transmet les touches de l'éditeur texte à la navigation commune et présente les erreurs via FinanceUI.
 Private Sub mEditor_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
     On Error GoTo Failed
     EditKey KeyCode, Shift
     Exit Sub
 Failed: FinanceUI_Error
 End Sub
+
+' Applique au sélecteur WBS les mêmes commandes de clavier et de collage qu'aux autres cellules.
 Private Sub mWBS_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
     On Error GoTo Failed
     EditKey KeyCode, Shift
     Exit Sub
 Failed: FinanceUI_Error
 End Sub
+
+' Permet de coller depuis la grille ou d'ouvrir la cellule courante avec Entrée ou F2, en présentant les erreurs de saisie.
 Private Sub mGrid_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)
     On Error GoTo Failed
     If KeyCode = 86 And (Shift And 2) <> 0 Then
@@ -222,6 +264,8 @@ Private Sub mGrid_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As
 Failed: FinanceUI_Error
 End Sub
 
+
+' Traite les boutons de collage, annulation et confirmation ; la confirmation valide les lignes et les dates futures avant de rendre un résultat accepté.
 Public Sub PEInvoke(ByVal name As String)
     On Error GoTo Failed
     Select Case name
@@ -237,18 +281,28 @@ Public Sub PEInvoke(ByVal name As String)
     Exit Sub
 Failed: FinanceUI_Error
 End Sub
+
+' Confie le bouton de confirmation par défaut au gestionnaire commun des commandes du formulaire.
 Private Sub mDefault_Click()
     mPE.InvokeDefault
 End Sub
+
+' Confie le bouton d'annulation au gestionnaire commun pour emprunter le même traitement que les autres commandes.
 Private Sub mCancel_Click()
     mPE.InvokeCancel
 End Sub
+
+' Transmet le bouton survolé au gestionnaire de présentation afin de mettre à jour son état visuel.
 Public Sub PEHover(ByVal name As String)
     If Not mPE Is Nothing Then mPE.Hover name
 End Sub
+
+' Retire l'effet de survol des boutons lorsque le pointeur revient sur le fond du formulaire.
 Private Sub UserForm_MouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
     PEHover ""
 End Sub
+
+' Détache la molette à la fermeture ; la croix masque le formulaire, tandis qu'un déchargement libère aussi les liaisons de boutons.
 Private Sub UserForm_QueryClose(Cancel As Integer, CloseMode As Integer)
     PEConsole_WheelDetach Me
     If CloseMode = 0 Then Cancel = True: Me.Hide
@@ -257,15 +311,23 @@ Private Sub UserForm_QueryClose(Cancel As Integer, CloseMode As Integer)
         Set mPE = Nothing
     End If
 End Sub
+
+' Rattache la molette à ce formulaire lorsque celui-ci devient actif.
 Private Sub UserForm_Activate()
     PEConsole_WheelAttach Me, Me
 End Sub
+
+' Masque les éditeurs après défilement de la grille pour éviter qu'ils restent superposés à une autre ligne.
 Public Sub PEListScrolled(ByVal name As String)
     If name = "grid" Then HideEditors
 End Sub
+
+' Détache la prise en charge de la molette lorsque le formulaire perd l'activité.
 Private Sub UserForm_Deactivate()
     PEConsole_WheelDetach Me
 End Sub
+
+' Libère la référence de présentation et détache la molette lors de la destruction du formulaire.
 Private Sub UserForm_Terminate()
     PEConsole_WheelDetach Me
     Set mPE = Nothing

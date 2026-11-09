@@ -1,31 +1,15 @@
 Attribute VB_Name = "mod_CoreBridgeAnalytics"
 Option Explicit
 
-'===============================================================================
-' MODULE : mod_CoreBridgeAnalytics
-' DOMAINE / DOMAIN : Core Bridge
-'
-' FR
-' Calcule et route les deadlines, warnings parent/task type et analytics de reseau du Bridge.
-' Ne doit pas contourner les contrats publics des autres domaines.
-'
-' EN
-' Computes and routes deadlines, parent/task-type warnings and Bridge network analytics.
-' Must not bypass public contracts owned by other domains.
-'
-' CONTRATS / CONTRACTS : CalcBridge_ComputeDeadlineAnalytics, CalcBridge_ShowParentDateWarnings, CalcBridge_AppendTaskTypeWarnings, CalcBridge_RunAnalyticsAndPush, CalcBridge_AddAnalyticsTopologyWarning
-' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : Aucun / None
-'===============================================================================
+' Nom et mission : mod_CoreBridgeAnalytics coordonne les analyses du planning et prépare leurs avertissements métier.
+' Responsabilité : organiser les calculs de marges et chemins courants ou REX, calculer l'écart à la date limite et signaler les saisies ignorées selon le type de tâche.
+' Entrées : données WBS et CALC, liens développés, réseau compilé éventuellement réutilisable et collection de messages du workflow.
+' Sorties : colonnes analytiques CALC, projection analytique par ID en mémoire, événements persistés et avertissements regroupés.
+' Interactions : le réseau compilé fournit les vues de dépendances ; mod_CalcEngine calcule les marges et chemins ; le journal conserve les alertes identifiées et la console les présente.
+' Limites : ne calcule pas les dates nominales et ne dessine pas le Gantt ; malgré son nom, CalcBridge_RunAnalyticsAndPush n'effectue pas elle-même le renvoi des analyses vers WBS.
 
 
-
-'------------------------------------------------------------------------------
-' FR: Traite la collection Compute Deadline Analytics sans modifier les donnees d'entree.
-' EN: Handles the Compute Deadline Analytics collection without mutating input data.
-' FR - Effet de bord : ecrit dans une table Excel detenue par le workflow.
-' EN - Side effect: writes to an Excel table owned by the workflow.
-'------------------------------------------------------------------------------
-
+' Calcule l'écart calendaire entre date limite et fin calculée, l'écrit dans CALC et journalise les dépassements par identité de tâche. Regroupe leurs avertissements acquittables avec les reçus déjà persistés.
 Public Sub CalcBridge_ComputeDeadlineAnalytics( _
     ByVal tblCalc As ListObject, _
     ByVal mapCalc As Object, _
@@ -146,11 +130,7 @@ Failed:
     Err.Raise Err.Number, "CalcBridge_ComputeDeadlineAnalytics", Err.Description
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Projette la collection Parent Date Warnings vers l'interface autorisee par la politique runtime.
-' EN: Projects the Parent Date Warnings collection to the UI allowed by runtime policy.
-'------------------------------------------------------------------------------
-
+' Repère les dates ou durées saisies sur des synthèses qui seront pilotées par leurs enfants, journalise ces avertissements et les regroupe pour la console.
 Public Sub CalcBridge_ShowParentDateWarnings( _
     ByVal tblCalc As ListObject, _
     ByVal mapCalc As Object, _
@@ -282,12 +262,7 @@ Failed:
     Err.Raise Err.Number, "CalcBridge_ShowParentDateWarnings", Err.Description
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Indique si la valeur Progress Strictly Between Zero And One satisfait la condition attendue, sans modifier les donnees source.
-' EN: Returns whether the Progress Strictly Between Zero And One value satisfies the expected condition without mutating source data.
-'------------------------------------------------------------------------------
-
+' Normalise une saisie de pourcentage et reconnaît les avancements strictement intermédiaires, avec tolérance aux bornes, pour signaler les jalons partiellement avancés.
 Private Function CalcBridge_IsProgressStrictlyBetweenZeroAndOne(ByVal v As Variant) As Boolean
 
     Dim p As Variant
@@ -302,12 +277,7 @@ Private Function CalcBridge_IsProgressStrictlyBetweenZeroAndOne(ByVal v As Varia
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Ajoute la collection Task Type Warnings a la structure cible fournie par l'appelant.
-' EN: Adds the Task Type Warnings collection to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Ajoute les avertissements sur les calendriers ignorés, les données de référence et avancements LOE, ainsi que les durées ou avancements inadaptés aux jalons, en rapprochant WBS et CALC par ID.
 Public Sub CalcBridge_AppendTaskTypeWarnings( _
     ByVal warningMessages As Collection, _
     ByVal tblWBS As ListObject, _
@@ -441,12 +411,7 @@ NextRow:
 SafeExit:
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Retourne la map Row Has Duration Greater Than One sans modifier les donnees d'entree.
-' EN: Returns the Row Has Duration Greater Than One map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Recherche une durée supérieure à un dans les durées disponibles ou les couples de dates pour détecter un jalon étalé sur plusieurs jours.
 Private Function CalcBridge_RowHasDurationGreaterThanOne( _
     ByRef dataArr As Variant, _
     ByVal mapCalc As Object, _
@@ -501,12 +466,7 @@ Private Function CalcBridge_RowHasDurationGreaterThanOne( _
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Retourne la map Pair Duration Greater Than One sans modifier les donnees d'entree.
-' EN: Returns the Pair Duration Greater Than One map without mutating input data.
-'------------------------------------------------------------------------------
-
+' Vérifie qu'un couple de dates présent couvre plus d'un jour calendaire inclusif, sans appliquer ici de calendrier ouvré.
 Private Function CalcBridge_PairDurationGreaterThanOne( _
     ByRef dataArr As Variant, _
     ByVal mapCalc As Object, _
@@ -531,13 +491,7 @@ Private Function CalcBridge_PairDurationGreaterThanOne( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Orchestre Run Analytics And Push en preservant l'ordre contractuel des etapes du domaine.
-' EN: Orchestrates Run Analytics And Push while preserving the domain's contractual step order.
-'------------------------------------------------------------------------------
-
-' FR: Calcule en memoire les floats et chemins du dataset fourni, sans ecriture CALC/WBS.
-' EN: Computes floats and paths in memory for the supplied dataset without CALC/WBS writes.
+' Exécute les analyses courantes en mémoire sur les vues sémantiques du réseau compilé et renvoie marges, criticité et chemin le plus long par ID. N'écrit pas les tables Excel et ne renvoie rien d'exploitable si l'ordre du réseau est incomplet.
 Public Function CalcBridge_BuildAnalyticsSnapshotById( _
     ByRef dataArr As Variant, _
     ByVal mapCalc As Object, _
@@ -614,6 +568,8 @@ SafeExit:
 End Function
 
 '------------------------------------------------------------------------------
+
+' Orchestre les analyses courantes et REX avec les moteurs communs, et écrit leurs résultats dans CALC. Si la référence ne peut être reconstruite, efface toutes les sorties REX anciennes et avertit l'appelant ; le renvoi WBS est une étape distincte.
 Public Sub CalcBridge_RunAnalyticsAndPush( _
     ByVal tblCalc As ListObject, _
     ByVal mapCalc As Object, _
@@ -783,10 +739,7 @@ ErrHandler:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Construit une map finish par ID pour l'etat temporel fourni, avec projection par composante compilee si disponible.
-' EN: Builds a finish-by-ID map for the supplied temporal state, using compiled component projection when available.
-'------------------------------------------------------------------------------
+' Extrait les fins d'une colonne pour les tâches valides, éventuellement hors tâches terminées ; avec un réseau compilé, transforme ces dates en fins de composantes partagées.
 Private Function CalcBridge_BuildFinishByIdFromColumn( _
     ByRef dataArr As Variant, _
     ByVal mapCalc As Object, _
@@ -828,10 +781,8 @@ SafeExit:
     End If
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Indique si la ligne CALC porte un Actual Finish exploitable.
-' EN: Returns whether the CALC row has a usable Actual Finish.
-'------------------------------------------------------------------------------
+
+' Reconnaît la présence d'une fin réelle dans une ligne de données pour les analyses qui doivent exclure les tâches achevées.
 Private Function CalcBridge_IsActualFinishedInCalcArray( _
     ByRef dataArr As Variant, _
     ByVal rowIndex As Long, _
@@ -843,11 +794,8 @@ Private Function CalcBridge_IsActualFinishedInCalcArray( _
     CalcBridge_IsActualFinishedInCalcArray = HasValue(GetCellValue(dataArr(rowIndex, mapCalc("Actual Finish"))))
 
 End Function
-'------------------------------------------------------------------------------
-' FR: Construit la collection Leaf IDs a partir des donnees fournies par l'appelant.
-' EN: Builds the Leaf IDs collection from data supplied by the caller.
-'------------------------------------------------------------------------------
 
+' Sélectionne les tâches non synthèses en excluant les LOE avant les analyses de criticité, de marges et de référence REX.
 Private Function CalcBridge_BuildLeafIds( _
     ByVal rowById As Object, _
     ByVal parentIds As Object, _
@@ -888,11 +836,7 @@ NextKey:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit la map Empty Collections a partir des donnees fournies par l'appelant.
-' EN: Builds the Empty Collections map from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Prépare pour chaque ID une collection vide destinée à recevoir ses relations de réseau.
 Private Function CalcBridge_BuildEmptyCollections(ByVal ids As Object) As Object
 
     Dim d As Object
@@ -908,11 +852,7 @@ Private Function CalcBridge_BuildEmptyCollections(ByVal ids As Object) As Object
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit la map parent ID -> enfants directs a partir des donnees fournies par l'appelant.
-' EN: Builds the parent-ID-to-direct-children map from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Construit les enfants hiérarchiques directs à partir de ParentID pour chaque tâche connue de CALC, sans les confondre avec les successeurs logiques.
 Private Function CalcBridge_BuildDirectChildrenById( _
     ByRef dataArr As Variant, _
     ByVal mapCalc As Object, _
@@ -955,11 +895,7 @@ Private Function CalcBridge_BuildDirectChildrenById( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit la map Analytics Network From Expanded Links a partir des donnees fournies par l'appelant.
-' EN: Builds the Analytics Network From Expanded Links map from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Construit les relations et attributs analytiques depuis les liens déjà développés, en ne gardant que les extrémités valides et les types FS, SS et FF lisibles.
 Private Sub CalcBridge_BuildAnalyticsNetworkFromExpandedLinks( _
     ByVal linksBySuccId As Object, _
     ByVal validIds As Object, _
@@ -1017,11 +953,7 @@ NextLink:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la collection Topological Order sans modifier les donnees d'entree.
-' EN: Returns the Topological Order collection without mutating input data.
-'------------------------------------------------------------------------------
-
+' Ordonne les tâches dont tous les prédécesseurs ont été traités ; un résultat plus court que l'ensemble valide indique que le réseau n'a pas pu être entièrement ordonné.
 Private Function CalcBridge_TopologicalOrder( _
     ByVal validIds As Object, _
     ByVal predsById As Object, _
@@ -1060,11 +992,7 @@ Private Function CalcBridge_TopologicalOrder( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit la map Id To WBS From Data a partir des donnees fournies par l'appelant.
-' EN: Builds the Id To WBS From Data map from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Associe les ID connus à leur WBS dans le tableau de calcul, avec un tiret si la colonne WBS manque.
 Private Function CalcBridge_BuildIdToWbsFromData( _
     ByRef dataArr As Variant, _
     ByVal mapCalc As Object, _
@@ -1090,23 +1018,14 @@ Private Function CalcBridge_BuildIdToWbsFromData( _
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Ajoute le warning Analytics lorsque l'ordre topologique est incomplet.
-' EN: Adds the Analytics warning when the topological order is incomplete.
-'------------------------------------------------------------------------------
+' Ajoute ou présente l'avertissement commun indiquant que l'ordre du réseau est incomplet et empêche l'analyse prévue.
 Public Sub CalcBridge_AddAnalyticsTopologyWarning(ByVal consoleMessages As Collection)
 
     CalcBridge_AddOrShowConsoleMessage consoleMessages, "WARNING", "DIAG.ANALYTICS.TOPOLOGY_INCOMPLETE"
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Construit la map Id To WBS From WBS a partir des donnees fournies par l'appelant.
-' EN: Builds the Id To WBS From WBS map from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Lit la WBS en mémoire et indexe ses repères hiérarchiques normalisés par ID pour contextualiser les avertissements.
 Private Function BuildIdToWbsFromWBS(ByVal tblWBS As ListObject) As Object
 
     Dim mapWBS As Object

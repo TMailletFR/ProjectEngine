@@ -1,28 +1,15 @@
 Attribute VB_Name = "mod_MessageEngine"
 Option Explicit
 
-'===============================================================================
-' MODULE : mod_MessageEngine
-' DOMAINE / DOMAIN : Message Engine
-'
-' FR
-' Prepare, filtre et regroupe les diagnostics destines a la console et a l'historique.
-' Ne produit pas les diagnostics metier et ne possede pas leur UI.
-'
-' EN
-' Prepares, filters and groups diagnostics for console and event history.
-' Does not produce business diagnostics or own their UI.
-'
-' CONTRATS / CONTRACTS : MessageEngine_PrepareConsoleMessages, MessageEngine_PrepareDisplayMessages, MessageEngine_ShouldShowConsole, MessageEngine_BuildCategoryProgressCaption
-' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : Aucun / None
-'===============================================================================
+' Nom et mission : mod_MessageEngine prépare les collections de diagnostics destinées à l'historique et à la consultation.
+' Responsabilité : ordonne les gravités, filtre les informations et avertissements acquittés, regroupe les arrêts et compose les compteurs de navigation.
+' Entrées : collections de fiches de messages, état des acquittements, réglage d'affichage des informations et langue demandée.
+' Sorties : collections ordonnées ou affichables, annotations d'acquittement et libellés de progression par gravité.
+' Interactions : utilise les services d'acquittement et TextCatalog ; CoreBridge assure la journalisation et frmPlanningMessages présente les messages préparés.
+' Limites : ne calcule pas les diagnostics et ne les persiste pas ; le regroupement des arrêts suppose leurs justificatifs d'historique et reste désactivé si le stockage est indisponible.
 
 
-'------------------------------------------------------------------------------
-' FR: Retourne la collection Prepare Console Messages sans modifier les donnees d'entree.
-' EN: Returns the Prepare Console Messages collection without mutating input data.
-'------------------------------------------------------------------------------
-
+' Réordonne les messages en arrêts, avertissements puis informations en conservant l'ordre interne de chaque gravité ; les types inconnus ne sont pas repris.
 Public Function MessageEngine_PrepareConsoleMessages(ByVal messages As Collection) As Collection
 
     Dim result As Collection
@@ -54,11 +41,7 @@ Public Function MessageEngine_PrepareConsoleMessages(ByVal messages As Collectio
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la collection Prepare Display Messages sans modifier les donnees d'entree.
-' EN: Returns the Prepare Display Messages collection without mutating input data.
-'------------------------------------------------------------------------------
-
+' Sélectionne les messages affichables, y reporte l'état d'acquittement puis regroupe les arrêts multiples pour la consultation.
 Public Function MessageEngine_PrepareDisplayMessages(ByVal messages As Collection) As Collection
 
     Dim included As Collection
@@ -82,11 +65,7 @@ Public Function MessageEngine_PrepareDisplayMessages(ByVal messages As Collectio
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la collection Group Display Stops sans modifier les donnees d'entree.
-' EN: Returns the Group Display Stops collection without mutating input data.
-'------------------------------------------------------------------------------
-
+' Rassemble plusieurs arrêts en un message avec les justificatifs de leurs membres, mais conserve la collection telle quelle si un arrêt signale un stockage indisponible.
 Private Function MessageEngine_GroupDisplayStops(ByVal messages As Collection) As Collection
 
     Dim result As Collection
@@ -159,11 +138,7 @@ Private Function MessageEngine_GroupDisplayStops(ByVal messages As Collection) A
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si la valeur Include In Display satisfait la condition attendue, sans modifier les donnees source.
-' EN: Returns whether the Include In Display value satisfies the expected condition without mutating source data.
-'------------------------------------------------------------------------------
-
+' Masque les informations selon le réglage et les avertissements déjà acquittés ; en cas de lecture impossible, conserve le message par prudence.
 Private Function MessageEngine_ShouldIncludeInDisplay(ByVal item As Variant) As Boolean
 
     Dim severity As String
@@ -190,11 +165,7 @@ SafeExit:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Ajoute au message les metadonnees ACK calculees par EventHistory sans modifier son texte ni sa severite.
-' EN: Adds ACK metadata computed by EventHistory without changing message text or severity.
-'------------------------------------------------------------------------------
-
+' Actualise le champ d'acquittement des avertissements depuis le service commun et le fixe à faux pour les autres gravités.
 Private Sub MessageEngine_AnnotateAcknowledgement(ByVal item As Variant)
 
     On Error GoTo SafeExit
@@ -209,11 +180,7 @@ Private Sub MessageEngine_AnnotateAcknowledgement(ByVal item As Variant)
 SafeExit:
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Indique si la collection Show Console satisfait la condition attendue, sans modifier les donnees source.
-' EN: Returns whether the Show Console collection satisfies the expected condition without mutating source data.
-'------------------------------------------------------------------------------
-
+' Indique qu'une collection non vide mérite un affichage ; les politiques de suppression ou de report sont traitées ailleurs.
 Public Function MessageEngine_ShouldShowConsole(ByVal messages As Collection) As Boolean
 
     If messages Is Nothing Then Exit Function
@@ -223,11 +190,7 @@ Public Function MessageEngine_ShouldShowConsole(ByVal messages As Collection) As
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit la collection Category Progress Caption a partir des donnees fournies par l'appelant.
-' EN: Builds the Category Progress Caption collection from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Compte les messages par gravité et situe la sélection dans sa catégorie pour composer le compteur localisé, avec indication des informations masquées.
 Public Function MessageEngine_BuildCategoryProgressCaption( _
     ByVal messages As Collection, _
     ByVal currentIndex As Long, _
@@ -295,11 +258,7 @@ Public Function MessageEngine_BuildCategoryProgressCaption( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Normalise ou formate Normalize Severity selon le contrat canonique du composant.
-' EN: Normalizes or formats Normalize Severity according to the component contract.
-'------------------------------------------------------------------------------
-
+' Ramène ERROR à STOP et normalise casse et espaces des autres types pour les règles de préparation.
 Private Function MessageEngine_NormalizeSeverity(ByVal msgType As String) As String
 
     Select Case UCase$(Trim$(msgType))

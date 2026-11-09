@@ -1,7 +1,17 @@
 Attribute VB_Name = "mod_CoreConstraintDiagnostics"
 Option Explicit
 
+' Nom et mission : mod_CoreConstraintDiagnostics décrit les refus de calcul liés aux contraintes de dates.
+' Responsabilité : traduit une cause connue en diagnostic structuré par tâche et en message bilingue contextualisé.
+' Entrées : clé de cause, ligne de calcul, types et dates de contraintes, dates réelles, prévisionnelles et calculées, bornes réseau et durée effective.
+' Sorties : diagnostic indexé par identifiant avec valeur contrôlée, relation attendue et valeur autorisée, plus message français/anglais.
+' Interactions : le moteur Core détermine la violation ; Core_GetVal lit les données et TextCatalog fournit les libellés ; les consommateurs de diagnostics présentent les détails structurés.
+' Limites : ne décide pas si une contrainte est satisfaite et ne corrige aucune date. Une cause non reconnue est refusée lors de l'enregistrement structuré.
+
+
 '------------------------------------------------------------------------------
+
+' Enregistre les éléments structurés de la violation déjà détectée puis renvoie le message bilingue avec l'identité de la tâche.
 Public Function Core_BuildConstraintDiagnosticMessage( _
     ByRef dataArr As Variant, _
     ByVal rowIdx As Long, _
@@ -36,11 +46,7 @@ Public Function Core_BuildConstraintDiagnosticMessage( _
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Construit l'objet diagnostic detaille d'une violation de contrainte a partir du contexte de calcul de la tache.
-' EN: Builds the detailed diagnostic object for a constraint violation from the task calculation context.
-'------------------------------------------------------------------------------
+' Associe chaque cause connue au champ contrôlé, à l'opérateur attendu et à la borne applicable, puis conserve le contexte complet sous l'identifiant de tâche. Ne fait rien si aucun dictionnaire de diagnostics n'est fourni.
 Private Sub Core_RecordConstraintDiagnostic( _
     ByVal constraintDiagnostics As Object, _
     ByRef dataArr As Variant, _
@@ -204,11 +210,7 @@ Private Sub Core_RecordConstraintDiagnostic( _
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Retourne la premiere valeur renseignee entre une valeur prioritaire et une valeur de repli.
-' EN: Returns the first populated value between a primary value and a fallback value.
-'------------------------------------------------------------------------------
+' Préfère une borne calculée renseignée et utilise la borne de recours lorsqu'elle manque.
 Private Function Core_FirstValue(ByVal primaryValue As Variant, ByVal fallbackValue As Variant) As Variant
 
     If HasValue(primaryValue) Then
@@ -219,10 +221,7 @@ Private Function Core_FirstValue(ByVal primaryValue As Variant, ByVal fallbackVa
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit le message Core FR/EN minimal associe a une violation de contrainte, avec ID, WBS et nom de tache.
-' EN: Builds the minimal FR/EN Core message for a constraint violation, including task ID, WBS, and name.
-'------------------------------------------------------------------------------
+' Joint le texte de la cause et le contexte ID, WBS et nom de tâche dans les deux langues attendues par les messages du moteur.
 Private Function Core_BuildConstraintCoreMessage( _
     ByRef dataArr As Variant, _
     ByVal rowIdx As Long, _

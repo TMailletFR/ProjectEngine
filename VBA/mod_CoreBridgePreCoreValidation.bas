@@ -1,27 +1,15 @@
 Attribute VB_Name = "mod_CoreBridgePreCoreValidation"
 Option Explicit
 
-'===============================================================================
-' MODULE : mod_CoreBridgePreCoreValidation
-' DOMAINE / DOMAIN : Core Bridge
-'
-' FR
-' Detecte avant Core les predecessors manquants, cycles et usages LOE bloquants, puis marque CALC.
-' Ne doit pas contourner les contrats publics des autres domaines.
-'
-' EN
-' Detects missing predecessors, cycles and blocking LOE uses before Core, then marks CALC.
-' Must not bypass public contracts owned by other domains.
-'
-' CONTRATS / CONTRACTS : ValidateCalcAfterSync, CalcBridge_PreCore_CheckMissingPredecessors, CalcBridge_PreCore_CheckCycles, CalcBridge_PreCore_CheckLOEAsPredecessor
-' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : Aucun / None
-'===============================================================================
+' Nom et mission : mod_CoreBridgePreCoreValidation contrôle les dépendances avant de lancer le calcul Core.
+' Responsabilité : il repère les prédécesseurs manquants, un premier cycle et les activités LOE utilisées à tort comme prédécesseurs, puis marque les lignes CALC concernées.
+' Entrées : table CALC synchronisée, index de tâches, réseau canonique et liens développés éventuellement déjà disponibles.
+' Sorties : décision de blocage, indicateurs et messages d'erreur dans CALC, diagnostics groupés pour la console.
+' Interactions : ParsedPlanningNetwork lit les liens canoniques, Core décode les relations et le pont de console présente les anomalies avec leur contexte WBS.
+' Limites : ces contrôles ne calculent pas les dates ; ValidateCalcAfterSync vérifie seulement un socle structurel et la recherche de cycle s'arrête au premier cycle trouvé.
 
 
-'------------------------------------------------------------------------------
-' FR: Valide Calc After Sync et signale les incoherences detectees.
-' EN: Validates Calc After Sync and reports detected inconsistencies.
-'------------------------------------------------------------------------------
+' Vérifie que CALC possède des données, les colonnes ID et dates calculées, et au moins un identifiant non vide ; ne valide pas la justesse des dates ni leur présence sur chaque tâche.
 Public Function ValidateCalcAfterSync(ByVal tblCalc As ListObject) As Boolean
 
     Dim mapCalc As Object
@@ -59,12 +47,7 @@ Fail:
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Valide Pre Core Check Missing Predecessors et applique la politique d'erreur definie par le composant.
-' EN: Validates Pre Core Check Missing Predecessors and applies the component's defined failure policy.
-'------------------------------------------------------------------------------
-
+' Repère dans les liens canoniques les prédécesseurs vides ou absents de CALC, marque les successeurs en erreur et signale un blocage. Un échec du contrôle est lui-même bloquant.
 Public Function CalcBridge_PreCore_CheckMissingPredecessors( _
     ByVal tblCalc As ListObject, _
     ByVal mapCalc As Object, _
@@ -135,11 +118,7 @@ FailSafe:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Valide Pre Core Check Cycles et applique la politique d'erreur definie par le composant.
-' EN: Validates Pre Core Check Cycles and applies the component's defined failure policy.
-'------------------------------------------------------------------------------
-
+' Marque les tâches du premier cycle trouvé et prépare un diagnostic groupé avant Core ; bloque aussi le lancement si la vérification échoue techniquement.
 Public Function CalcBridge_PreCore_CheckCycles( _
     ByVal tblCalc As ListObject, _
     ByVal mapCalc As Object, _
@@ -184,11 +163,7 @@ FailSafe:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Detecte la collection Pre Core Detect Cycle IDs sans modifier le dataset analyse.
-' EN: Detects the Pre Core Detect Cycle IDs collection without mutating the analyzed dataset.
-'------------------------------------------------------------------------------
-
+' Construit les successeurs entre identifiants valides et lance une recherche en profondeur, arrêtée dès qu'un cycle est identifié.
 Private Function CalcBridge_PreCore_DetectCycleIds( _
     ByVal validIds As Object, _
     ByVal linksBySuccId As Object) As Object
@@ -268,11 +243,7 @@ Private Function CalcBridge_PreCore_DetectCycleIds( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Traite la collection Pre Core DFS Cycle sans modifier les donnees d'entree.
-' EN: Handles the Pre Core DFS Cycle collection without mutating input data.
-'------------------------------------------------------------------------------
-
+' Suit les tâches de la branche courante et repère un retour vers une tâche déjà en cours de visite pour identifier les membres du premier cycle.
 Private Sub CalcBridge_PreCore_DFS_Cycle( _
     ByVal currentId As String, _
     ByVal childrenByPred As Object, _
@@ -341,11 +312,7 @@ Private Sub CalcBridge_PreCore_DFS_Cycle( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Construit la map Pre Core Build ID To WBS From CALC a partir des donnees fournies par l'appelant.
-' EN: Builds the Pre Core Build ID To WBS From CALC map from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Prépare la correspondance entre identifiants CALC et codes WBS utilisée pour rendre les diagnostics de dépendances compréhensibles.
 Private Function CalcBridge_PreCore_BuildIdToWbsFromCalc( _
     ByVal tblCalc As ListObject, _
     ByVal mapCalc As Object) As Object
@@ -398,13 +365,7 @@ Private Function CalcBridge_PreCore_BuildIdToWbsFromCalc( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Marque la collection Pre Core Mark Error IDs In CALC dans la structure cible sans recalculer la condition source.
-' EN: Marks the Pre Core Mark Error IDs In CALC collection in the target structure without recalculating the source condition.
-' FR - Effet de bord : ecrit dans une table Excel detenue par le workflow.
-' EN - Side effect: writes to an Excel table owned by the workflow.
-'------------------------------------------------------------------------------
-
+' Inscrit le drapeau ERROR et le message fourni sur les lignes CALC concernées par une écriture du tableau en bloc, sans recalculer les dates.
 Private Sub CalcBridge_PreCore_MarkErrorIdsInCalc( _
     ByVal tblCalc As ListObject, _
     ByVal mapCalc As Object, _
@@ -442,13 +403,7 @@ Private Sub CalcBridge_PreCore_MarkErrorIdsInCalc( _
 
 End Sub
 
-
-
-'------------------------------------------------------------------------------
-' FR: Valide Pre Core Check LOE As Predecessor et applique la politique d'erreur definie par le composant.
-' EN: Validates Pre Core Check LOE As Predecessor and applies the component's defined failure policy.
-'------------------------------------------------------------------------------
-
+' Détecte les LOE utilisées comme prédécesseurs directs ou via un parent développé, marque LOE et successeurs en erreur et prépare des diagnostics distincts pour ces deux origines.
 Public Function CalcBridge_PreCore_CheckLOEAsPredecessor( _
     ByVal tblCalc As ListObject, _
     ByVal mapCalc As Object, _
@@ -568,11 +523,7 @@ FailSafe:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit la map LOE Predecessor Detail a partir des donnees fournies par l'appelant.
-' EN: Builds the LOE Predecessor Detail map from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Réunit les identités et WBS du successeur, de la LOE et du parent source éventuel, avec le type et le décalage du lien, pour expliquer le blocage.
 Private Function CalcBridge_BuildLOEPredecessorDetail( _
     ByVal succId As String, _
     ByVal loeId As String, _

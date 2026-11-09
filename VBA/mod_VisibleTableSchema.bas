@@ -1,6 +1,14 @@
 Attribute VB_Name = "mod_VisibleTableSchema"
 Option Explicit
 
+' Nom et mission : mod_VisibleTableSchema relie les clés stables des colonnes métier à leurs en-têtes visibles français ou anglais.
+' Responsabilité : définit les colonnes des tables visibles prises en charge et résout leurs en-têtes selon la langue de leur domaine.
+' Entrées : clé de table, clé de colonne, objet table et langue du domaine ou dérogation temporaire.
+' Sorties : titres traduits, colonnes Excel, index de colonnes, références structurées et définitions du catalogue.
+' Interactions : lit les langues dans Settings, les textes dans TextCatalog et délègue le schéma financier à Finance.
+' Limites : refuse les tables, langues et colonnes inconnues au lieu de deviner ; ne renomme pas lui-même les en-têtes et ne possède aucune règle de calcul planning.
+
+
 ' Central schema for user-visible Excel tables.
 ' Physical headers are resolved from the persisted language owner.
 
@@ -91,6 +99,8 @@ Public Const VTS_COL_EN_MESSAGE As String = "EN_MESSAGE"
 Private Const VTS_ERROR_BASE As Long = vbObjectError + 5290
 Private gPhysicalLanguageOverrides As Object
 
+
+' Identifie le domaine responsable des en-têtes d'une table visible et refuse les tables non déclarées.
 Public Function SchemaOwnerForTable(ByVal tableKey As String) As String
     If tableKey = FIN_TABLE Or tableKey = FIN_EXPENSES Then SchemaOwnerForTable = "FINANCE": Exit Function
     Select Case tableKey
@@ -107,6 +117,8 @@ Public Function SchemaOwnerForTable(ByVal tableKey As String) As String
     End Select
 End Function
 
+
+' Résout la langue physique des en-têtes depuis une dérogation temporaire ou les paramètres du domaine ; Finance utilise directement sa langue propriétaire.
 Public Function SchemaPhysicalHeaderLanguageForTable(ByVal tableKey As String) As String
     If tableKey = FIN_TABLE Or tableKey = FIN_EXPENSES Then SchemaPhysicalHeaderLanguageForTable = Settings_GetOwnerLanguage("FINANCE"): Exit Function
     Dim ownerKey As String
@@ -137,6 +149,8 @@ Public Function SchemaPhysicalHeaderLanguageForTable(ByVal tableKey As String) A
     End Select
 End Function
 
+
+' Enregistre une dérogation temporaire FR ou EN pour la résolution d'une table connue, sans renommer ses cellules.
 Public Sub Schema_SetPhysicalHeaderLanguageOverride( _
     ByVal tableKey As String, _
     ByVal languageCode As String)
@@ -163,15 +177,21 @@ Public Sub Schema_SetPhysicalHeaderLanguageOverride( _
     gPhysicalLanguageOverrides(tableKey) = normalizedLanguage
 End Sub
 
+
+' Supprime toutes les dérogations temporaires pour revenir aux langues définies par les domaines.
 Public Sub Schema_ClearPhysicalHeaderLanguageOverrides()
     Set gPhysicalLanguageOverrides = Nothing
 End Sub
 
+
+' Fournit le titre attendu d'une colonne dans la langue physique actuellement résolue pour sa table.
 Public Function SchemaCurrentColumnTitle(ByVal tableKey As String, ByVal columnKey As String) As String
     SchemaCurrentColumnTitle = SchemaColumnTitle( _
         tableKey, columnKey, SchemaPhysicalHeaderLanguageForTable(tableKey))
 End Function
 
+
+' Fournit le titre anglais de référence d'une colonne, indépendamment de la langue visible du classeur.
 Public Function SchemaCanonicalEnglishColumnTitle( _
     ByVal tableKey As String, _
     ByVal columnKey As String) As String
@@ -182,6 +202,8 @@ Public Function SchemaCanonicalEnglishColumnTitle( _
         SchemaColumnTitle(tableKey, columnKey, VTS_LANG_EN)
 End Function
 
+
+' Résout le titre traduit d'une colonne depuis le catalogue commun, ou auprès de Finance pour ses propres tables.
 Public Function SchemaColumnTitle( _
     ByVal tableKey As String, _
     ByVal columnKey As String, _
@@ -200,6 +222,8 @@ Public Function SchemaColumnTitle( _
 
 End Function
 
+
+' Produit les couples de titres anglais et français des tables visibles non financières pour leur enregistrement dans le catalogue commun.
 Public Function VisibleTableSchema_TextCatalogDefinitions() As Variant
 
     Dim definitions(0 To 80) As Variant
@@ -231,6 +255,8 @@ Public Function VisibleTableSchema_TextCatalogDefinitions() As Variant
 
 End Function
 
+
+' Construit l'identifiant stable de catalogue d'un en-tête à partir des clés de sa table et de sa colonne.
 Private Function SchemaHeaderTextKey( _
     ByVal tableKey As String, _
     ByVal columnKey As String) As String
@@ -241,6 +267,8 @@ Private Function SchemaHeaderTextKey( _
 
 End Function
 
+
+' Oriente la recherche vers les titres sources de chaque table et lève une erreur si la table ou la colonne n'est pas définie.
 Private Function SchemaSourceColumnTitle( _
     ByVal tableKey As String, _
     ByVal columnKey As String, _
@@ -273,6 +301,8 @@ Private Function SchemaSourceColumnTitle( _
 
 End Function
 
+
+' Retrouve une colonne par son en-tête attendu après vérification de l'identité exacte de la table ; signale l'absence au lieu d'utiliser une position supposée.
 Public Function SchemaListColumn( _
     ByVal tableObject As ListObject, _
     ByVal tableKey As String, _
@@ -308,6 +338,8 @@ Public Function SchemaListColumn( _
     End If
 End Function
 
+
+' Obtient la position physique d'une colonne en passant par la résolution contrôlée de son titre visible.
 Public Function SchemaColumnIndex( _
     ByVal tableObject As ListObject, _
     ByVal tableKey As String, _
@@ -316,6 +348,8 @@ Public Function SchemaColumnIndex( _
     SchemaColumnIndex = SchemaListColumn(tableObject, tableKey, columnKey).Index
 End Function
 
+
+' Indique si une table fait partie du périmètre des schémas visibles, y compris les tables financières.
 Public Function SchemaIsVisibleTable(ByVal tableKey As String) As Boolean
     If tableKey = FIN_TABLE Or tableKey = FIN_EXPENSES Then SchemaIsVisibleTable = True: Exit Function
     Select Case tableKey
@@ -328,6 +362,8 @@ Public Function SchemaIsVisibleTable(ByVal tableKey As String) As Boolean
     End Select
 End Function
 
+
+' Construit l'index des clés de colonnes vers leurs positions après contrôle de la table, en réutilisant le résolveur Finance pour son domaine.
 Public Function SchemaBuildColumnKeyMap( _
     ByVal tableObject As ListObject, _
     ByVal tableKey As String) As Object
@@ -366,6 +402,8 @@ Public Function SchemaBuildColumnKeyMap( _
     Set SchemaBuildColumnKeyMap = result
 End Function
 
+
+' Énumère les clés de colonnes attendues pour chaque table visible ; délègue l'énumération des tables financières à Finance.
 Public Function SchemaColumnKeys(ByVal tableKey As String) As Variant
     If tableKey = FIN_TABLE Or tableKey = FIN_EXPENSES Then SchemaColumnKeys = Finance_Keys(tableKey): Exit Function
     Select Case tableKey
@@ -413,6 +451,8 @@ Public Function SchemaColumnKeys(ByVal tableKey As String) As Variant
     End Select
 End Function
 
+
+' Compose une référence structurée à la colonne de la ligne courante en adaptant les crochets aux caractères du titre traduit.
 Public Function SchemaStructuredRowReference( _
     ByVal tableKey As String, _
     ByVal columnKey As String) As String
@@ -426,6 +466,8 @@ Public Function SchemaStructuredRowReference( _
     End If
 End Function
 
+
+' Valide explicitement la langue FR ou EN demandée pour un en-tête et refuse toute autre valeur.
 Private Function SchemaUseFrench( _
     ByVal languageCode As String, _
     ByVal tableKey As String, _
@@ -443,6 +485,8 @@ Private Function SchemaUseFrench( _
     End Select
 End Function
 
+
+' Signale avec un diagnostic commun qu'une table demandée n'appartient pas au schéma visible déclaré.
 Private Sub SchemaRaiseUnknownTable(ByVal sourceName As String, ByVal tableKey As String)
     Err.Raise VTS_ERROR_BASE, sourceName, _
         PlanningMessageText_Format("VISIBLE_SCHEMA.ERROR.UNKNOWN_TABLE", _
@@ -450,6 +494,8 @@ Private Sub SchemaRaiseUnknownTable(ByVal sourceName As String, ByVal tableKey A
             TextCatalog_Arguments("Table", tableKey))
 End Sub
 
+
+' Définit les titres sources français et anglais des colonnes de saisie et de résultats de la WBS.
 Private Function SchemaWBSColumnTitle(ByVal columnKey As String, ByVal useFrench As Boolean) As String
     Select Case columnKey
         Case VTS_COL_ID: SchemaWBSColumnTitle = "ID"
@@ -493,6 +539,8 @@ Private Function SchemaWBSColumnTitle(ByVal columnKey As String, ByVal useFrench
     End Select
 End Function
 
+
+' Définit les titres sources des contributions journalières et courbes cumulées de SCURVE.
 Private Function SchemaSCurveColumnTitle(ByVal columnKey As String, ByVal useFrench As Boolean) As String
     Select Case columnKey
         Case VTS_COL_DATE: SchemaSCurveColumnTitle = "Date"
@@ -508,6 +556,8 @@ Private Function SchemaSCurveColumnTitle(ByVal columnKey As String, ByVal useFre
     End Select
 End Function
 
+
+' Associe les clés de la table des contraintes à leurs titres sources, pour les dates, règles et informations de tâche.
 Private Function SchemaConstraintsColumnTitle(ByVal columnKey As String, ByVal useFrench As Boolean) As String
     Select Case columnKey
         Case VTS_COL_ID: SchemaConstraintsColumnTitle = "ID"
@@ -530,6 +580,8 @@ Private Function SchemaConstraintsColumnTitle(ByVal columnKey As String, ByVal u
     End Select
 End Function
 
+
+' Définit les titres sources visibles du journal de messages et de leur acquittement.
 Private Function SchemaEventHistoryColumnTitle(ByVal columnKey As String, ByVal useFrench As Boolean) As String
     Select Case columnKey
         Case VTS_COL_DATE: SchemaEventHistoryColumnTitle = "Date"
@@ -540,6 +592,8 @@ Private Function SchemaEventHistoryColumnTitle(ByVal columnKey As String, ByVal 
     End Select
 End Function
 
+
+' Définit les titres sources de l'historique d'acquittement, incluant identifiant, textes bilingues et auteur.
 Private Function SchemaEventAckColumnTitle(ByVal columnKey As String, ByVal useFrench As Boolean) As String
     Select Case columnKey
         Case VTS_COL_HASH: SchemaEventAckColumnTitle = SchemaChoose(useFrench, "Hash", "Identifiant unique")
@@ -556,6 +610,8 @@ Private Function SchemaEventAckColumnTitle(ByVal columnKey As String, ByVal useF
     End Select
 End Function
 
+
+' Sélectionne le titre source français ou anglais fourni par la définition d'une colonne.
 Private Function SchemaChoose( _
     ByVal useFrench As Boolean, _
     ByVal englishTitle As String, _

@@ -1,9 +1,19 @@
 Attribute VB_Name = "mod_TextCatalogCommon"
 Option Explicit
 
+' Nom et mission : mod_TextCatalogCommon rassemble les textes partagés par plusieurs domaines du classeur.
+' Responsabilité : définit les libellés et erreurs communs de remise à zéro, langue, formats de dates, schéma visible et en-têtes de tables.
+' Entrées : aucun état de feuille ; les modèles contiennent des paramètres que les consommateurs fourniront au formatage.
+' Sorties : tableau de définitions associant chaque clé à ses textes anglais et français.
+' Interactions : mod_TextCatalog intègre les définitions ; les services de schéma, de langue et les commandes utilisent ensuite leurs clés.
+' Limites : ne renomme pas les colonnes, ne migre pas les tables et ne décide pas de la langue active.
+
+
 Public Const TXT_COMMON_RESET_PLANNING_LABEL As String = "COMMON.RESET_PLANNING.LABEL"
 Public Const TXT_COMMON_RESET_PLANNING_CONFIRMATION As String = "COMMON.RESET_PLANNING.CONFIRMATION"
 
+
+' Retourne les modèles bilingues communs, notamment les refus de schéma et d'en-têtes, les erreurs de langue et les confirmations de remise à zéro du planning.
 Public Function TextCatalogCommon_Definitions() As Variant
     Dim definitions(0 To 44) As Variant
 

@@ -1,7 +1,17 @@
 Attribute VB_Name = "mod_CoreCycleDiagnostics"
 Option Explicit
 
+' Nom et mission : mod_CoreCycleDiagnostics explique les échecs d'ordonnancement du réseau et conserve un diagnostic de dépendance sur le début prévu.
+' Responsabilité : extraire un premier cycle lisible, marquer l'échec topologique et enregistrer le lien qui empêche un début prévisionnel demandé.
+' Entrées : tâches en mémoire, liens par successeur, ID valides, correspondance de lignes et détails du prédécesseur bloquant.
+' Sorties : erreurs et diagnostics structurés en mémoire, description des arêtes d'un cycle et libellés de tâches.
+' Interactions : le moteur Core appelle le marquage ; les accès communs aux liens et au tableau fournissent les valeurs ; le catalogue et CoreDiagnostics portent les messages et classifications.
+' Limites : l'échec topologique marque toutes les feuilles valides reçues, pas seulement les membres du premier cycle ; le module ne répare pas le réseau et n'écrit pas dans Excel.
+
+
 '------------------------------------------------------------------------------
+
+' Marque toutes les tâches valides reçues comme bloquées lorsque l'ordre de calcul échoue, en leur associant le premier cycle explicable ou le marqueur de cycle de secours.
 Public Sub Core_MarkTopoFailure( _
     ByRef dataArr As Variant, _
     ByVal mapCol As Object, _
@@ -33,10 +43,7 @@ Public Sub Core_MarkTopoFailure( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Construit le message utilisateur pour un cycle logique detecte par le tri topologique.
-' EN: Builds the user-facing message for a logical cycle detected by the topological sort.
-'------------------------------------------------------------------------------
+' Recherche et décrit un premier cycle avec ses tâches, types de liens et décalages ; conserve un marqueur simple si cette explication ne peut pas être construite.
 Private Function Core_BuildTopoCycleDiagnosticMessage( _
     ByRef dataArr As Variant, _
     ByVal mapCol As Object, _
@@ -71,10 +78,7 @@ SafeFallback:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Recherche dans le graphe des liens le premier cycle entre taches feuilles valides.
-' EN: Searches the dependency graph for the first cycle between valid leaf tasks.
-'------------------------------------------------------------------------------
+' Prépare les relations sortantes entre tâches valides puis recherche la première boucle, en conservant les attributs de chaque lien du cycle trouvé.
 Private Function Core_FindFirstTopoCycleEdges( _
     ByVal validIds As Object, _
     ByVal linksBySuccId As Object) As Collection
@@ -140,10 +144,7 @@ Private Function Core_FindFirstTopoCycleEdges( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Parcourt le graphe en profondeur et extrait les aretes du premier cycle rencontre.
-' EN: Traverses the graph depth-first and extracts the edges of the first encountered cycle.
-'------------------------------------------------------------------------------
+' Suit récursivement les successeurs en mémorisant la branche active ; lorsqu'un lien revient dans cette branche, en extrait les arêtes qui ferment le cycle.
 Private Sub Core_DFS_FindTopoCycleEdges( _
     ByVal currentId As String, _
     ByVal childrenByPred As Object, _
@@ -203,10 +204,7 @@ Private Sub Core_DFS_FindTopoCycleEdges( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Transforme les aretes d'un cycle en texte lisible avec taches, type de lien et lag.
-' EN: Formats cycle edges as readable text with tasks, link type, and lag.
-'------------------------------------------------------------------------------
+' Rend chaque arête du cycle lisible avec les deux tâches, le type de dépendance et son décalage signé.
 Private Function Core_FormatTopoCycleEdges( _
     ByRef dataArr As Variant, _
     ByVal mapCol As Object, _
@@ -240,53 +238,7 @@ Private Function Core_FormatTopoCycleEdges( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR:
-' Cree le diagnostic source qui explique quelle dependance impose une date de
-' debut minimale plus tardive que la date demandee.
-'
-' EN:
-' Creates the source diagnostic explaining which dependency imposes a minimum
-' start date later than the requested date.
-'
-' Entrees / Inputs:
-' - Task cible, predecesseur bloquant, type de lien, lag et dates candidates.
-' - Source eventuelle quand le predecesseur bloquant provient d'un summary.
-'
-' Sorties / Outputs:
-' - Dictionnaire diagnostic pret a etre stocke ou enrichi.
-'
-' Appele par / Called by:
-' - Core_ComputeOneLeafTask pendant l'analyse des liens de debut.
-'
-' Notes:
-' - Ce diagnostic est la base des messages dependency et des cascades aval.
-'------------------------------------------------------------------------------
-
-
-
-'------------------------------------------------------------------------------
-' FR:
-' Stocke le diagnostic structure lorsqu'une Forecast Start est anterieure a la
-' date minimale imposee par les dependances.
-'
-' EN:
-' Stores the structured diagnostic when a Forecast Start is earlier than the
-' minimum start date imposed by dependencies.
-'
-' Entrees / Inputs:
-' - Task cible, Forecast Start demandee, date minimale autorisee.
-' - Diagnostic source de la dependance bloquante.
-'
-' Sorties / Outputs:
-' - dependencyDiagnostics(taskId) avec les champs de cause et de date.
-'
-' Appele par / Called by:
-' - Core_ComputeOneLeafTask au moment de valider Forecast Start.
-'
-' Notes:
-' - Ne formule pas le message utilisateur; elle preserve les donnees auditables.
-'------------------------------------------------------------------------------
+' Mémorise pourquoi un début prévu est trop tôt : date demandée, minimum autorisé, prédécesseur, lien, décalage et origine éventuelle du développement.
 Public Sub Core_RecordForecastStartDependencyDiagnostic( _
     ByVal dependencyDiagnostics As Object, _
     ByVal taskId As String, _
@@ -323,10 +275,7 @@ Public Sub Core_RecordForecastStartDependencyDiagnostic( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Construit le libelle humain d'une tache de cycle a partir du WBS, du nom ou de l'ID.
-' EN: Builds the human-readable label for a cycle task from WBS, task name, or ID.
-'------------------------------------------------------------------------------
+' Identifie une tâche du cycle par sa WBS et son nom disponibles, ou par son ID lorsque le contexte manque.
 Private Function Core_CycleTaskLabel( _
     ByRef dataArr As Variant, _
     ByVal mapCol As Object, _
@@ -364,10 +313,7 @@ Fallback:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Formate le lag d'un lien de cycle avec signe explicite et decimal standardise.
-' EN: Formats a cycle link lag with an explicit sign and standardized decimal separator.
-'------------------------------------------------------------------------------
+' Affiche le décalage d'un lien avec un signe explicite et un point décimal, en ramenant les valeurs négligeables à +0.
 Private Function Core_FormatCycleLag(ByVal lagVal As Double) As String
 
     Dim lagText As String

@@ -1,6 +1,16 @@
 Attribute VB_Name = "mod_TextCatalogTutorial"
 Option Explicit
 
+' Nom et mission : mod_TextCatalogTutorial contient les textes du parcours guidé ProjectEngine en français et en anglais.
+' Responsabilité : fournit titres, explications, commandes, statuts et diagnostics des visites découverte et pratique.
+' Entrées : définitions textuelles et marqueurs nommés représentant notamment les libellés de colonnes et de boutons.
+' Sorties : tableau de définitions bilingues importable dans le catalogue commun.
+' Interactions : mod_TextCatalog charge les définitions ; le service ProjectTutorial prépare les textes consommés par frmProjectTutorial.
+' Limites : décrit les étapes et les opérations attendues sans les exécuter, sans valider un exercice et sans enregistrer sa progression.
+
+
+
+' Réunit les textes des pages, choix de parcours, consignes et diagnostics du tutoriel, y compris les étapes Finance, avec les marqueurs que ses consommateurs doivent compléter.
 Public Function TextCatalogTutorial_Definitions() As Variant
     Dim items(0 To 104) As Variant
     items(0) = Array("TUTORIAL.TITLE", "ProjectEngine tutorial", "Tutoriel ProjectEngine")

@@ -1,6 +1,14 @@
 Attribute VB_Name = "mod_TextCatalogWBS"
 Option Explicit
 
+' Nom et mission : mod_TextCatalogWBS rassemble les textes français et anglais de la feuille WBS et de son accompagnement à la saisie.
+' Responsabilité : il fournit les définitions des commandes, diagnostics, validations, statuts de colonnes et textes de tutoriel WBS.
+' Entrées : définitions locales, correspondance des textes du tutoriel et clé de colonne avec langue pour la consultation ciblée.
+' Sorties : couples de traductions enregistrables dans le catalogue et texte de tutoriel résolu pour une colonne.
+' Interactions : TextCatalog enregistre et résout ces textes ; les services WBS consommateurs transmettent leur propre choix de langue.
+' Limites : le module ne change pas la langue de la feuille, n'applique pas les validations et ne met pas en œuvre les règles métier décrites par les messages.
+
+
 ' WBS UI definitions; consumers supply their existing owner's language.
 
 Public Const TXT_WBS_UPDATE_PLANNING_LABEL As String = "WBS.ACTION.UPDATE_PLANNING.LABEL"
@@ -11,6 +19,8 @@ Public Const TXT_WBS_FULL_UPDATE_LABEL As String = "WBS.ACTION.FULL_UPDATE.LABEL
 Public Const TXT_WBS_RESET_PLANNING_LABEL As String = "WBS.ACTION.RESET_PLANNING.LABEL"
 Private Const WBS_TUTORIAL_KEY_PREFIX As String = "WBS.TUTORIAL."
 
+
+' Rassemble les traductions des commandes, aides, validations et erreurs WBS, puis ajoute les textes du tutoriel sous leurs clés de colonne.
 Public Function TextCatalogWBS_Definitions() As Variant
     Dim definitions() As Variant
     Dim tutorialSources As Object
@@ -111,6 +121,8 @@ Public Function TextCatalogWBS_Definitions() As Variant
     TextCatalogWBS_Definitions = definitions
 End Function
 
+
+' Résout le texte du tutoriel d'une colonne dans la langue demandée en normalisant sa clé, sans appliquer lui-même cette aide sur la feuille.
 Public Function TextCatalogWBS_TutorialText( _
     ByVal columnKey As String, _
     ByVal languageKey As String) As String

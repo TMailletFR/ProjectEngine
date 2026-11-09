@@ -12,6 +12,14 @@ Attribute VB_Creatable = False
 Attribute VB_PredeclaredId = True
 Attribute VB_Exposed = False
 Option Explicit
+
+' Nom et mission : frmProjectTutorial présente le tutoriel interactif de ProjectEngine en découverte ou en pratique.
+' Responsabilité : possède la navigation affichée, les contrôles créés à l'ouverture, leur disposition et les états d'attente du formulaire.
+' Entrées : choix du parcours, progression disponible, commandes de navigation, langue globale et dimensions de la fenêtre Excel.
+' Sorties : pages et statuts présentés, demandes d'action ou de navigation au service ProjectTutorial et demandes de fermeture contrôlée.
+' Interactions : ProjectTutorial détient le parcours et les actions ; Settings applique la langue ; PEConsolePresentation et PEConsoleStyle assurent la présentation partagée.
+' Limites : ne réalise pas lui-même les opérations métier des exercices et ne ferme pas la visite si le nettoyage du service tutoriel échoue.
+
 Private mPE As PEConsolePresentation
 Private mHomeSizing As Boolean
 Private mAutoSizing As Boolean
@@ -32,10 +40,14 @@ Private mModeLabel As MSForms.Label, mStatus As MSForms.Label
 Private mContent As MSForms.frame
 Private mBody As String
 
+
+' Expose si les contrôles du tutoriel ont été préparés avant son affichage.
 Public Function IsReadyToShow() As Boolean
     IsReadyToShow = mReady
 End Function
 
+
+' Dimensionne le formulaire, masque les anciens contrôles de console et crée les commandes et zones de lecture du tutoriel avant d'afficher l'accueil.
 Public Sub Prepare()
     Dim i As Long, control As Object
     Me.StartUpPosition = 0
@@ -77,6 +89,8 @@ Public Sub Prepare()
     ShowHome
 End Sub
 
+
+' Retraduit les commandes selon la langue globale et synchronise le sélecteur de langue sans déclencher une nouvelle demande de traduction.
 Private Sub Localize()
     PEBegin
     Me.caption = ProjectTutorial_Text("TITLE")
@@ -92,6 +106,8 @@ Private Sub Localize()
     mModeLabel.Visible = False
 End Sub
 
+
+' Ramène le service tutoriel et le formulaire à l'accueil avec les deux choix de parcours, en indiquant le cas lecture seule.
 Private Sub ShowHome()
     PEBegin
     ProjectTutorial_Home
@@ -107,6 +123,8 @@ Private Sub ShowHome()
     LayoutConsole
 End Sub
 
+
+' Demande au service le parcours choisi et propose une reprise si une étape est mémorisée ; sinon ouvre la première page.
 Private Sub ChooseMode(ByVal mode As String)
     If mBusy Or Not ProjectTutorial_IsOwnerWindowActive() Then Exit Sub
     PEBegin
@@ -130,18 +148,26 @@ Private Sub ChooseMode(ByVal mode As String)
     End If
 End Sub
 
+
+' Sélectionne le parcours de découverte par le traitement commun de choix du mode.
 Private Sub mDiscovery_Click()
     ChooseMode "DISCOVERY"
 End Sub
 
+
+' Ouvre le choix du parcours pratique, avec la même politique de reprise que la découverte.
 Private Sub mPractice_Click()
     ChooseMode "PRACTICE"
 End Sub
 
+
+' Revient à l'accueil uniquement lorsqu'aucune opération du formulaire n'est en cours.
 Private Sub mHome_Click()
     If Not mBusy Then ShowHome
 End Sub
 
+
+' Charge les textes et l'état de l'étape, délègue son ouverture au service tutoriel et ajuste la navigation. Une erreur est signalée avant une tentative de fermeture contrôlée.
 Private Sub RenderPage(ByVal navigate As Boolean)
     Dim key As String, live As Boolean
     If mBusy Then Exit Sub
@@ -173,10 +199,14 @@ Failed:
     CloseConsole
 End Sub
 
+
+' Relit la page courante sans demander de déplacement dans le classeur ni revenir au choix de reprise.
 Public Sub RefreshCurrentPage()
     If mStep > 0 And Not mChoosing Then RenderPage False
 End Sub
 
+
+' Dispose les sections de lecture, le statut et les boutons en fonction du texte et de la place disponible, avec agrandissement borné et défilement si nécessaire.
 Private Sub LayoutConsole(Optional ByVal fitContent As Boolean = False)
     Dim sections As Variant, separator As Long, i As Long
     Dim text As String, Y As Double, height As Double, heading As Object, body As Object
@@ -285,17 +315,23 @@ Failed:
     Err.Raise failure, , description
 End Sub
 
+
+' Réorganise les contrôles après un redimensionnement, sauf lorsqu'il provient déjà de l'ajustement automatique.
 Private Sub UserForm_Resize()
     If mAutoSizing Then Exit Sub
     PEBegin
     LayoutConsole
 End Sub
 
+
+' Mémorise le point de départ d'un redimensionnement manuel lorsque le bouton gauche saisit la poignée.
 Private Sub mGrip_MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
     If Button <> 1 Then Exit Sub
     mSizing = True: mGripX = X: mGripY = Y
 End Sub
 
+
+' Applique le déplacement de la poignée à la taille du formulaire en respectant les dimensions minimales et les bornes prévues.
 Private Sub mGrip_MouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
     Dim width As Double, height As Double
     If Not mSizing Or Button <> 1 Then Exit Sub
@@ -307,10 +343,14 @@ Private Sub mGrip_MouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByV
     Me.width = width: Me.height = height
 End Sub
 
+
+' Termine le redimensionnement manuel à la libération de la poignée.
 Private Sub mGrip_MouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
     mSizing = False
 End Sub
 
+
+' Demande un changement global de langue depuis la fenêtre propriétaire active puis retraduit la page sans rejouer sa navigation. Signale un refus ou un échec et resynchronise le sélecteur.
 Private Sub mLanguage_Change()
     If mBusy Or mLanguageUpdating Then Exit Sub
     If Not ProjectTutorial_IsOwnerWindowActive() Then Exit Sub
@@ -345,6 +385,8 @@ Failed:
         TextCatalog_Arguments("Procedure", "Tutorial language", "Details", failureDescription)
 End Sub
 
+
+' Recommence à l'étape 1 lors du choix de reprise, ou recule d'une page dans le parcours en cours.
 Private Sub cmdPrevious_Click()
     If mBusy Then Exit Sub
     If mChoosing Then
@@ -355,6 +397,8 @@ Private Sub cmdPrevious_Click()
     RenderPage True
 End Sub
 
+
+' Reprend l'étape mémorisée, termine le parcours ou demande au service de valider l'action avant de passer à la page suivante.
 Private Sub cmdNext_Click()
     If mBusy Or Not ProjectTutorial_IsOwnerWindowActive() Then Exit Sub
     If mChoosing Then
@@ -372,6 +416,8 @@ Private Sub cmdNext_Click()
     End If
 End Sub
 
+
+' Demande d'abord le nettoyage du tutoriel ; s'il réussit, détache la présentation, masque le formulaire et demande sa fermeture au service.
 Private Sub CloseConsole()
     If Not ProjectTutorial_Cleanup() Then
         CalcBridge_ShowSingleConsoleMessage "STOP", "TUTORIAL.SAVE.BLOCKED"
@@ -382,10 +428,14 @@ Private Sub CloseConsole()
     ProjectTutorial_RequestClose
 End Sub
 
+
+' Engage la fermeture contrôlée du tutoriel si le formulaire n'est pas occupé.
 Private Sub cmdClose_Click()
     If Not mBusy Then CloseConsole
 End Sub
 
+
+' Intercepte la croix de fermeture pour passer par le nettoyage du tutoriel et détache la gestion de molette.
 Private Sub UserForm_QueryClose(cancel As Integer, CloseMode As Integer)
     PEConsole_WheelDetach Me
     If CloseMode <> vbFormControlMenu Then PEEnd
@@ -396,9 +446,13 @@ Private Sub UserForm_QueryClose(cancel As Integer, CloseMode As Integer)
 End Sub
 
 
+
+' Suspend l'actualisation des boutons personnalisés pendant une modification de la page.
 Private Sub PEBegin()
     If Not mPE Is Nothing Then mPE.BeginUpdate
 End Sub
+
+' Rattache au besoin les boutons au moteur de présentation commun, applique le thème et synchronise leurs surfaces.
 Private Sub PESync()
     If mPE Is Nothing Then
         Set mPE = New PEConsolePresentation
@@ -407,26 +461,40 @@ Private Sub PESync()
     PEConsole_Theme Me
     mPE.Sync
 End Sub
+
+' Détache les boutons personnalisés et la molette, puis libère la référence de présentation du tutoriel.
 Private Sub PEEnd()
     PEConsole_WheelDetach Me
     If Not mPE Is Nothing Then mPE.Detach
     Set mPE = Nothing
 End Sub
+
+' Retire la gestion de molette lorsque l'instance du formulaire disparaît.
 Private Sub UserForm_Terminate()
     PEConsole_WheelDetach Me
 End Sub
+
+' Transmet au moteur de présentation le nom du bouton survolé.
 Public Sub PEHover(ByVal name As String)
     If Not mPE Is Nothing Then mPE.Hover name
 End Sub
+
+' Efface le survol d'un bouton lorsque la souris passe sur le fond du formulaire.
 Private Sub UserForm_MouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)
     PEHover ""
 End Sub
+
+' Délègue l'action clavier par défaut au bouton choisi par la présentation commune.
 Private Sub peDefault_Click()
     If Not mPE Is Nothing Then mPE.InvokeDefault
 End Sub
+
+' Transmet la commande d'annulation clavier à la présentation des boutons.
 Private Sub peCancel_Click()
     If Not mPE Is Nothing Then mPE.InvokeCancel
 End Sub
+
+' Raccorde les noms de commandes des boutons personnalisés aux actions de navigation du tutoriel.
 Public Sub PEInvoke(ByVal name As String)
     Select Case name
         Case "cmdPrevious": cmdPrevious_Click
@@ -438,56 +506,86 @@ Public Sub PEInvoke(ByVal name As String)
     End Select
 End Sub
 
+
+' Signale l'arrivée du focus clavier sur Précédent pour en afficher l'indicateur.
 Private Sub peFocus_cmdPrevious_Enter()
     If Not mPE Is Nothing Then mPE.FocusChanged "cmdPrevious", True
 End Sub
+
+' Retire l'indicateur de focus de Précédent lorsque le clavier quitte ce bouton.
 Private Sub peFocus_cmdPrevious_Exit(ByVal cancel As MSForms.ReturnBoolean)
     If Not mPE Is Nothing Then mPE.FocusChanged "cmdPrevious", False
 End Sub
 
+
+' Met en évidence Suivant lorsque ce bouton reçoit le focus clavier.
 Private Sub peFocus_cmdNext_Enter()
     If Not mPE Is Nothing Then mPE.FocusChanged "cmdNext", True
 End Sub
+
+' Informe la présentation que Suivant n'a plus le focus.
 Private Sub peFocus_cmdNext_Exit(ByVal cancel As MSForms.ReturnBoolean)
     If Not mPE Is Nothing Then mPE.FocusChanged "cmdNext", False
 End Sub
 
+
+' Transmet la prise de focus de Fermer à la présentation commune.
 Private Sub peFocus_cmdClose_Enter()
     If Not mPE Is Nothing Then mPE.FocusChanged "cmdClose", True
 End Sub
+
+' Efface l'état de focus de Fermer sans lancer sa commande.
 Private Sub peFocus_cmdClose_Exit(ByVal cancel As MSForms.ReturnBoolean)
     If Not mPE Is Nothing Then mPE.FocusChanged "cmdClose", False
 End Sub
 
+
+' Affiche l'état de focus du bouton de retour à l'accueil.
 Private Sub peFocus_tutorialHome_Enter()
     If Not mPE Is Nothing Then mPE.FocusChanged "tutorialHome", True
 End Sub
+
+' Signale que le bouton Accueil a perdu le focus clavier.
 Private Sub peFocus_tutorialHome_Exit(ByVal cancel As MSForms.ReturnBoolean)
     If Not mPE Is Nothing Then mPE.FocusChanged "tutorialHome", False
 End Sub
 
+
+' Met en évidence le choix Découverte pour la navigation au clavier.
 Private Sub peFocus_tutorialDiscovery_Enter()
     If Not mPE Is Nothing Then mPE.FocusChanged "tutorialDiscovery", True
 End Sub
+
+' Retire le focus visuel du choix Découverte.
 Private Sub peFocus_tutorialDiscovery_Exit(ByVal cancel As MSForms.ReturnBoolean)
     If Not mPE Is Nothing Then mPE.FocusChanged "tutorialDiscovery", False
 End Sub
 
+
+' Signale le focus clavier sur le choix Pratique sans sélectionner le parcours.
 Private Sub peFocus_tutorialPractice_Enter()
     If Not mPE Is Nothing Then mPE.FocusChanged "tutorialPractice", True
 End Sub
+
+' Efface l'indicateur de focus du choix Pratique.
 Private Sub peFocus_tutorialPractice_Exit(ByVal cancel As MSForms.ReturnBoolean)
     If Not mPE Is Nothing Then mPE.FocusChanged "tutorialPractice", False
 End Sub
 
+
+' Expose aux appelants la libération des ressources de présentation du formulaire.
 Public Sub PERelease()
     PEEnd
 End Sub
+
+' Encadre une resynchronisation de la présentation des boutons déjà affichés.
 Public Sub PERefresh()
     PEBegin
     PESync
 End Sub
 
+
+' Mesure les deux choix de parcours et dimensionne l'accueil autour d'eux. Limite la hauteur à la fenêtre Excel et active le défilement si le contenu dépasse.
 Private Sub LayoutHome()
     Dim width As Single, firstHeight As Single, secondHeight As Single, clientHeight As Single
     Dim frameHeight As Single, maximum As Single, failure As Long, description As String

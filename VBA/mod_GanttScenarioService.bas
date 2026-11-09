@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_GanttScenarioService"
 Option Explicit
 
+' Nom et mission : mod_GanttScenarioService prépare et calcule une simulation de planning à partir du Gantt courant.
+' Responsabilité : rapproche les tâches WBS et CALC, applique les saisies de scénario et construit le jeu transmis au moteur de calcul commun.
+' Entrées : dates calculées courantes, calendriers et types WBS, saisies de début, fin et avancement dans GANTT et réseau canonique de liens.
+' Sorties : table CALC_GANTT_TEST avec résultats et diagnostics, rendu demandé en mode SCENARIO et bilan optionnel de transaction.
+' Interactions : compile le réseau d'exécution, appelle Run_Calc_Core puis EnsureGanttForCurrentPlanning ; les diagnostics passent par CoreBridge.
+' Limites : ne remplace pas la référence WBS et ne développe pas de rendu propre ; le jeu de scénario neutralise les dates réelles, prévisionnelles et contraintes du calcul simulé.
+
+
 '===============================================================================
-' MODULE : mod_GanttScenarioService
 ' DOMAINE / DOMAIN : Gantt
 '
 ' FR
@@ -27,13 +34,7 @@ Private Const COL_TEST_START As Long = 5
 Private Const COL_TEST_FINISH As Long = 6
 Private Const COL_TEST_PROGRESS As Long = 9
 
-'------------------------------------------------------------------------------
-' FR: Orchestre Gantt Scenario Service Run Scenario Engine en preservant l'ordre contractuel des etapes du domaine.
-' EN: Orchestrates Gantt Scenario Service Run Scenario Engine while preserving the domain's contractual step order.
-' FR - Effet de bord : ecrit dans une table Excel detenue par le workflow.
-' EN - Side effect: writes to an Excel table owned by the workflow.
-'------------------------------------------------------------------------------
-
+' Prépare la table de simulation à partir des dates calculées et des saisies Gantt, exécute le calcul de scénario puis demande le rendu commun. Retourne si demandé les messages et indicateurs de réussite, avec enregistrement facultatif en mode silencieux.
 Public Sub GanttScenarioService_RunScenarioEngine( _
     Optional ByVal silentMode As Boolean = False, _
     Optional ByRef transactionSucceeded As Variant, _
@@ -328,30 +329,7 @@ SafeExit:
 
 End Sub
 
-
-
-
-'------------------------------------------------------------------------------
-' FR:
-' Execute le Core sur le dataset SCENARIO, reporte les resultats dans
-' tbl_CALC_GANTT_TEST et convertit les erreurs Core en messages scenario.
-'
-' EN:
-' Runs Core on the SCENARIO dataset, writes results back to tbl_CALC_GANTT_TEST,
-' and converts Core errors into scenario messages.
-'
-' Entrees / Inputs:
-' - tbl_CALC_GANTT_TEST preparee par Run_Gantt_Scenario_Engine.
-'
-' Sorties / Outputs:
-' - Colonnes Calc Test, Warning/Error Flag et messages scenario.
-'
-' Appele par / Called by:
-' - Run_Gantt_Scenario_Engine.
-'
-' Notes:
-' - Frontiere SCENARIO vers Core Calculation; pas d'ecriture durable WBS.
-'------------------------------------------------------------------------------
+' Construit le jeu de scénario et son réseau compilé, appelle Run_Calc_Core puis écrit les résultats de test en colonnes. Renvoie les erreurs racines structurées à la console et refuse la réussite s'il reste des tâches en erreur.
 Private Function Run_Gantt_Scenario_Backend( _
     ByVal tblTest As ListObject, _
     Optional ByVal consoleMessages As Variant) As Boolean
@@ -485,29 +463,7 @@ SafeExit:
 
 End Function
 
-
-
-'------------------------------------------------------------------------------
-' FR:
-' Convertit la table scenario live en dataset Core sans Actual, Forecast ni contraintes,
-' avec les dates calculees courantes comme baseline de simulation.
-'
-' EN:
-' Converts the live scenario table into a Core dataset without Actual, Forecast,
-' or constraints, using current calculated dates as the simulation baseline.
-'
-' Entrees / Inputs:
-' - tbl_CALC_GANTT_TEST et noms de taches WBS par ID.
-'
-' Sorties / Outputs:
-' - dataCore/mapCore prets pour Run_Calc_Core et maps ID/row/WBS alimentees.
-'
-' Appele par / Called by:
-' - Run_Gantt_Scenario_Backend.
-'
-' Notes:
-' - Le scenario est volontairement deconnecte des contraintes pour construire une nouvelle baseline possible.
-'------------------------------------------------------------------------------
+' Convertit les saisies de simulation en début, durée et avancement d'entrée, en utilisant le calendrier pour une fin imposée. Neutralise les dates réelles, prévisionnelles et contraintes pour ce calcul de scénario.
 Private Sub BuildGanttScenarioCoreDataset( _
     ByVal tblTest As ListObject, _
     ByRef dataCore As Variant, _
@@ -638,12 +594,7 @@ Private Sub BuildGanttScenarioCoreDataset( _
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Actualise Apply Scenario Render sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Apply Scenario Render without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Conserve les saisies de test pendant une demande SCENARIO au service Gantt commun, puis active ce mode seulement si la préparation réussit.
 Private Sub GanttLive_ApplyScenarioRender(ByVal wsGantt As Worksheet)
 
     SetGanttPreserveTestInputs True

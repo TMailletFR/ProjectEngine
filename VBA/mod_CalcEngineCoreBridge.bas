@@ -1,26 +1,15 @@
 Attribute VB_Name = "mod_CalcEngineCoreBridge"
 Option Explicit
 
-'===============================================================================
-' MODULE : mod_CalcEngineCoreBridge
-' DOMAINE / DOMAIN : Core Bridge Orchestration
-'
-' FR
-' Orchestre la synchronisation, le Core, les analytics et les writers du workflow planning.
-' Delegue le calcul, les diagnostics et les ecritures a leurs services proprietaires.
-'
-' EN
-' Orchestrates synchronization, Core, analytics and writers for the planning workflow.
-' Delegates calculation, diagnostics and writes to their owning services.
-'
-' CONTRATS / CONTRACTS : Run_Calc_Engine_CoreBridge
-' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : Aucun / None
-'===============================================================================
+' Nom et mission : mod_CalcEngineCoreBridge orchestre le calcul du planning entre les tables Excel et le moteur en mémoire.
+' Responsabilité : enchaîne préparation, synchronisation WBS et contraintes, détection des changements, calcul Core, analytics et retours contrôlés vers les tables.
+' Entrées : WBS, contraintes, état précédent de CALC, liens logiques et demande éventuelle de recalcul complet.
+' Sorties : dates et logique calculées, analytics ou leur effacement, écarts de référence, état de calcul et diagnostics présentés à la console.
+' Interactions : le moteur Core calcule sur un réseau compilé partagé ; les services de synchronisation et d'écriture détiennent les transferts ; MacroGuard gère l'exécution et son annulation.
+' Limites : ne dessine pas le Gantt. Le calcul et l'écriture des dates peuvent être partiels jusqu'à 30 % de lignes impactées ; les analytics activées et les écarts restent globaux. Une erreur Core arrête les étapes aval normales.
 
-'------------------------------------------------------------------------------
-' FR: Lance le workflow Calc Engine Core Bridge.
-' EN: Runs the Calc Engine Core Bridge workflow.
-'------------------------------------------------------------------------------
+
+' Synchronise les entrées en préservant les résultats nécessaires à l'incrémental, compile les liens puis choisit le calcul partiel ou complet selon les changements et leur impact. Après un calcul sans erreur, délègue analytics, retours WBS et écarts ; gère aussi l'état vide, l'absence de changement et l'annulation.
 Public Sub Run_Calc_Engine_CoreBridge(Optional ByVal forceFullRecalcOverride As Boolean = False)
 
     Dim perfScope As clsPerfScope
@@ -322,11 +311,7 @@ ErrHandler:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Construit une synthese bornee des erreurs Core presentes dans CALC. En cas d'echec de lecture, retourne un texte fallback explicite au lieu de masquer l'erreur.
-' EN: Builds a bounded summary of Core errors stored in CALC. If the read fails, returns an explicit fallback message instead of hiding the error.
-'------------------------------------------------------------------------------
-
+' Compose dans la langue du journal un résumé borné des lignes CALC en erreur, avec identifiant, WBS et détail disponible.
 Private Function CalcBridge_GetCoreErrorSummary( _
     ByVal tblCalc As ListObject, _
     Optional ByVal maxRows As Long = 12) As String
@@ -415,11 +400,7 @@ FailSafe:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Detecte les lignes CALC marquees ERROR avant tout push WBS. La verification est fail-closed : toute erreur de lecture bloque la suite du workflow.
-' EN: Detects CALC rows marked ERROR before any WBS push. The check is fail-closed: any read failure blocks the remaining workflow.
-'------------------------------------------------------------------------------
-
+' Recherche un drapeau ERROR dans CALC pour bloquer la suite du workflow ; une erreur technique de lecture est considérée bloquante.
 Private Function CalcBridge_HasCoreErrors(ByVal tblCalc As ListObject) As Boolean
 
     Dim mapCalc As Object

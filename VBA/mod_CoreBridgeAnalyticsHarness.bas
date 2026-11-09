@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_CoreBridgeAnalyticsHarness"
 Option Explicit
 
+' Nom et mission : mod_CoreBridgeAnalyticsHarness est un outil explicite de vérification des avertissements analytiques transmis par CoreBridge.
+' Responsabilité : prépare des données synthétiques, appelle les producteurs existants et examine leur capture de console ainsi que les événements enregistrés.
+' Entrées : copie de test contenant les tables WBS et CALC, chemins de capture et de matrice de résultats.
+' Sorties : données de test modifiées, historique réinitialisé, fichiers de capture, de résultats et de trace, statut d'exécution.
+' Interactions : utilise les analyses de délai et de tâches parentes, les avertissements de type de tâche, la politique de capture et le circuit commun de messages.
+' Limites : réservé aux copies jetables, hors parcours utilisateur ; ne restaure pas les données remplacées et ne valide pas l'aspect d'une console visible ni les acquittements par une interaction réelle.
+
+
 '===============================================================================
-' MODULE : mod_CoreBridgeAnalyticsHarness
 ' DOMAINE / DOMAIN : Validation Harnesses
 '
 ' FR
@@ -20,10 +27,7 @@ Option Explicit
 
 Private gCoreBridgeAnalyticsTracePath As String
 
-'------------------------------------------------------------------------------
-' FR: Execute un smoke contractuel des warnings CoreBridge Analytics.
-' EN: Runs a contractual smoke for CoreBridge Analytics warnings.
-'------------------------------------------------------------------------------
+' Exécute sur une copie de test les cas de dépassement d'échéance, dates de synthèse, avancement LOE et topologie incomplète, puis vérifie les textes capturés et certains événements. Modifie les tables et efface historique et acquittements.
 Public Function CoreBridgeAnalyticsHarness_Smoke( _
     ByVal capturePath As String, _
     ByVal matrixPath As String) As String
@@ -123,11 +127,7 @@ Fail:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Analytics Harness Calc Row Is Summary et signale toute divergence au harnais.
-' EN: Verifies the Analytics Harness Calc Row Is Summary contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Utilise les constructeurs de relations parentales du moteur pour vérifier qu'une tâche synthétique est bien reconnue comme parent dans CALC.
 Private Function CoreBridgeAnalyticsHarness_CalcRowIsSummary( _
     ByVal tblCalc As ListObject, _
     ByVal mapCalc As Object, _
@@ -145,11 +145,7 @@ Private Function CoreBridgeAnalyticsHarness_CalcRowIsSummary( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Analytics Harness Reset Synthetic Inputs et signale toute divergence au harnais.
-' EN: Verifies the Analytics Harness Reset Synthetic Inputs contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Efface les champs susceptibles de perturber les cas synthétiques dans toutes les lignes de WBS et CALC ; ne constitue pas une remise à zéro produit.
 Private Sub CoreBridgeAnalyticsHarness_ResetSyntheticInputs( _
     ByVal tblWBS As ListObject, _
     ByVal mapWBS As Object, _
@@ -180,13 +176,7 @@ Private Sub CoreBridgeAnalyticsHarness_ResetSyntheticInputs( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Analytics Harness Clear If Exists et signale toute divergence au harnais.
-' EN: Verifies the Analytics Harness Clear If Exists contract and reports any divergence to the harness.
-' FR - Effet de bord : efface uniquement les donnees ou objets cibles du contrat.
-' EN - Side effect: clears only data or objects targeted by the contract.
-'------------------------------------------------------------------------------
-
+' Vide un champ d'une ligne de test uniquement si sa colonne existe dans la carte fournie.
 Private Sub CoreBridgeAnalyticsHarness_ClearIfExists( _
     ByVal tbl As ListObject, _
     ByVal mapObj As Object, _
@@ -199,15 +189,7 @@ Private Sub CoreBridgeAnalyticsHarness_ClearIfExists( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Analytics Harness Prepare Deadline Row et signale toute divergence au harnais.
-' EN: Verifies the Analytics Harness Prepare Deadline Row contract and reports any divergence to the harness.
-' FR - Effet de bord : ecrit dans une table Excel detenue par le workflow.
-' FR - Effet de bord : efface uniquement les donnees ou objets cibles du contrat.
-' EN - Side effect: writes to an Excel table owned by the workflow.
-' EN - Side effect: clears only data or objects targeted by the contract.
-'------------------------------------------------------------------------------
-
+' Installe une tâche de test finissant cinq jours après son échéance pour vérifier l'écriture de la marge et l'avertissement associé.
 Private Sub CoreBridgeAnalyticsHarness_PrepareDeadlineRow( _
     ByVal tblCalc As ListObject, _
     ByVal mapCalc As Object, _
@@ -229,13 +211,7 @@ Private Sub CoreBridgeAnalyticsHarness_PrepareDeadlineRow( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Analytics Harness Prepare Parent Rows et signale toute divergence au harnais.
-' EN: Verifies the Analytics Harness Prepare Parent Rows contract and reports any divergence to the harness.
-' FR - Effet de bord : ecrit dans une table Excel detenue par le workflow.
-' EN - Side effect: writes to an Excel table owned by the workflow.
-'------------------------------------------------------------------------------
-
+' Crée une relation parent-enfant avec une date prévisionnelle saisie sur le parent pour déclencher l'avertissement attendu.
 Private Sub CoreBridgeAnalyticsHarness_PrepareParentRows( _
     ByVal tblCalc As ListObject, _
     ByVal mapCalc As Object, _
@@ -270,13 +246,7 @@ Private Sub CoreBridgeAnalyticsHarness_PrepareParentRows( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Analytics Harness Prepare Task Type Rows et signale toute divergence au harnais.
-' EN: Verifies the Analytics Harness Prepare Task Type Rows contract and reports any divergence to the harness.
-' FR - Effet de bord : ecrit dans une table Excel detenue par le workflow.
-' EN - Side effect: writes to an Excel table owned by the workflow.
-'------------------------------------------------------------------------------
-
+' Écrit une activité de niveau d'effort avec avancement saisi dans WBS et son identité correspondante dans CALC pour tester les avertissements de type.
 Private Sub CoreBridgeAnalyticsHarness_PrepareTaskTypeRows( _
     ByVal tblWBS As ListObject, _
     ByVal mapWBS As Object, _
@@ -303,11 +273,7 @@ Private Sub CoreBridgeAnalyticsHarness_PrepareTaskTypeRows( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Analytics Harness Write Matrix et signale toute divergence au harnais.
-' EN: Verifies the Analytics Harness Write Matrix contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Écrit les résultats de recherche dans l'historique et la capture pour quatre diagnostics ; les valeurs de la colonne ACK sont fournies explicitement, pas mesurées par interaction.
 Private Sub CoreBridgeAnalyticsHarness_WriteMatrix( _
     ByVal matrixPath As String, _
     ByVal capturePath As String)
@@ -325,11 +291,7 @@ Private Sub CoreBridgeAnalyticsHarness_WriteMatrix( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Analytics Harness Write Matrix Row et signale toute divergence au harnais.
-' EN: Verifies the Analytics Harness Write Matrix Row contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Sérialise une ligne de résultats avec diagnostic, gravité, producteur et indicateurs reçus sans effectuer de vérification supplémentaire.
 Private Sub CoreBridgeAnalyticsHarness_WriteMatrixRow( _
     ByVal fileNo As Integer, _
     ByVal diagnosticName As String, _
@@ -349,11 +311,7 @@ Private Sub CoreBridgeAnalyticsHarness_WriteMatrixRow( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Analytics Harness Require Column et signale toute divergence au harnais.
-' EN: Verifies the Analytics Harness Require Column contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Arrête le test avec une erreur explicite si la carte ou une colonne nécessaire au cas synthétique manque.
 Private Sub CoreBridgeAnalyticsHarness_RequireColumn(ByVal mapObj As Object, ByVal columnName As String)
 
     If mapObj Is Nothing Then Err.Raise vbObjectError + 9410, "CoreBridgeAnalyticsHarness", "Missing map"
@@ -361,11 +319,7 @@ Private Sub CoreBridgeAnalyticsHarness_RequireColumn(ByVal mapObj As Object, ByV
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Analytics Harness Event Type Exists et signale toute divergence au harnais.
-' EN: Verifies the Analytics Harness Event Type Exists contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Recherche le type d'événement attendu dans tbl_CALC_ALARM après les appels aux producteurs de messages.
 Private Function CoreBridgeAnalyticsHarness_EventTypeExists(ByVal eventType As String) As Boolean
 
     Dim ws As Worksheet
@@ -391,11 +345,7 @@ Private Function CoreBridgeAnalyticsHarness_EventTypeExists(ByVal eventType As S
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Analytics Harness Capture Has Text et signale toute divergence au harnais.
-' EN: Verifies the Analytics Harness Capture Has Text contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Recherche un fragment de texte dans le fichier de capture de console sans interpréter son rendu visuel.
 Private Function CoreBridgeAnalyticsHarness_CaptureHasText( _
     ByVal capturePath As String, _
     ByVal expectedText As String) As Boolean
@@ -418,11 +368,7 @@ Private Function CoreBridgeAnalyticsHarness_CaptureHasText( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Analytics Harness Captured Message Count et signale toute divergence au harnais.
-' EN: Verifies the Analytics Harness Captured Message Count contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Compte les lignes de capture après l'en-tête pour estimer le nombre de messages exportés.
 Private Function CoreBridgeAnalyticsHarness_CapturedMessageCount(ByVal capturePath As String) As Long
 
     Dim fileNo As Integer
@@ -443,11 +389,7 @@ Private Function CoreBridgeAnalyticsHarness_CapturedMessageCount(ByVal capturePa
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Analytics Harness Assert et signale toute divergence au harnais.
-' EN: Verifies the Analytics Harness Assert contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Consigne une assertion de test échouée et interrompt le cas par une erreur VBA explicite.
 Private Sub CoreBridgeAnalyticsHarness_Assert(ByVal condition As Boolean, ByVal messageText As String)
 
     If Not condition Then
@@ -457,11 +399,7 @@ Private Sub CoreBridgeAnalyticsHarness_Assert(ByVal condition As Boolean, ByVal 
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Analytics Harness Trace et signale toute divergence au harnais.
-' EN: Verifies the Analytics Harness Trace contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Ajoute une étape horodatée au fichier de trace du harnais sans faire échouer le test si cette trace ne peut pas être écrite.
 Private Sub CoreBridgeAnalyticsHarness_Trace(ByVal messageText As String)
 
     Dim fileNo As Integer
@@ -476,11 +414,7 @@ Private Sub CoreBridgeAnalyticsHarness_Trace(ByVal messageText As String)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Analytics Harness Delete File et signale toute divergence au harnais.
-' EN: Verifies the Analytics Harness Delete File contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Supprime un ancien fichier de preuve au chemin fourni avant une nouvelle campagne, en tolérant son absence.
 Private Sub CoreBridgeAnalyticsHarness_DeleteFile(ByVal filePath As String)
 
     On Error Resume Next
@@ -491,11 +425,7 @@ Private Sub CoreBridgeAnalyticsHarness_DeleteFile(ByVal filePath As String)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie le contrat Analytics Harness Tsv et signale toute divergence au harnais.
-' EN: Verifies the Analytics Harness Tsv contract and reports any divergence to the harness.
-'------------------------------------------------------------------------------
-
+' Protège les tabulations et sauts de ligne des textes afin de garder une seule ligne par résultat dans le fichier tabulé.
 Private Function CoreBridgeAnalyticsHarness_Tsv(ByVal value As String) As String
 
     CoreBridgeAnalyticsHarness_Tsv = Replace(Replace(Replace(value, vbTab, " "), vbCr, "\r"), vbLf, "\n")

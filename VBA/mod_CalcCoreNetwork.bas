@@ -1,36 +1,20 @@
 Attribute VB_Name = "mod_CalcCoreNetwork"
 Option Explicit
 
-'===============================================================================
-' MODULE : mod_CalcCoreNetwork
-' DOMAINE / DOMAIN : Core Calculation
-'
-' FR
-' Construit le graphe Core, l'ordre topologique, les relations parent/enfant et les rollups summary.
-' Ne doit pas contourner les contrats publics des autres domaines.
-'
-' EN
-' Builds the Core graph, topological order, parent/child relations and summary rollups.
-' Must not bypass public contracts owned by other domains.
-'
-' CONTRATS / CONTRACTS : Core_CreateLinksBySucc, Core_MakeLink, Core_AddLink, Core_GetLinkPredId, Core_GetLinkType, Core_GetLinkLag, Core_GetLinkSummarySourceId, Core_BuildRowById
-' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : Aucun / None
-'===============================================================================
+' Nom et mission : mod_CalcCoreNetwork prépare et parcourt les relations de tâches utilisées par le moteur de calcul.
+' Responsabilité : représente les liens en mémoire, indexe tâches et enfants, ordonne les feuilles et propage les erreurs ou les dates récapitulatives.
+' Entrées : tableau métier, correspondance des colonnes, identifiants de tâches et liens par successeur.
+' Sorties : index de réseau, ordre de calcul, ensemble des tâches en erreur et dates récapitulatives modifiées dans le tableau fourni.
+' Interactions : utilise les accès aux valeurs et règles de tâches du Core ainsi que le calendrier pour les durées récapitulatives.
+' Limites : travaille sur les données reçues en mémoire ; ne lit ni les tables Excel ni les formes Gantt, et un tri incomplet doit être contrôlé par l'appelant.
 
-'------------------------------------------------------------------------------
-' FR: Construit la map ID successeur -> collection de records de lien a partir des donnees fournies par l'appelant.
-' EN: Builds the successor-ID-to-link-records map from data supplied by the caller.
-'------------------------------------------------------------------------------
 
+' Crée le conteneur en mémoire qui regroupera les relations entrantes de chaque tâche successeur.
 Public Function Core_CreateLinksBySucc() As Object
     Set Core_CreateLinksBySucc = CreateObject("Scripting.Dictionary")
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit le record de lien PredID/Type/Lag/SummarySource a partir des donnees fournies par l'appelant.
-' EN: Builds the PredID/Type/Lag/SummarySource link record from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Prépare une relation avec prédécesseur, type, décalage et éventuelle origine récapitulative dans le format attendu par le Core.
 Public Function Core_MakeLink( _
     ByVal predId As String, _
     ByVal linkType As String, _
@@ -48,11 +32,7 @@ Public Function Core_MakeLink( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Ajoute le record de lien PredID/Type/Lag/SummarySource a la structure cible fournie par l'appelant.
-' EN: Adds the PredID/Type/Lag/SummarySource link record to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Ajoute une relation au successeur concerné après nettoyage des identifiants, sans ajouter de lien lorsque l'une des extrémités manque.
 Public Sub Core_AddLink( _
     ByVal linksBySuccId As Object, _
     ByVal succId As String, _
@@ -81,38 +61,22 @@ Public Sub Core_AddLink( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne l'ID predecesseur stocke dans le record de lien sans exposer de mutateur sur l'etat source.
-' EN: Returns the predecessor ID stored in the link record without exposing a mutator for source state.
-'------------------------------------------------------------------------------
-
+' Extrait l'identifiant du prédécesseur d'une relation au format Core.
 Public Function Core_GetLinkPredId(ByRef oneLink As Variant) As String
     Core_GetLinkPredId = Trim$(CStr(oneLink(0)))
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne le type FS/SS/FF du record de lien sans exposer de mutateur sur l'etat source.
-' EN: Returns the link record FS/SS/FF type without exposing a mutator for source state.
-'------------------------------------------------------------------------------
-
+' Fournit le type de relation normalisé pour interpréter les contraintes entre dates de tâches.
 Public Function Core_GetLinkType(ByRef oneLink As Variant) As String
     Core_GetLinkType = UCase$(Trim$(CStr(oneLink(1))))
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne le lag stocke dans le record de lien sans exposer de mutateur sur l'etat source.
-' EN: Returns the lag stored in the link record without exposing a mutator for source state.
-'------------------------------------------------------------------------------
-
+' Extrait le décalage numérique associé à une relation du Core.
 Public Function Core_GetLinkLag(ByRef oneLink As Variant) As Double
     Core_GetLinkLag = CDbl(oneLink(2))
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne l'ID summary source du lien expanse sans exposer de mutateur sur l'etat source.
-' EN: Returns the expanded link's source summary ID without exposing a mutator for source state.
-'------------------------------------------------------------------------------
-
+' Retrouve l'origine récapitulative facultative d'une relation, en acceptant les anciens liens qui ne possèdent pas ce champ.
 Public Function Core_GetLinkSummarySourceId(ByRef oneLink As Variant) As String
 
     On Error GoTo SafeExit
@@ -129,12 +93,7 @@ SafeExit:
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Construit l'index ID -> ligne du dataset a partir des donnees fournies par l'appelant.
-' EN: Builds the dataset ID-to-row index from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Indexe les lignes métier par identifiant pour retrouver les tâches en mémoire sans recherche répétée dans le tableau.
 Public Function Core_BuildRowById( _
     ByRef dataArr As Variant, _
     ByVal mapCol As Object) As Object
@@ -160,12 +119,7 @@ Public Function Core_BuildRowById( _
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Construit la map ID -> ParentID a partir des donnees fournies par l'appelant.
-' EN: Builds the ID-to-ParentID map from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Recense les identifiants des lignes reconnues comme récapitulatives pour les distinguer des tâches feuilles.
 Public Function Core_BuildParentIds( _
     ByRef dataArr As Variant, _
     ByVal mapCol As Object, _
@@ -194,12 +148,7 @@ Public Function Core_BuildParentIds( _
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Construit la map parent ID -> enfants directs a partir des donnees fournies par l'appelant.
-' EN: Builds the parent-ID-to-direct-children map from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Associe à chaque tâche ses enfants hiérarchiques directs d'après ParentID, en ignorant les parents absents de l'index.
 Public Function Core_BuildDirectChildrenById( _
     ByRef dataArr As Variant, _
     ByVal mapCol As Object, _
@@ -236,12 +185,7 @@ Public Function Core_BuildDirectChildrenById( _
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Construit la map predecesseur ID -> successeurs a partir des donnees fournies par l'appelant.
-' EN: Builds the predecessor-ID-to-successors map from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Inverse les liens entrants pour retrouver les successeurs de chaque prédécesseur, notamment lors du tri et des propagations.
 Public Function Core_BuildChildrenByPred( _
     ByVal rowById As Object, _
     ByVal linksBySuccId As Object) As Object
@@ -282,12 +226,7 @@ Public Function Core_BuildChildrenByPred( _
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Construit l'ensemble des IDs de taches feuilles valides a partir des donnees fournies par l'appelant.
-' EN: Builds the set of valid leaf-task IDs from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Sélectionne les tâches de l'index qui ne figurent pas dans l'ensemble des récapitulatifs.
 Public Function Core_BuildValidLeafIds( _
     ByVal rowById As Object, _
     ByVal parentIds As Object) As Object
@@ -313,12 +252,7 @@ Public Function Core_BuildValidLeafIds( _
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Construit la map des degres entrants du reseau a partir des donnees fournies par l'appelant.
-' EN: Builds the network indegree map from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Compte les relations entrantes entre tâches admissibles pour déterminer lesquelles peuvent être calculées en premier.
 Public Function Core_BuildIndegree( _
     ByVal validIds As Object, _
     ByVal linksBySuccId As Object) As Object
@@ -361,12 +295,7 @@ Public Function Core_BuildIndegree( _
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Retourne la collection Topo Sort Leaf Network sans modifier les donnees d'entree.
-' EN: Returns the Topo Sort Leaf Network collection without mutating input data.
-'------------------------------------------------------------------------------
-
+' Ordonne les tâches feuilles après leurs prédécesseurs en consommant les compteurs entrants fournis ; un cycle peut laisser un ordre incomplet.
 Public Function Core_TopoSortLeafNetwork( _
     ByVal validIds As Object, _
     ByVal childrenByPred As Object, _
@@ -412,11 +341,7 @@ Public Function Core_TopoSortLeafNetwork( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si la collection Topo Failure satisfait la condition attendue, sans modifier les donnees source.
-' EN: Returns whether the Topo Failure collection satisfies the expected condition without mutating source data.
-'------------------------------------------------------------------------------
-
+' Détecte l'absence d'ordre ou un nombre de tâches ordonnées différent du réseau attendu, sans identifier lui-même la cause du blocage.
 Public Function Core_HasTopoFailure( _
     ByVal topoOrder As Collection, _
     ByVal validIds As Object) As Boolean
@@ -430,11 +355,7 @@ Public Function Core_HasTopoFailure( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Propage ou agrege la collection Error To Children selon les relations du reseau courant.
-' EN: Propagates or rolls up the Error To Children collection through current network relations.
-'------------------------------------------------------------------------------
-
+' Marque une tâche et tous ses successeurs accessibles comme touchés par une erreur, sans revisiter ceux déjà signalés.
 Public Sub Core_PropagateErrorToChildren( _
     ByVal startId As String, _
     ByVal childrenByPred As Object, _
@@ -467,12 +388,7 @@ Public Sub Core_PropagateErrorToChildren( _
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Propage ou agrege la map Summary Dates selon les relations du reseau courant.
-' EN: Propagates or rolls up the Summary Dates map through current network relations.
-'------------------------------------------------------------------------------
-
+' Remonte les dates extrêmes des enfants vers les récapitulatifs en plusieurs passes jusqu'à stabilisation ou limite, avec durée adaptée au calendrier du parent.
 Public Sub Core_RollupSummaryDates( _
     ByRef dataArr As Variant, _
     ByVal mapCol As Object, _

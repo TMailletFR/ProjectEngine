@@ -1,27 +1,15 @@
 Attribute VB_Name = "mod_CoreBridgeDiagFormatting"
 Option Explicit
 
-'===============================================================================
-' MODULE : mod_CoreBridgeDiagFormatting
-' DOMAINE / DOMAIN : Core Bridge
-'
-' FR
-' Construit les textes bilingues des diagnostics CoreBridge sans lire Excel ni recalculer le planning.
-' Ne doit pas contourner les contrats publics des autres domaines.
-'
-' EN
-' Builds bilingual CoreBridge diagnostic text without reading Excel or recalculating planning.
-' Must not bypass public contracts owned by other domains.
-'
-' CONTRATS / CONTRACTS : CalcBridge_BuildGroupedMessage, CalcBridge_BuildInlineList, CalcBridge_BuildInlineWBSList, CalcBridge_BuildUpstreamViolationItems, CalcBridge_CycleDetailMessageFromCoreError, CalcBridge_ToPMConstraintMessage, CalcBridge_BuildMissingBaselineRexMessage, CalcBridge_BuildLOEExplicitPredecessorMessage
-' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : Aucun / None
-'===============================================================================
+' Nom et mission : mod_CoreBridgeDiagFormatting transforme les diagnostics de calcul en explications lisibles pour le responsable du planning.
+' Responsabilité : compose les listes de tâches, les détails de contraintes, les conflits de dates et les explications concernant les activités de niveau d'effort.
+' Entrées : diagnostics structurés, identifiants et libellés WBS, noms de tâches, décalages et clés du catalogue de textes.
+' Sorties : textes bilingues ou fragments destinés aux messages de console et listes de jetons d'acquittement.
+' Interactions : s'appuie sur TextCatalog et PlanningMessageText ; mod_CoreBridgeDiagnostics choisit ensuite la gravité et le circuit de diffusion.
+' Limites : ne lit pas directement les tables Excel, ne calcule pas les dates et ne journalise rien ; certains fragments hérités, notamment la cascade, sont composés uniquement en français.
 
 
-'------------------------------------------------------------------------------
-' FR: Construit un message bilingue groupe pour des IDs/WBS.
-' EN: Builds a bilingual grouped message for IDs/WBS values.
-'------------------------------------------------------------------------------
+' Compose un message de catalogue avec les listes parallèles d'ID et de codes WBS, limitées chacune à vingt éléments visibles.
 Public Function CalcBridge_BuildGroupedMessage( _
     ByVal idsDict As Object, _
     ByVal idToWbs As Object, _
@@ -39,10 +27,7 @@ Public Function CalcBridge_BuildGroupedMessage( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Formate une liste compacte d'IDs pour un diagnostic groupe.
-' EN: Formats a compact ID list for a grouped diagnostic.
-'------------------------------------------------------------------------------
+' Présente les premières clés d'un ensemble et indique le nombre d'éléments supplémentaires sans produire une liste interminable.
 Public Function CalcBridge_BuildInlineList( _
     ByVal idsDict As Object, _
     ByVal maxItems As Long) As String
@@ -75,10 +60,7 @@ Public Function CalcBridge_BuildInlineList( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Formate une liste compacte de WBS correspondant a des IDs.
-' EN: Formats a compact WBS list matching IDs.
-'------------------------------------------------------------------------------
+' Présente les codes WBS correspondant aux ID dans le même ordre, avec un tiret si le code est absent et un compte des éléments masqués.
 Public Function CalcBridge_BuildInlineWBSList( _
     ByVal idsDict As Object, _
     ByVal idToWbs As Object, _
@@ -127,10 +109,7 @@ Public Function CalcBridge_BuildInlineWBSList( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Formate les couples ID/WBS des violations amont.
-' EN: Formats ID/WBS pairs for upstream violations.
-'------------------------------------------------------------------------------
+' Associe chaque ID à son code WBS pour identifier les tâches en conflit avec leur amont, en limitant la longueur de la liste.
 Public Function CalcBridge_BuildUpstreamViolationItems( _
     ByVal idsDict As Object, _
     ByVal idToWbs As Object, _
@@ -179,10 +158,7 @@ Public Function CalcBridge_BuildUpstreamViolationItems( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Lit une valeur texte dans un dictionnaire diagnostic.
-' EN: Reads a text value from a diagnostic dictionary.
-'------------------------------------------------------------------------------
+' Lit un champ textuel facultatif d'un diagnostic en retirant les espaces périphériques.
 Private Function CalcBridge_DiagString(ByVal diag As Object, ByVal key As String) As String
 
     If diag Is Nothing Then Exit Function
@@ -190,10 +166,7 @@ Private Function CalcBridge_DiagString(ByVal diag As Object, ByVal key As String
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Lit une valeur brute dans un dictionnaire diagnostic.
-' EN: Reads a raw value from a diagnostic dictionary.
-'------------------------------------------------------------------------------
+' Récupère une valeur facultative du diagnostic sans la convertir, afin de conserver son type pour le formatage.
 Private Function CalcBridge_DiagValue(ByVal diag As Object, ByVal key As String) As Variant
 
     If diag Is Nothing Then Exit Function
@@ -201,10 +174,7 @@ Private Function CalcBridge_DiagValue(ByVal diag As Object, ByVal key As String)
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Formate une valeur diagnostic quelconque en texte affichable.
-' EN: Formats any diagnostic value as display text.
-'------------------------------------------------------------------------------
+' Rend une valeur de diagnostic affichable, avec un tiret pour l'absence et un format jour/mois/année pour les valeurs reconnues comme dates.
 Private Function CalcBridge_DiagnosticAnyValueText(ByVal value As Variant) As String
 
     If Not HasValue(value) Then
@@ -217,10 +187,7 @@ Private Function CalcBridge_DiagnosticAnyValueText(ByVal value As Variant) As St
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Formate le libelle lisible d'une tache dans un diagnostic.
-' EN: Formats the readable task label used in diagnostics.
-'------------------------------------------------------------------------------
+' Identifie une tâche par son WBS et son nom disponibles, ou par un libellé d'ID anglais si les deux manquent.
 Private Function CalcBridge_DiagnosticTaskLabel( _
     ByVal taskId As String, _
     ByVal idToWbs As Object, _
@@ -251,10 +218,7 @@ Private Function CalcBridge_DiagnosticTaskLabel( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Formate une date de diagnostic ou un tiret si absente.
-' EN: Formats a diagnostic date or a dash when absent.
-'------------------------------------------------------------------------------
+' Présente une date de diagnostic en jour/mois/année ou un tiret lorsqu'elle n'est pas renseignée.
 Private Function CalcBridge_DiagnosticDateText(ByVal dateValue As Variant) As String
 
     If HasValue(dateValue) Then
@@ -265,10 +229,7 @@ Private Function CalcBridge_DiagnosticDateText(ByVal dateValue As Variant) As St
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Formate un lag diagnostic avec signe explicite.
-' EN: Formats a diagnostic lag with an explicit sign.
-'------------------------------------------------------------------------------
+' Formate le décalage avec un signe explicite et un point décimal, en conservant jusqu'à deux décimales.
 Private Function CalcBridge_FormatDiagnosticLag(ByVal lagValue As Double) As String
 
     Dim lagText As String
@@ -283,12 +244,7 @@ Private Function CalcBridge_FormatDiagnosticLag(ByVal lagValue As Double) As Str
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Cycle Detail Message From Core Error sans modifier les donnees d'entree.
-' EN: Returns the Cycle Detail Message From Core Error value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Extrait la partie commençant au marqueur FR: d'une erreur de cycle ; renvoie vide si ce détail bilingue n'est pas présent.
 Public Function CalcBridge_CycleDetailMessageFromCoreError(ByVal errMsg As String) As String
 
     Dim markerPos As Long
@@ -305,12 +261,7 @@ Public Function CalcBridge_CycleDetailMessageFromCoreError(ByVal errMsg As Strin
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur To PM Constraint Message sans modifier les donnees d'entree.
-' EN: Returns the To PM Constraint Message value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Remplace les formulations techniques connues des conflits de contraintes par leurs formulations destinées au responsable de planning, dans les deux langues.
 Public Function CalcBridge_ToPMConstraintMessage(ByVal rawMessage As String) As String
 
     Dim msg As String
@@ -345,12 +296,7 @@ Public Function CalcBridge_ToPMConstraintMessage(ByVal rawMessage As String) As 
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Transforme la valeur Replace PM Message sans modifier la semantique du message source.
-' EN: Transforms the Replace PM Message value without changing source-message semantics.
-'------------------------------------------------------------------------------
-
+' Substitue dans un texte les formulations française et anglaise associées à une clé par celles de la clé de remplacement.
 Private Sub CalcBridge_ReplacePMMessageKey( _
     ByRef msg As String, _
     ByVal sourceKey As String, _
@@ -363,12 +309,7 @@ Private Sub CalcBridge_ReplacePMMessageKey( _
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Construit la map Missing Baseline Rex Message a partir des donnees fournies par l'appelant.
-' EN: Builds the Missing Baseline Rex Message map from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Explique quelles tâches n'ont pas les données de référence nécessaires aux analyses REX, avec leurs ID et codes WBS.
 Public Function CalcBridge_BuildMissingBaselineRexMessage( _
     ByVal missingIds As Object, _
     ByVal idToWbs As Object) As String
@@ -386,12 +327,7 @@ Public Function CalcBridge_BuildMissingBaselineRexMessage( _
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Construit la collection LOE Explicit Predecessor Message a partir des donnees fournies par l'appelant.
-' EN: Builds the LOE Explicit Predecessor Message collection from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Détaille les liens où une activité de niveau d'effort a été saisie explicitement comme prédécesseur, en identifiant successeur, activité et relation.
 Public Function CalcBridge_BuildLOEExplicitPredecessorMessage(ByVal details As Collection) As String
 
     Dim detail As Object
@@ -416,12 +352,7 @@ Public Function CalcBridge_BuildLOEExplicitPredecessorMessage(ByVal details As C
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Construit la collection LOE Parent Predecessor Message a partir des donnees fournies par l'appelant.
-' EN: Builds the LOE Parent Predecessor Message collection from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Explique les dépendances problématiques impliquant une activité de niveau d'effort via son parent, avec les trois tâches concernées.
 Public Function CalcBridge_BuildLOEParentPredecessorMessage(ByVal details As Collection) As String
 
     Dim detail As Object
@@ -448,12 +379,7 @@ Public Function CalcBridge_BuildLOEParentPredecessorMessage(ByVal details As Col
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Ajoute la valeur Text Block a la structure cible fournie par l'appelant.
-' EN: Adds the Text Block value to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Sépare les détails successifs par une ligne blanche pour garder lisibles les messages regroupés.
 Private Sub CalcBridge_AppendTextBlock( _
     ByRef target As String, _
     ByVal blockText As String)
@@ -463,12 +389,7 @@ Private Sub CalcBridge_AppendTextBlock( _
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Retourne la map Wbs For ID sans exposer de mutateur sur l'etat source.
-' EN: Returns the Wbs For ID map without exposing a mutator for source state.
-'------------------------------------------------------------------------------
-
+' Fournit le code WBS associé à l'ID et conserve l'ID lui-même si aucune correspondance n'est disponible.
 Public Function CalcBridge_GetWbsForId( _
     ByVal idToWbs As Object, _
     ByVal idVal As String) As String
@@ -488,12 +409,7 @@ Public Function CalcBridge_GetWbsForId( _
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Normalise ou formate Format LOE Link Label selon le contrat canonique du composant.
-' EN: Normalizes or formats Format LOE Link Label according to the component contract.
-'------------------------------------------------------------------------------
-
+' Présente le type de lien et son décalage converti en entier dans les détails concernant les activités de niveau d'effort.
 Private Function CalcBridge_FormatLOELinkLabel(ByVal detail As Object) As String
 
     Dim lagVal As Double
@@ -511,12 +427,7 @@ Private Function CalcBridge_FormatLOELinkLabel(ByVal detail As Object) As String
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Construit la collection Warning Ack Token List a partir des donnees fournies par l'appelant.
-' EN: Builds the Warning Ack Token List collection from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Réunit les jetons d'acquittement non vides des tâches concernées dans une liste séparée par des points-virgules.
 Public Function CalcBridge_BuildWarningAckTokenList( _
     ByVal idsDict As Object, _
     ByVal ackTokensById As Object) As String
@@ -540,13 +451,7 @@ Public Function CalcBridge_BuildWarningAckTokenList( _
 
 End Function
 
-
-
-'------------------------------------------------------------------------------
-' FR: Construit la map Constraint Diagnostic Message a partir des donnees fournies par l'appelant.
-' EN: Builds the Constraint Diagnostic Message map from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Explique la contrainte violée, la valeur contrôlée et les dates calculées à partir du diagnostic structuré ; ajoute le détail de propagation disponible à la version française.
 Public Function CalcBridge_BuildConstraintDiagnosticMessage( _
     ByVal diag As Object, _
     ByVal idToWbs As Object, _
@@ -604,6 +509,8 @@ Public Function CalcBridge_BuildConstraintDiagnosticMessage( _
 
 End Function
 
+
+' Traduit les types de contraintes reconnus et les clés DIAG dans la langue demandée, en conservant les autres textes tels quels.
 Private Function CalcBridge_LocalizedDiagnosticToken( _
     ByVal value As String, _
     ByVal languageKey As String) As String
@@ -625,13 +532,7 @@ Private Function CalcBridge_LocalizedDiagnosticToken( _
 
 End Function
 
-
-
-'------------------------------------------------------------------------------
-' FR: Construit la map Cascade Root Cause Text a partir des donnees fournies par l'appelant.
-' EN: Builds the Cascade Root Cause Text map from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Rédige en français l'origine d'une erreur propagée avec le parent transmetteur et la tâche à l'origine du blocage.
 Private Function CalcBridge_BuildCascadeRootCauseText( _
     ByVal taskId As String, _
     ByVal cascadeDiagnostics As Object, _
@@ -660,12 +561,7 @@ Private Function CalcBridge_BuildCascadeRootCauseText( _
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Construit la map Forecast Start Dependency Diagnostic Message a partir des donnees fournies par l'appelant.
-' EN: Builds the Forecast Start Dependency Diagnostic Message map from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Explique pourquoi le début demandé en test ou scénario précède la date minimale permise par un prédécesseur, avec la relation et son décalage.
 Public Function CalcBridge_BuildForecastStartDependencyDiagnosticMessage( _
     ByVal diag As Object, _
     ByVal idToWbs As Object, _

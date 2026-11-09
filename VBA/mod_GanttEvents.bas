@@ -1,27 +1,15 @@
 Attribute VB_Name = "mod_GanttEvents"
 Option Explicit
 
-'===============================================================================
-' MODULE : mod_GanttEvents
-' DOMAINE / DOMAIN : Gantt
-'
-' FR
-' Traite les changements de cellules Gantt et declenche les transactions de simulation appropriees.
-' Ne doit pas contourner les contrats publics des autres domaines.
-'
-' EN
-' Handles Gantt cell changes and triggers the appropriate simulation transactions.
-' Must not bypass public contracts owned by other domains.
-'
-' CONTRATS / CONTRACTS : Handle_Gantt_Change
-' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : Handle_Gantt_Change
-'===============================================================================
+' Nom et mission : mod_GanttEvents contrôle les modifications de cellules saisies dans le Gantt.
+' Responsabilité : accepte les zones de test autorisées, normalise leurs dates et pourcentages et annule les modifications interdites ou invalides.
+' Entrées : feuille GANTT et plage modifiée, indicateur d'écriture interne et format de date configuré.
+' Sorties : saisies validées ou annulées, messages bloquants et demande de réconciliation de la surveillance des déplacements.
+' Interactions : le répartiteur de changements l'appelle ; les règles de saisie de test, CoreBridge et GanttDrag assurent les traitements spécialisés.
+' Limites : ignore les écritures internes et les modifications commençant au-dessus des tâches ; ne lance ni moteur de planning ni moteur de rendu.
 
 
-'------------------------------------------------------------------------------
-' FR: Traite un changement ou evenement pour Gantt Change.
-' EN: Handles a change or event for Gantt Change.
-'------------------------------------------------------------------------------
+' Contrôle les cellules de test modifiées, annule une zone interdite ou une date ou un pourcentage invalide et normalise les valeurs admises. Restaure les événements et réconcilie ensuite la surveillance Gantt lorsque le traitement a commencé.
 Public Sub Handle_Gantt_Change(ByVal ws As Worksheet, ByVal Target As Range)
 
     Dim cell As Range
@@ -145,11 +133,7 @@ SafeExit:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ajoute la collection Gantt Events Add Console Message a la structure cible fournie par l'appelant.
-' EN: Adds the Gantt Events Add Console Message collection to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Ajoute à la collection d'erreurs de saisie Gantt un message de catalogue via la fabrique commune CoreBridge.
 Private Sub GanttEvents_AddConsoleMessage( _
     ByVal consoleMessages As Collection, _
     ByVal msgType As String, _

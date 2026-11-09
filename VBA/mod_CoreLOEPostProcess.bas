@@ -1,7 +1,17 @@
 Attribute VB_Name = "mod_CoreLOEPostProcess"
 Option Explicit
 
+' Nom et mission : mod_CoreLOEPostProcess positionne les tâches d'accompagnement LOE après le calcul des tâches qui les pilotent.
+' Responsabilité : déduire leur début des liens SS et leur fin des liens FF, appliquer les décalages et signaler les sources absentes, bloquées ou incompatibles.
+' Entrées : tâches et colonnes en mémoire, ID LOE, liens développés avec origine de synthèse, dates déjà calculées et diagnostics du Core.
+' Sorties : dates LOE par ID, logique de pilotage LOE, indicateurs analytiques effacés pour les LOE calculables et erreurs structurées en cas de blocage.
+' Interactions : le moteur Core appelle cette étape après les feuilles ; les accès communs aux liens, au calendrier et aux diagnostics portent les règles partagées.
+' Limites : exige au moins un SS et un FF et n'accepte pas d'autre type de lien ; ne rend pas le Gantt et ne donne pas aux LOE le rôle de prédécesseur d'autres tâches.
+
+
 '------------------------------------------------------------------------------
+
+' Déduit les dates LOE de prédécesseurs calculés : pour un SS issu d'une synthèse, retient d'abord le début le plus ancien de ses feuilles, puis combine les sources au plus tard ; les FF fixent la fin la plus tardive. Refuse les liens incomplets, bloqués ou autres que SS/FF, vérifie l'intervalle et retire les marges et criticités des LOE calculables.
 Public Sub Core_ApplyLOEPostProcess( _
     ByRef dataArr As Variant, _
     ByVal mapCol As Object, _

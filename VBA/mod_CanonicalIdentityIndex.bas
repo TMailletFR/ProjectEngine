@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_CanonicalIdentityIndex"
 Option Explicit
 
+' Nom et mission : mod_CanonicalIdentityIndex fournit des correspondances partagées entre identifiants, codes WBS, colonnes et lignes.
+' Responsabilité : il prépare des vues de lecture non modifiables à partir de WBS, CALC ou de tableaux fournis, et contrôle la forme canonique d'un identifiant lorsqu'on le lui demande.
+' Entrées : tables WBS ou CALC, tableaux lus en bloc, correspondances de colonnes et valeurs d'identifiant à contrôler.
+' Sorties : index en lecture seule des colonnes, WBS, positions de ligne et indications de logique de pilotage.
+' Interactions : le schéma des tables visibles résout les titres traduits et clsCanonicalReadOnlyMap protège les correspondances remises aux consommateurs.
+' Limites : il ne calcule ni ne modifie les données métier ; les constructions d'index ne constituent pas une validation d'unicité, une clé répétée remplaçant actuellement sa valeur précédente.
+
+
 '===============================================================================
-' MODULE : mod_CanonicalIdentityIndex
 ' DOMAINE / DOMAIN : Canonical Read Models
 '
 ' FR
@@ -27,6 +34,8 @@ Private Const CANONICAL_CALC_SHEET As String = "CALC"
 Private Const CANONICAL_CALC_TABLE As String = "tbl_CALC"
 
 ' Validate before CLng: rounding or alias spellings must not merge identities.
+
+' Accepte un identifiant entier de 1 à 1048575 dont la représentation textuelle est déjà canonique, et refuse notamment les dates, booléens et zéros initiaux.
 Public Function CanonicalIdentity_TryTaskId(ByVal value As Variant, ByRef idKey As String) As Boolean
     Dim number As Double
     idKey = ""
@@ -45,10 +54,7 @@ Invalid:
     idKey = ""
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit une map immuable de cle de schema (tables visibles) ou de nom (tables techniques) vers index.
-' EN: Builds an immutable schema-key (visible tables) or physical-name (technical tables) to index map.
-'------------------------------------------------------------------------------
+' Associe chaque champ à sa colonne, via le schéma pour les tables visibles ou les en-têtes physiques pour les tables techniques, puis protège le résultat en lecture seule.
 Public Function CanonicalIdentity_BuildColumnMap(ByVal tbl As ListObject) As Object
 
     Dim perfScope As clsPerfScope
@@ -70,10 +76,7 @@ Public Function CanonicalIdentity_BuildColumnMap(ByVal tbl As ListObject) As Obj
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit l'index immuable WBS normalise vers ID avec politique last-row-wins.
-' EN: Builds the immutable normalized-WBS-to-ID index with last-row-wins policy.
-'------------------------------------------------------------------------------
+' Associe les WBS normalisées aux identifiants non vides en lisant la table une fois ; une WBS répétée conserve ici la dernière valeur rencontrée.
 Public Function CanonicalIdentity_BuildWbsToIdMap( _
     ByVal tblWBS As ListObject, _
     ByVal mapWBS As Object) As Object
@@ -105,10 +108,7 @@ Public Function CanonicalIdentity_BuildWbsToIdMap( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Lit tbl_WBS et retourne son index immuable WBS normalise vers ID.
-' EN: Reads tbl_WBS and returns its immutable normalized-WBS-to-ID index.
-'------------------------------------------------------------------------------
+' Prépare la correspondance WBS vers identifiant depuis la table WBS courante et ses colonnes reconnues.
 Public Function CanonicalIdentity_GetWbsToIdMap() As Object
 
     Dim tblWBS As ListObject
@@ -120,10 +120,7 @@ Public Function CanonicalIdentity_GetWbsToIdMap() As Object
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit l'index immuable ID vers numero de ligne d'un dataset CALC.
-' EN: Builds the immutable ID-to-row-number index for a CALC dataset.
-'------------------------------------------------------------------------------
+' Indexe les positions des identifiants non vides d'un tableau fourni, puis rend cette correspondance non modifiable aux consommateurs.
 Public Function CanonicalIdentity_BuildCalcRowById( _
     ByRef arrCalc As Variant, _
     ByVal mapCalc As Object) As Object
@@ -145,10 +142,7 @@ Public Function CanonicalIdentity_BuildCalcRowById( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Lit tbl_CALC et indexe sa Driving Logic normalisee par ID.
-' EN: Reads tbl_CALC and indexes its normalized Driving Logic by ID.
-'------------------------------------------------------------------------------
+' Lit dans CALC l'indication de logique de pilotage de chaque tâche et la normalise en majuscules pour les lecteurs.
 Public Function CanonicalIdentity_GetDrivingLogicByIdMap() As Object
 
     Dim perfScope As clsPerfScope
@@ -179,10 +173,7 @@ Public Function CanonicalIdentity_GetDrivingLogicByIdMap() As Object
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Lit tbl_WBS et indexe le numero de ligne de chaque ID non vide.
-' EN: Reads tbl_WBS and indexes the row number of each nonblank ID.
-'------------------------------------------------------------------------------
+' Retrouve par identifiant les positions de lignes WBS ; une table sans données donne un index vide protégé.
 Public Function CanonicalIdentity_GetWbsRowByIdMap() As Object
 
     Dim tblWBS As ListObject
@@ -201,10 +192,7 @@ Public Function CanonicalIdentity_GetWbsRowByIdMap() As Object
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Lit tbl_CALC et indexe le numero de ligne de chaque ID non vide.
-' EN: Reads tbl_CALC and indexes the row number of each nonblank ID.
-'------------------------------------------------------------------------------
+' Retrouve par identifiant les positions des lignes CALC et rend une correspondance vide si aucun résultat n'est présent.
 Public Function CanonicalIdentity_GetCalcRowByIdMap() As Object
 
     Dim tblCalc As ListObject
@@ -223,10 +211,7 @@ Public Function CanonicalIdentity_GetCalcRowByIdMap() As Object
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Lit tbl_WBS et indexe son WBS normalise par ID, y compris un WBS vide.
-' EN: Reads tbl_WBS and indexes normalized WBS by ID, including a blank WBS.
-'------------------------------------------------------------------------------
+' Associe à chaque identifiant WBS non vide son code WBS normalisé, y compris lorsque ce code reste vide.
 Public Function CanonicalIdentity_GetWbsByIdMap() As Object
 
     Dim tblWBS As ListObject
@@ -253,11 +238,7 @@ Public Function CanonicalIdentity_GetWbsByIdMap() As Object
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si la condition Build Row By Id est satisfaite sans modifier les donnees source.
-' EN: Returns whether the Build Row By Id condition is satisfied without mutating source data.
-'------------------------------------------------------------------------------
-
+' Réutilise la construction commune des positions par identifiant pour un tableau source sans introduire une autre règle d'indexation.
 Private Function CanonicalIdentity_BuildRowById( _
     ByRef sourceData As Variant, _
     ByVal columnMap As Object) As Object
@@ -266,11 +247,7 @@ Private Function CanonicalIdentity_BuildRowById( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si la condition Empty Map est satisfaite sans modifier les donnees source.
-' EN: Returns whether the Empty Map condition is satisfied without mutating source data.
-'------------------------------------------------------------------------------
-
+' Crée une correspondance vide avec le même contrat de lecture seule que les index remplis.
 Private Function CanonicalIdentity_EmptyMap() As Object
 
     Dim values As Object
@@ -280,11 +257,7 @@ Private Function CanonicalIdentity_EmptyMap() As Object
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si la condition Freeze est satisfaite sans modifier les donnees source.
-' EN: Returns whether the Freeze condition is satisfied without mutating source data.
-'------------------------------------------------------------------------------
-
+' Copie les valeurs préparées dans un objet de lecture seule afin que les consommateurs ne puissent pas modifier l'index partagé.
 Private Function CanonicalIdentity_Freeze(ByVal values As Object) As Object
 
     Dim readOnlyMap As clsCanonicalReadOnlyMap

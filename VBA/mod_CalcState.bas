@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_CalcState"
 Option Explicit
 
+' Nom et mission : mod_CalcState conserve dans CALC_STATE la référence du dernier calcul pour les décisions de recalcul incrémental.
+' Responsabilité : assurer la table de stockage, enregistrer les entrées et signatures par tâche et exposer les statuts de calcul et d'analyse.
+' Entrées : lignes de tbl_CALC, contrat commun de signature incrémentale, résultat d'exécution et activation des analyses.
+' Sorties : tbl_CALC_STATE persistée, index des signatures par identifiant et statuts OK, DIRTY ou inconnus selon les données disponibles.
+' Interactions : IncrementalSignature définit le contenu des signatures ; les moteurs de calcul lisent cette référence ; la console reçoit les erreurs de préparation et d'écriture.
+' Limites : ne recalcule pas le planning et ne valide pas le rendu Gantt ; un statut mémorisé décrit la référence enregistrée, pas une observation de l'interface.
+
+
 '===============================================================================
-' MODULE : mod_CalcState
 ' DOMAINE / DOMAIN : Calculation / Data Sync
 '
 ' FR
@@ -21,10 +28,7 @@ Option Explicit
 Private Const CALC_STATE_SHEET_NAME As String = "CALC_STATE"
 Private Const CALC_STATE_TABLE_NAME As String = "tbl_CALC_STATE"
 
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree Calc State Table si necessaire.
-' EN: Ensures or creates Calc State Table when needed.
-'------------------------------------------------------------------------------
+' Assure le stockage de référence par le service commun et présente les diagnostics éventuels pour un appel autonome.
 Public Sub Ensure_CalcState_Table()
 
     Dim localConsole As Collection
@@ -38,10 +42,7 @@ Public Sub Ensure_CalcState_Table()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree Calc State Table Console si necessaire.
-' EN: Ensures or creates Calc State Table Console when needed.
-'------------------------------------------------------------------------------
+' Crée ou complète la feuille et la table d'état sans ouvrir de console intermédiaire. Ajoute le diagnostic à la collection de l'appelant et propage l'erreur.
 Public Sub Ensure_CalcState_Table_Console(ByVal consoleMessages As Collection)
 
     Dim wsState As Worksheet
@@ -84,10 +85,7 @@ SafeExit:
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ecrit Calc State Snapshot vers le stockage cible.
-' EN: Writes Calc State Snapshot to the target storage.
-'------------------------------------------------------------------------------
+' Enregistre une référence de calcul avec le statut fourni et présente les diagnostics éventuels de cet appel autonome.
 Public Sub Write_CalcState_Snapshot(ByVal runStatus As String)
 
     Dim localConsole As Collection
@@ -101,11 +99,7 @@ Public Sub Write_CalcState_Snapshot(ByVal runStatus As String)
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Ecrit Calc State Snapshot Console vers le stockage cible.
-' EN: Writes Calc State Snapshot Console to the target storage.
-'------------------------------------------------------------------------------
+' Copie les entrées utiles de CALC et leur signature commune dans CALC_STATE avec les statuts de calcul et d'analyse. Marque l'état périmé si l'enregistrement échoue et restaure les réglages Excel.
 Public Sub Write_CalcState_Snapshot_Console( _
     ByVal runStatus As String, _
     ByVal consoleMessages As Collection)
@@ -211,12 +205,7 @@ SafeExit:
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Ajoute la collection Calc State Add Stop To Console a la structure cible fournie par l'appelant.
-' EN: Adds the Calc State Add Stop To Console collection to the target structure supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Ajoute un diagnostic bloquant traduit à la collection de messages sans décider de son affichage.
 Private Sub CalcState_AddStopToConsole( _
     ByVal consoleMessages As Collection, _
     ByVal messageKey As String, _
@@ -229,11 +218,7 @@ Private Sub CalcState_AddStopToConsole( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Construit la valeur Calc State Headers a partir des donnees fournies par l'appelant.
-' EN: Builds the Calc State Headers value from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Définit les colonnes de la référence persistée, incluant les contraintes, la signature de ligne et les statuts du dernier calcul.
 Private Function BuildCalcStateHeaders() As Variant
 
     Dim arr
@@ -264,10 +249,7 @@ Private Function BuildCalcStateHeaders() As Variant
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree Worksheet Exists Calc State si necessaire.
-' EN: Ensures or creates Worksheet Exists Calc State when needed.
-'------------------------------------------------------------------------------
+' Retrouve ou crée la feuille de stockage et indique sa création, en réactivant la feuille de départ si nécessaire.
 Private Function EnsureWorksheetExists_CalcState( _
     ByVal sheetName As String, _
     Optional ByRef wasCreated As Boolean = False) As Worksheet
@@ -296,10 +278,7 @@ Private Function EnsureWorksheetExists_CalcState( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Verifie ou cree Table With Headers Calc State si necessaire.
-' EN: Ensures or creates Table With Headers Calc State when needed.
-'------------------------------------------------------------------------------
+' Crée la table d'état ou lui ajoute les colonnes manquantes sans reconstruire les colonnes déjà présentes.
 Private Function EnsureTableWithHeaders_CalcState( _
     ByVal ws As Worksheet, _
     ByVal tableName As String, _
@@ -361,11 +340,7 @@ Private Function EnsureTableWithHeaders_CalcState( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit la map Column Map CALC State a partir des donnees fournies par l'appelant.
-' EN: Builds the Column Map CALC State map from data supplied by the caller.
-'------------------------------------------------------------------------------
-
+' Associe les en-têtes physiques à leurs positions afin de lire ou préparer l'état sans dépendre d'un ordre fixe de colonnes.
 Private Function BuildColumnMap_CalcState(ByVal tbl As ListObject) As Object
 
     Dim d As Object
@@ -381,10 +356,7 @@ Private Function BuildColumnMap_CalcState(ByVal tbl As ListObject) As Object
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Valide Calc State Source Columns et signale les incoherences detectees.
-' EN: Validates Calc State Source Columns and reports detected inconsistencies.
-'------------------------------------------------------------------------------
+' Exige dans CALC les colonnes définies par le contrat de signature incrémentale avant de produire une référence.
 Private Sub ValidateCalcStateSourceColumns(ByVal mapCalc As Object)
 
     Dim requiredCols As Variant
@@ -404,10 +376,7 @@ Private Sub ValidateCalcStateSourceColumns(ByVal mapCalc As Object)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Valide Calc State Target Columns et signale les incoherences detectees.
-' EN: Validates Calc State Target Columns and reports detected inconsistencies.
-'------------------------------------------------------------------------------
+' Vérifie la présence des colonnes nécessaires à l'enregistrement de la référence et signale précisément une colonne cible absente.
 Private Sub ValidateCalcStateTargetColumns(ByVal mapState As Object)
 
     Dim requiredCols As Variant
@@ -447,14 +416,7 @@ Private Sub ValidateCalcStateTargetColumns(ByVal mapState As Object)
 
 End Sub
 
-
-'------------------------------------------------------------------------------
-' FR: Traite la reference Resize Table To Row Count CALC State sans modifier les donnees d'entree.
-' EN: Handles the Resize Table To Row Count CALC State reference without mutating input data.
-' FR - Effet de bord : efface uniquement les donnees ou objets cibles du contrat.
-' EN - Side effect: clears only data or objects targeted by the contract.
-'------------------------------------------------------------------------------
-
+' Ajuste les lignes physiques de la table d'état au nombre de tâches à mémoriser, jusqu'à supprimer toutes les lignes si ce nombre est nul.
 Private Sub ResizeTableToRowCount_CalcState(ByVal tbl As ListObject, ByVal targetRows As Long)
 
     Dim currentRows As Long
@@ -485,11 +447,7 @@ Private Sub ResizeTableToRowCount_CalcState(ByVal tbl As ListObject, ByVal targe
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Actualise Apply Calc State Formats sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Apply Calc State Formats without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Préserve les signatures, codes et statuts en texte et applique les formats date ou entier aux valeurs de référence.
 Private Sub ApplyCalcStateFormats(ByVal tbl As ListObject)
 
     On Error Resume Next
@@ -521,10 +479,7 @@ Private Sub ApplyCalcStateFormats(ByVal tbl As ListObject)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne Calc State Val depuis le contexte calculation state.
-' EN: Returns Calc State Val from the calculation state context.
-'------------------------------------------------------------------------------
+' Lit un champ de la ligne source par son nom, en laissant Empty si une colonne facultative est absente.
 Private Function GetCalcStateVal( _
     ByRef arr As Variant, _
     ByVal rowIdx As Long, _
@@ -540,35 +495,7 @@ Private Function GetCalcStateVal( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Construit Calc State Row Signature pour le traitement calculation state.
-' EN: Builds Calc State Row Signature for calculation state processing.
-
-
-'------------------------------------------------------------------------------
-' FR: Normalise Incremental Signature Value dans un format exploitable.
-' EN: Normalizes Incremental Signature Value into a usable format.
-
-'------------------------------------------------------------------------------
-' FR: Normalise Incremental Signature Boolean dans un format exploitable.
-' EN: Normalizes Incremental Signature Boolean into a usable format.
-
-'------------------------------------------------------------------------------
-' FR: Normalise Incremental Signature Date dans un format exploitable.
-' EN: Normalizes Incremental Signature Date into a usable format.
-
-'------------------------------------------------------------------------------
-' FR: Normalise Incremental Signature Number dans un format exploitable.
-' EN: Normalizes Incremental Signature Number into a usable format.
-
-'------------------------------------------------------------------------------
-' FR: Normalise Incremental Signature Text dans un format exploitable.
-' EN: Normalizes Incremental Signature Text into a usable format.
-
-'------------------------------------------------------------------------------
-' FR: Supprime toutes les lignes de CALC_STATE sans creer son infrastructure.
-' EN: Deletes every CALC_STATE row without creating its infrastructure.
-'------------------------------------------------------------------------------
+' Supprime toutes les lignes de référence sans retirer la table ni la feuille de stockage.
 Public Sub CalcState_ResetStorage()
 
     Dim ws As Worksheet
@@ -585,10 +512,7 @@ Public Sub CalcState_ResetStorage()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Lit le snapshot incremental sous forme ID -> signature sans exposer le schema CALC_STATE.
-' EN: Reads the incremental snapshot as ID -> signature without exposing the CALC_STATE schema.
-'------------------------------------------------------------------------------
+' Charge les signatures persistées par identifiant et, si demandé, les parents associés. Renvoie ce qui a pu être lu, même si une erreur interrompt la lecture.
 Public Function CalcState_GetSignatureByIdMap(Optional ByVal parentById As Object = Nothing) As Object
 
     Dim result As Object
@@ -627,10 +551,7 @@ SafeExit:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne le statut du snapshot incremental courant, ou une chaine vide s'il est absent.
-' EN: Returns the current incremental snapshot status, or an empty string when absent.
-'------------------------------------------------------------------------------
+' Lit le statut d'exécution de la première ligne de référence, ou renvoie vide lorsque le stockage n'est pas exploitable.
 Public Function CalcState_GetRunStatus() As String
 
     Dim ws As Worksheet
@@ -650,6 +571,8 @@ Public Function CalcState_GetRunStatus() As String
 SafeExit:
 End Function
 
+
+' Retourne ON ou OFF uniquement pour une référence de calcul OK et une valeur reconnue ; conserve UNKNOWN dans les autres cas.
 Public Function CalcState_GetAnalyticsStatus() As String
     Dim tbl As ListObject, column As ListColumn, value As String
     CalcState_GetAnalyticsStatus = "UNKNOWN"
@@ -663,6 +586,8 @@ Public Function CalcState_GetAnalyticsStatus() As String
 Missing:
 End Function
 
+
+' Enregistre sur toutes les lignes un état d'analyse ON, OFF ou UNKNOWN après validation de la valeur et de l'infrastructure.
 Public Sub CalcState_SetAnalyticsStatus(ByVal value As String)
     Dim tbl As ListObject
     If value <> "ON" And value <> "OFF" And value <> "UNKNOWN" Then Err.Raise 5, "CalcState_SetAnalyticsStatus", value
@@ -671,10 +596,7 @@ Public Sub CalcState_SetAnalyticsStatus(ByVal value As String)
     If Not tbl.DataBodyRange Is Nothing Then tbl.ListColumns("Analytics Status").DataBodyRange.Value2 = value
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Invalide le snapshot incremental existant en positionnant son statut a DIRTY.
-' EN: Invalidates the existing incremental snapshot by setting its status to DIRTY.
-'------------------------------------------------------------------------------
+' Marque les références existantes DIRTY pour empêcher qu'elles soient prises pour un calcul encore à jour.
 Public Sub CalcState_MarkDirty()
 
     Dim ws As Worksheet

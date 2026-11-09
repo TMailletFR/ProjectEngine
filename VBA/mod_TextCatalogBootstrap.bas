@@ -1,8 +1,18 @@
 Attribute VB_Name = "mod_TextCatalogBootstrap"
 Option Explicit
 
+' Nom et mission : mod_TextCatalogBootstrap fournit les textes nécessaires pour expliquer les erreurs du catalogue lui-même.
+' Responsabilité : conserve les définitions françaises et anglaises des erreurs de construction, de clés et d'arguments du catalogue.
+' Entrées : clé d'erreur et valeur de remplacement éventuelle.
+' Sorties : définitions pour l'assemblage du catalogue ou message bilingue construit directement.
+' Interactions : mod_TextCatalog charge ces définitions ; BiMsg assemble les deux langues sans relancer une recherche dans le catalogue.
+' Limites : ne choisit pas la langue d'un domaine et ne corrige pas une définition défectueuse ; une clé absente produit un marqueur explicite de texte manquant.
+
+
 ' Bootstrap diagnostics belong to the common catalog, but must also be
 ' resolvable while that registry is still being built.
+
+' Fournit les sept définitions bilingues décrivant les erreurs internes que le catalogue doit pouvoir signaler dès son initialisation.
 Public Function TextCatalogBootstrap_Definitions() As Variant
     Dim definitions(0 To 6) As Variant
 
@@ -32,6 +42,8 @@ Public Function TextCatalogBootstrap_Definitions() As Variant
 End Function
 
 ' Does not call TextCatalog_Get/Format: it is safe before registry creation.
+
+' Construit directement le message bilingue d'une erreur de catalogue en remplaçant le paramètre Value, pour éviter une recherche récursive dans le catalogue en défaut.
 Public Function TextCatalogBootstrap_ErrorWire( _
     ByVal messageKey As String, _
     Optional ByVal replacementValue As String = "") As String

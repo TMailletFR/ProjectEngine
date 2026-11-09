@@ -1,33 +1,15 @@
 Attribute VB_Name = "mod_TaskTypeRules"
 Option Explicit
 
-'===============================================================================
-' MODULE : mod_TaskTypeRules
-' DOMAINE / DOMAIN : Shared Infrastructure
-'
-' FR
-' Possede la normalisation et les classifications partagees LOE, Milestone et Task Type exclu.
-' Ne doit pas contourner les contrats publics des autres domaines.
-'
-' EN
-' Owns shared LOE, Milestone and excluded Task Type normalization and classification.
-' Must not bypass public contracts owned by other domains.
-'
-' CONTRATS / CONTRACTS : TaskTypeRules_IsMilestoneValue, TaskTypeRules_IsLevelOfEffortValue, TaskTypeRules_IsMilestoneRow, TaskTypeRules_IsLevelOfEffortRow
-' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : Aucun / None
-'===============================================================================
+' Nom et mission : mod_TaskTypeRules fournit une reconnaissance commune des jalons et activités de type effort continu, dites LOE.
+' Responsabilité : il normalise uniquement la syntaxe nécessaire à ces comparaisons et applique la même reconnaissance aux valeurs seules ou aux lignes de tableaux.
+' Entrées : valeur de type de tâche ou tableau en mémoire avec sa correspondance de colonnes et sa ligne.
+' Sorties : indicateurs jalon ou LOE, sans modification de la valeur source.
+' Interactions : calcul, compilation du réseau, analyses et rendu peuvent partager ces classifications plutôt que définir chacun leurs propres variantes.
+' Limites : il ne valide pas toute la saisie des types, ne choisit pas les tâches à exclure d'un calcul et ne lit ni feuille ni forme graphique.
 
 
-'==============================================================
-' Neutral task-type classification rules shared by calculation,
-' analytics and rendering domains. This module has no worksheet,
-' shape, message or mutation responsibility.
-'==============================================================
-
-'------------------------------------------------------------------------------
-' FR: Indique si une valeur de type de tache designe une Milestone.
-' EN: Returns whether a task-type value identifies a Milestone.
-'------------------------------------------------------------------------------
+' Reconnaît les désignations Milestone, MS et Jalon après normalisation de leur syntaxe.
 Public Function TaskTypeRules_IsMilestoneValue(ByVal rawValue As Variant) As Boolean
 
     Dim normalizedValue As String
@@ -41,10 +23,7 @@ Public Function TaskTypeRules_IsMilestoneValue(ByVal rawValue As Variant) As Boo
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si une valeur de type de tache designe une Level of Effort.
-' EN: Returns whether a task-type value identifies a Level of Effort task.
-'------------------------------------------------------------------------------
+' Reconnaît LOE, Level of Effort et Level of Effort Task avec leurs variantes de séparateurs et de casse.
 Public Function TaskTypeRules_IsLevelOfEffortValue(ByVal rawValue As Variant) As Boolean
 
     Dim normalizedValue As String
@@ -58,10 +37,7 @@ Public Function TaskTypeRules_IsLevelOfEffortValue(ByVal rawValue As Variant) As
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Classe une ligne de dataset comme Milestone a partir de la colonne Task Type.
-' EN: Classifies a dataset row as a Milestone from its Task Type column.
-'------------------------------------------------------------------------------
+' Applique la reconnaissance de jalon au champ de type d'une ligne en mémoire ; rend faux si la ligne ou la colonne n'est pas exploitable.
 Public Function TaskTypeRules_IsMilestoneRow( _
     ByRef dataArr As Variant, _
     ByVal columnMap As Object, _
@@ -81,10 +57,7 @@ Public Function TaskTypeRules_IsMilestoneRow( _
 SafeExit:
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Classe une ligne de dataset comme Level of Effort a partir de Task Type.
-' EN: Classifies a dataset row as Level of Effort from its Task Type column.
-'------------------------------------------------------------------------------
+' Applique la règle commune de reconnaissance LOE à une ligne du tableau et rend faux lorsque les références de lecture sont invalides.
 Public Function TaskTypeRules_IsLevelOfEffortRow( _
     ByRef dataArr As Variant, _
     ByVal columnMap As Object, _
@@ -104,10 +77,7 @@ Public Function TaskTypeRules_IsLevelOfEffortRow( _
 SafeExit:
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Normalise uniquement la syntaxe necessaire aux comparaisons de type.
-' EN: Normalizes only the syntax required for task-type comparisons.
-'------------------------------------------------------------------------------
+' Uniformise majuscules, espaces, tirets et traits de soulignement pour comparer les types, sans réécrire la saisie d'origine.
 Private Function TaskTypeRules_NormalizeComparisonValue(ByVal rawValue As Variant) As String
 
     Dim normalizedValue As String

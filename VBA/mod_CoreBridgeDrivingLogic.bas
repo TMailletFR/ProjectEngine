@@ -1,27 +1,15 @@
 Attribute VB_Name = "mod_CoreBridgeDrivingLogic"
 Option Explicit
 
-'===============================================================================
-' MODULE : mod_CoreBridgeDrivingLogic
-' DOMAINE / DOMAIN : Core Bridge
-'
-' FR
-' Construit et pousse la Driving Logic issue des dependances calculees.
-' Ne doit pas contourner les contrats publics des autres domaines.
-'
-' EN
-' Builds and pushes Driving Logic derived from calculated dependencies.
-' Must not bypass public contracts owned by other domains.
-'
-' CONTRATS / CONTRACTS : WriteCoreDrivingLogicToCalc, WriteCoreDrivingLogicToCalc_Partial
-' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : Aucun / None
-'===============================================================================
+' Nom et mission : mod_CoreBridgeDrivingLogic renseigne dans CALC l'indication de ce qui pilote la position d'une tâche.
+' Responsabilité : il classe les lignes comme parent, LOE, contrainte, réel, prévision, dépendance ou référence selon les données déjà présentes.
+' Entrées : tableau de calcul, identités et parentés, dates sources et calculées, contraintes actives et ensemble de tâches affectées pour une mise à jour partielle.
+' Sorties : colonne Driving Logic écrite en bloc ou seulement pour les tâches demandées.
+' Interactions : Core fournit la structure des tâches, TaskTypeRules reconnaît les LOE et les consommateurs Gantt lisent cette indication dans CALC.
+' Limites : cette classification n'effectue pas un nouveau calcul des dates ni une recherche exhaustive du lien pilote ; la priorité des contraintes, du réel et des prévisions suit les tests effectivement codés.
 
 
-'------------------------------------------------------------------------------
-' FR: Ecrit Core Driving Logic To Calc vers le stockage cible.
-' EN: Writes Core Driving Logic To Calc to the target storage.
-'------------------------------------------------------------------------------
+' Classe chaque ligne selon sa nature et les sources de dates présentes, puis écrit la colonne de pilotage en bloc ; une dépendance est retenue ici lorsque le début calculé dépasse le début de référence.
 Public Sub WriteCoreDrivingLogicToCalc( _
     ByVal tblCalc As ListObject, _
     ByVal mapCalc As Object, _
@@ -96,11 +84,7 @@ Public Sub WriteCoreDrivingLogicToCalc( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Indique si la map Driven By Active Constraint satisfait la condition attendue, sans modifier les donnees source.
-' EN: Returns whether the Driven By Active Constraint map satisfies the expected condition without mutating source data.
-'------------------------------------------------------------------------------
-
+' Reconnaît une contrainte activée par YES comme pilote si elle impose une date fixe ou si sa borne correspond à la date calculée concernée.
 Private Function CalcBridge_IsDrivenByActiveConstraint( _
     ByRef dataArr As Variant, _
     ByVal mapCalc As Object, _
@@ -163,11 +147,7 @@ Private Function CalcBridge_IsDrivenByActiveConstraint( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Dates Match sans modifier les donnees d'entree.
-' EN: Returns the Dates Match value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Compare deux valeurs reconnues comme dates après conversion en numéros de jours entiers, et refuse une date manquante ou non reconnue.
 Private Function CalcBridge_DatesMatch(ByVal leftVal As Variant, ByVal rightVal As Variant) As Boolean
 
     CalcBridge_DatesMatch = False
@@ -181,11 +161,7 @@ Private Function CalcBridge_DatesMatch(ByVal leftVal As Variant, ByVal rightVal 
 
 End Function
 
-
-'------------------------------------------------------------------------------
-' FR: Ecrit Core Driving Logic To Calc Partial vers le stockage cible.
-' EN: Writes Core Driving Logic To Calc Partial to the target storage.
-'------------------------------------------------------------------------------
+' Reprend la classification de pilotage pour les seuls identifiants affectés et écrit leurs cellules CALC sans réécrire toute la colonne.
 Public Sub WriteCoreDrivingLogicToCalc_Partial( _
     ByVal tblCalc As ListObject, _
     ByVal mapCalc As Object, _

@@ -9,8 +9,15 @@ Attribute VB_PredeclaredId = False
 Attribute VB_Exposed = False
 Option Explicit
 
+' Nom et mission : clsCanonicalReadOnlyMap expose une copie consultable d'une carte d'identité canonique.
+' Responsabilité : conserve des associations clé-valeur et leur règle de comparaison sans proposer de méthode publique de modification.
+' Entrées : dictionnaire source transmis par le service d'identité lors de l'initialisation interne.
+' Sorties : présence d'une clé, valeur associée, nombre d'entrées et tableaux des clés ou valeurs.
+' Interactions : mod_CanonicalIdentityIndex crée cette vue pour partager ses correspondances sans exposer son dictionnaire modifiable.
+' Limites : ne calcule pas les correspondances et ne synchronise pas la copie après initialisation ; l'accès à une clé absente renvoie Empty.
+
+
 '===============================================================================
-' MODULE : clsCanonicalReadOnlyMap
 ' DOMAINE / DOMAIN : Canonical Read Models
 '
 ' FR
@@ -28,10 +35,7 @@ Option Explicit
 
 Private mValues As Object
 
-'------------------------------------------------------------------------------
-' FR: Copie une map source dans le stockage prive immuable du Read Model.
-' EN: Copies a source map into the Read Model's private immutable storage.
-'------------------------------------------------------------------------------
+' Copie les associations et le mode de comparaison du dictionnaire source dans un stockage distinct réservé à la consultation.
 Friend Sub InitializeFrom(ByVal source As Object)
 
     Dim key As Variant
@@ -45,20 +49,14 @@ Friend Sub InitializeFrom(ByVal source As Object)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Indique si la cle demandee existe dans l'index immuable.
-' EN: Returns whether the requested key exists in the immutable index.
-'------------------------------------------------------------------------------
+' Permet au consommateur de vérifier une correspondance sans accéder au dictionnaire interne.
 Public Function Exists(ByVal key As Variant) As Boolean
 
     Exists = mValues.Exists(key)
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur associee a une cle sans exposer de mutateur.
-' EN: Returns the value associated with a key without exposing a mutator.
-'------------------------------------------------------------------------------
+' Retourne la valeur d'une clé existante, ou Empty si elle manque, sans ajouter cette clé au stockage.
 Public Property Get Item(ByVal key As Variant) As Variant
 Attribute Item.VB_UserMemId = 0
 
@@ -70,40 +68,28 @@ Attribute Item.VB_UserMemId = 0
 
 End Property
 
-'------------------------------------------------------------------------------
-' FR: Retourne le nombre d'entrees de l'index immuable.
-' EN: Returns the number of entries in the immutable index.
-'------------------------------------------------------------------------------
+' Expose le nombre de correspondances présentes dans la copie consultable.
 Public Property Get Count() As Long
 
     Count = mValues.Count
 
 End Property
 
-'------------------------------------------------------------------------------
-' FR: Retourne une copie du tableau des cles de l'index.
-' EN: Returns a copy of the index key array.
-'------------------------------------------------------------------------------
+' Fournit le tableau des clés pour parcourir les correspondances sans méthode de modification.
 Public Property Get Keys() As Variant
 
     Keys = mValues.Keys
 
 End Property
 
-'------------------------------------------------------------------------------
-' FR: Retourne une copie du tableau des valeurs de l'index.
-' EN: Returns a copy of the index value array.
-'------------------------------------------------------------------------------
+' Fournit le tableau des valeurs de la copie d'identité.
 Public Property Get Items() As Variant
 
     Items = mValues.Items
 
 End Property
 
-'------------------------------------------------------------------------------
-' FR: Retourne le mode de comparaison conserve depuis la map source.
-' EN: Returns the comparison mode preserved from the source map.
-'------------------------------------------------------------------------------
+' Expose la règle de comparaison des clés reprise du dictionnaire source.
 Public Property Get CompareMode() As VbCompareMethod
 
     CompareMode = mValues.CompareMode

@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_MacroGuard"
 Option Explicit
 
+' Nom et mission : mod_MacroGuard transporte l'état d'une macro planning et sa demande d'abandon entre les services appelés.
+' Responsabilité : mémoriser le motif bilingue d'arrêt, rendre cet arrêt consultable et éviter la répétition de son message final.
+' Entrées : début et fin d'opération, origine du refus, clé de message et arguments de diagnostic.
+' Sorties : indicateurs d'exécution et d'abandon, erreur levée sur demande et message STOP présenté une seule fois.
+' Interactions : le contexte planning suit l'opération ; WorkflowCommand observe le blocage ; le catalogue traduit le motif et la console l'affiche.
+' Limites : ne restaure pas les données et ne bloque pas à lui seul un second appel à BeginMacroRun ; la demande d'arrêt désactive les événements Excel mais leur restauration relève de l'appelant.
+
+
 '===============================================================================
-' MODULE : mod_MacroGuard
 ' DOMAINE / DOMAIN : Shared Infrastructure
 '
 ' FR
@@ -25,10 +32,7 @@ Private gMacroAbortMessageFR As String
 Private gMacroAbortMessageEN As String
 Private gMacroAbortPopupShown As Boolean
 
-'------------------------------------------------------------------------------
-' FR: Ouvre le cycle de traitement Macro Run.
-' EN: Begins the Macro Run processing cycle.
-'------------------------------------------------------------------------------
+' Marque une macro active, réinitialise tout ancien motif d'abandon et ouvre son contexte d'opération planning.
 Public Sub BeginMacroRun(Optional ByVal sourceName As String = "")
     gMacroRunActive = True
     gMacroAbortRequested = False
@@ -39,10 +43,7 @@ Public Sub BeginMacroRun(Optional ByVal sourceName As String = "")
     BeginPlanningWorkflow sourceName
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ferme le cycle de traitement Macro Run.
-' EN: Ends the Macro Run processing cycle.
-'------------------------------------------------------------------------------
+' Ferme le contexte planning et la session d'événements, puis efface l'état et les messages de la macro terminée.
 Public Sub EndMacroRun()
     EndPlanningWorkflow
     gMacroRunActive = False
@@ -54,11 +55,7 @@ Public Sub EndMacroRun()
     EndPlanningEventRun
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Enregistre ou applique la valeur Request Macro Abort dans le contexte MacroGuard courant.
-' EN: Records or applies the Request Macro Abort value in the current MacroGuard context.
-'------------------------------------------------------------------------------
-
+' Mémorise un motif d'abandon déjà traduit, signale STOP au suivi de commande et désactive les événements pour contenir une cascade d'erreurs.
 Private Sub MacroGuard_RequestResolvedAbort( _
     ByVal sourceName As String, _
     ByVal frText As String, _
@@ -75,6 +72,8 @@ Private Sub MacroGuard_RequestResolvedAbort( _
     On Error GoTo 0
 End Sub
 
+
+' Résout le motif d'arrêt dans les deux langues à partir d'une clé du catalogue puis le transmet à l'état d'abandon commun.
 Public Sub RequestMacroAbortKey( _
     ByVal sourceName As String, _
     ByVal messageKey As String, _
@@ -90,27 +89,17 @@ Public Sub RequestMacroAbortKey( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Indique si Macro Run Active est vrai pour le contexte courant.
-' EN: Returns whether Macro Run Active is true for the current context.
-'------------------------------------------------------------------------------
+' Permet aux événements et services de savoir si une macro a déclaré une exécution active.
 Public Function IsMacroRunActive() As Boolean
     IsMacroRunActive = gMacroRunActive
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Indique si Macro Abort Requested est vrai pour le contexte courant.
-' EN: Returns whether Macro Abort Requested is true for the current context.
-'------------------------------------------------------------------------------
+' Permet aux étapes d'une macro de consulter une demande d'abandon sans encore lever d'erreur.
 Public Function IsMacroAbortRequested() As Boolean
     IsMacroAbortRequested = gMacroAbortRequested
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Enregistre ou applique la valeur Abort If Requested dans le contexte MacroGuard courant.
-' EN: Records or applies the Abort If Requested value in the current MacroGuard context.
-'------------------------------------------------------------------------------
-
+' Convertit une demande d'abandon mémorisée en erreur VBA avec le motif bilingue et l'origine de l'étape appelante.
 Public Sub AbortIfRequested(Optional ByVal sourceName As String = "")
 
     If Not gMacroAbortRequested Then Exit Sub
@@ -125,10 +114,7 @@ Public Sub AbortIfRequested(Optional ByVal sourceName As String = "")
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Affiche Abort Message Once pour l'utilisateur ou le diagnostic.
-' EN: Shows Abort Message Once for the user or diagnostics.
-'------------------------------------------------------------------------------
+' Présente le motif d'abandon dans la console une seule fois pour l'exécution déclarée, même si plusieurs étapes demandent son affichage.
 Public Sub ShowAbortMessageOnce()
 
     Dim consoleMessages As Collection

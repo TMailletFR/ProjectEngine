@@ -1,30 +1,15 @@
 Attribute VB_Name = "mod_OwnerDataAccessHarness"
 Option Explicit
 
-'===============================================================================
-' MODULE : mod_OwnerDataAccessHarness
-' DOMAINE / DOMAIN : Validation Harnesses
-'
-' FR
-' Harnais de preuve du contrat Owner Data Access sur des copies de test.
-' N'appartient a aucun workflow produit et ne doit pas etre appele en usage normal.
-'
-' EN
-' Proof harness for the Owner Data Access contract on test copies.
-' Is not production workflow code and must not run during normal use.
-'
-' CONTRATS / CONTRACTS : OwnerDataAccessHarness_Smoke
-' CALLBACKS EXTERNES / EXTERNAL CALLBACKS : Aucun / None
-'===============================================================================
+' Nom et mission : mod_OwnerDataAccessHarness teste les contrats de lecture et de mutation des services propriétaires de données.
+' Responsabilité : prépare des données artificielles et vérifie CalcState, le stockage de simulation et la projection SCurve destinée au Dashboard.
+' Entrées : copie temporaire de test possédant les tables techniques attendues.
+' Sorties : résultat PASS ou FAIL accompagné du premier contrat non respecté.
+' Interactions : appelle les contrats publics de CalcState, GanttSimulation, GanttLive et SCurve, puis compare les valeurs effectivement retournées.
+' Limites : harnais explicite hors workflow produit, réservé aux copies car il remplace des lignes techniques ; ne prouve ni le rendu visible ni tous les critères de complétude de la projection.
 
 
-' Test-only harness. It seeds owner tables on a temporary workbook copy and
-' validates the business projections without exposing Excel objects to callers.
-
-'------------------------------------------------------------------------------
-' FR: Valide les contrats proprietaires CalcState, Gantt Simulation et projection Dashboard S-Curve.
-' EN: Validates CalcState, Gantt Simulation, and S-Curve Dashboard owner contracts.
-'------------------------------------------------------------------------------
+' Remplace les données techniques d'une copie de test par des cas artificiels puis vérifie signatures, état sale, résultats simulés et plages ou avancements SCurve ; ne teste pas la complétude globale ni le rendu visible.
 Public Function OwnerDataAccessHarness_Smoke() As String
 
     Dim wsState As Worksheet
@@ -139,10 +124,7 @@ Fail:
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Supprime les lignes d'une table de fixture du harnais.
-' EN: Deletes rows from a harness fixture table.
-'------------------------------------------------------------------------------
+' Supprime les lignes d'une table de données artificielles du harnais avant de préparer le cas suivant ; ne doit pas viser une table utilisateur en usage normal.
 Private Sub OwnerDataAccessHarness_ClearRows(ByVal tbl As ListObject)
 
     Do While tbl.ListRows.Count > 0
@@ -151,10 +133,7 @@ Private Sub OwnerDataAccessHarness_ClearRows(ByVal tbl As ListObject)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ecrit une valeur de fixture dans une colonne nommee.
-' EN: Writes a fixture value into a named column.
-'------------------------------------------------------------------------------
+' Écrit la valeur artificielle d'un test dans une ligne et une colonne nommées de la table fournie.
 Private Sub OwnerDataAccessHarness_SetValue( _
     ByVal tbl As ListObject, _
     ByVal rowIndex As Long, _
@@ -165,10 +144,7 @@ Private Sub OwnerDataAccessHarness_SetValue( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Arrete le harnais avec un diagnostic precis si un contrat echoue.
-' EN: Stops the harness with a precise diagnostic when a contract fails.
-'------------------------------------------------------------------------------
+' Arrête le test avec le nom du contrat dont l'observation ne correspond pas à la valeur attendue.
 Private Sub OwnerDataAccessHarness_Assert(ByVal condition As Boolean, ByVal contractName As String)
 
     If Not condition Then Err.Raise vbObjectError + 3260, "OwnerDataAccessHarness", contractName

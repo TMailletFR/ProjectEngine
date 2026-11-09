@@ -1,6 +1,16 @@
 Attribute VB_Name = "mod_TextCatalogMigration"
 Option Explicit
 
+' Nom et mission : mod_TextCatalogMigration fournit les textes français et anglais du parcours d'import d'un ancien ProjectEngine.
+' Responsabilité : définir les libellés, confirmations, refus de validation et bilans d'import, avec les paramètres nécessaires à leur présentation.
+' Entrées : aucune donnée de classeur ; les définitions sont des clés associées à deux textes et à leurs marqueurs de substitution.
+' Sorties : tableau de définitions chargé par le catalogue commun.
+' Interactions : TextCatalog résout les clés ; mod_Migration choisit les messages à présenter ou journaliser selon la phase et le résultat réels.
+' Limites : ne lit pas de fichier et n'effectue aucun import ; les avertissements décrivent notamment l'absence de sauvegarde et de retour automatique sans mettre en œuvre de récupération.
+
+
+
+' Fournit les textes bilingues d'import, dont la confirmation destructive, les refus de source et les réserves sur formules ou historique non importé, pour leur résolution par le catalogue commun.
 Public Function TextCatalogMigration_Definitions() As Variant
     TextCatalogMigration_Definitions = Array( _
         Array("MIGRATION.TITLE", "Import previous ProjectEngine", "Importer un ancien ProjectEngine"), _

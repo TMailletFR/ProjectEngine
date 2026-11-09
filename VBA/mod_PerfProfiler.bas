@@ -1,8 +1,15 @@
 Attribute VB_Name = "mod_PerfProfiler"
 Option Explicit
 
+' Nom et mission : mod_PerfProfiler mesure les temps et volumes des phases instrumentées de ProjectEngine.
+' Responsabilité : possède la session de mesure, la pile des phases imbriquées et les statistiques cumulées, dont le temps propre hors sous-phases.
+' Entrées : ouvertures et fermetures de phases, compteurs, durées d'opérations et choix de suppression des interfaces pendant la mesure.
+' Sorties : jetons ou objets clsPerfScope et rapport Excel des appels et durées trié par coût total.
+' Interactions : clsPerfScope clôt les phases ; le compteur haute résolution Windows fournit l'horloge ; les workflows consultent la politique d'affichage.
+' Limites : ne mesure que les chemins instrumentés et ne valide pas leurs résultats métier ; écrire le rapport efface le contenu de la feuille de destination.
+
+
 '===============================================================================
-' MODULE : mod_PerfProfiler
 ' DOMAINE / DOMAIN : Performance / Profiler
 '
 ' FR
@@ -39,11 +46,7 @@ Private gStats As Object
 Private gActiveSpans As Object
 Private gScopeStack As Collection
 
-'------------------------------------------------------------------------------
-' FR: Active ou initialise Profiler Start Session dans l'etat runtime du composant.
-' EN: Activates or initializes Profiler Start Session in the component runtime state.
-'------------------------------------------------------------------------------
-
+' Réinitialise les mesures, active une session et mémorise son début ainsi que le choix de masquer les interfaces.
 Public Sub Profiler_StartSession(Optional ByVal suppressUserInterface As Boolean = True)
 
     Profiler_Reset
@@ -54,11 +57,7 @@ Public Sub Profiler_StartSession(Optional ByVal suppressUserInterface As Boolean
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Termine Profiler Stop Session et restaure l'etat runtime possede par le composant.
-' EN: Ends Profiler Stop Session and restores runtime state owned by the component.
-'------------------------------------------------------------------------------
-
+' Fige la durée de session, écrit éventuellement le rapport puis désactive les mesures et la suppression d'interface.
 Public Sub Profiler_StopSession(Optional ByVal writeReport As Boolean = True)
 
     If Not gSessionActive Then Exit Sub
@@ -73,11 +72,7 @@ Public Sub Profiler_StopSession(Optional ByVal writeReport As Boolean = True)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Active ou initialise Profiler Set Enabled dans l'etat runtime du composant.
-' EN: Activates or initializes Profiler Set Enabled in the component runtime state.
-'------------------------------------------------------------------------------
-
+' Démarre une session visible si l'instrumentation est demandée, ou l'arrête sans rapport lorsqu'elle est désactivée.
 Public Sub Profiler_SetEnabled(ByVal enabledValue As Boolean)
 
     If enabledValue Then
@@ -90,38 +85,22 @@ Public Sub Profiler_SetEnabled(ByVal enabledValue As Boolean)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Profiler Is Enabled sans modifier les donnees d'entree.
-' EN: Returns the Profiler Is Enabled value without mutating input data.
-'------------------------------------------------------------------------------
-
+' N'autorise les enregistrements que si le profilage et sa session sont tous deux actifs.
 Public Function Profiler_IsEnabled() As Boolean
     Profiler_IsEnabled = (gProfilerEnabled And gSessionActive)
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Profiler Should Suppress User Interface sans modifier les donnees d'entree.
-' EN: Returns the Profiler Should Suppress User Interface value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Expose aux workflows le choix courant de supprimer leurs interfaces pendant une mesure.
 Public Function Profiler_ShouldSuppressUserInterface() As Boolean
     Profiler_ShouldSuppressUserInterface = gSuppressUserInterface
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Active ou initialise Profiler Set User Interface Suppression dans l'etat runtime du composant.
-' EN: Activates or initializes Profiler Set User Interface Suppression in the component runtime state.
-'------------------------------------------------------------------------------
-
+' Modifie la politique d'affichage de la session sans démarrer ni arrêter les chronométrages.
 Public Sub Profiler_SetUserInterfaceSuppression(ByVal suppressValue As Boolean)
     gSuppressUserInterface = suppressValue
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Active ou initialise Profiler Begin Scope dans l'etat runtime du composant.
-' EN: Activates or initializes Profiler Begin Scope in the component runtime state.
-'------------------------------------------------------------------------------
-
+' Ouvre une phase si le profilage est actif et renvoie un objet chargé de porter son jeton de clôture.
 Public Function Profiler_BeginScope( _
     ByVal scopeName As String, _
     Optional ByVal category As String = "Procedure") As clsPerfScope
@@ -140,11 +119,7 @@ Public Function Profiler_BeginScope( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Active ou initialise Profiler Start Scope dans l'etat runtime du composant.
-' EN: Activates or initializes Profiler Start Scope in the component runtime state.
-'------------------------------------------------------------------------------
-
+' Horodate une nouvelle phase et l'attache à la phase parente présente au sommet de la pile.
 Public Function Profiler_StartScope( _
     ByVal scopeName As String, _
     Optional ByVal category As String = "Procedure") As Long
@@ -175,11 +150,7 @@ Public Function Profiler_StartScope( _
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Termine Profiler End Scope et restaure l'etat runtime possede par le composant.
-' EN: Ends Profiler End Scope and restores runtime state owned by the component.
-'------------------------------------------------------------------------------
-
+' Clôt une phase connue, cumule ses temps total et propre puis impute sa durée à sa parente avant de la retirer des phases actives.
 Public Sub Profiler_EndScope(ByVal token As Long)
 
     Dim spanData As Variant
@@ -213,11 +184,7 @@ Public Sub Profiler_EndScope(ByVal token As Long)
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ecrit ou synchronise Profiler Record Operation dans le stockage possede par le domaine.
-' EN: Writes or synchronizes Profiler Record Operation in the store owned by the domain.
-'------------------------------------------------------------------------------
-
+' Cumule un volume positif sous un compteur nommé lorsque la session de mesure est active.
 Public Sub Profiler_RecordCounter( _
     ByVal counterName As String, _
     ByVal counterValue As Long)
@@ -240,11 +207,7 @@ Public Sub Profiler_RecordCounter( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ecrit ou synchronise Profiler Record Operation dans le stockage possede par le domaine.
-' EN: Writes or synchronizes Profiler Record Operation in the store owned by the domain.
-'------------------------------------------------------------------------------
-
+' Ajoute le nombre d'opérations demandé et la durée fournie pour chacune dans les statistiques de session.
 Public Sub Profiler_RecordOperation( _
     ByVal operationName As String, _
     Optional ByVal callCount As Long = 1, _
@@ -263,13 +226,7 @@ Public Sub Profiler_RecordOperation( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Ecrit ou synchronise Profiler Write Report dans le stockage possede par le domaine.
-' EN: Writes or synchronizes Profiler Write Report in the store owned by the domain.
-' FR - Effet de bord : ecrit dans une table Excel detenue par le workflow.
-' EN - Side effect: writes to an Excel table owned by the workflow.
-'------------------------------------------------------------------------------
-
+' Crée ou vide la feuille de rapport puis y écrit appels, durées et parts de session, triés du coût total le plus élevé au plus faible.
 Public Sub Profiler_WriteReport(Optional ByVal sheetName As String = PROFILE_REPORT_SHEET)
 
     Dim ws As Worksheet
@@ -339,11 +296,7 @@ Public Sub Profiler_WriteReport(Optional ByVal sheetName As String = PROFILE_REP
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Reinitialise Profiler Reset dans le perimetre possede par le composant.
-' EN: Resets Profiler Reset within the state owned by the component.
-'------------------------------------------------------------------------------
-
+' Vide les statistiques et phases en cours et remet les indicateurs de session et d'affichage à leur état initial.
 Public Sub Profiler_Reset()
 
     Set gStats = CreateObject("Scripting.Dictionary")
@@ -358,11 +311,7 @@ Public Sub Profiler_Reset()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Cree ou remet en conformite la map Profiler Ensure Infrastructure de maniere idempotente.
-' EN: Creates or restores the Profiler Ensure Infrastructure map to a compliant state idempotently.
-'------------------------------------------------------------------------------
-
+' Prépare à la demande les collections de mesure et la fréquence du compteur Windows.
 Private Sub Profiler_EnsureInfrastructure()
 
     Dim rawFrequency As Currency
@@ -378,11 +327,7 @@ Private Sub Profiler_EnsureInfrastructure()
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Retourne la valeur Profiler Now Seconds sans modifier les donnees d'entree.
-' EN: Returns the Profiler Now Seconds value without mutating input data.
-'------------------------------------------------------------------------------
-
+' Convertit le compteur haute résolution en secondes pour les débuts et fins de phases.
 Private Function Profiler_NowSeconds() As Double
 
     Dim rawCounter As Currency
@@ -393,11 +338,7 @@ Private Function Profiler_NowSeconds() As Double
 
 End Function
 
-'------------------------------------------------------------------------------
-' FR: Actualise Profiler Update Stats sans modifier les regles metier qui produisent les donnees.
-' EN: Refreshes Profiler Update Stats without changing the business rules that produce the data.
-'------------------------------------------------------------------------------
-
+' Cumule les appels et temps d'une phase ou opération et met à jour ses durées minimale et maximale.
 Private Sub Profiler_UpdateStats( _
     ByVal scopeName As String, _
     ByVal category As String, _
@@ -424,11 +365,7 @@ Private Sub Profiler_UpdateStats( _
 
 End Sub
 
-'------------------------------------------------------------------------------
-' FR: Reinitialise Profiler Remove Scope From Stack dans le perimetre possede par le composant.
-' EN: Resets Profiler Remove Scope From Stack within the state owned by the component.
-'------------------------------------------------------------------------------
-
+' Retire de la pile le jeton clôturé, même s'il n'est plus en dernière position.
 Private Sub Profiler_RemoveScopeFromStack(ByVal token As Long)
 
     Dim i As Long
